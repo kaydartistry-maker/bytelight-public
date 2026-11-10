@@ -49,7 +49,7 @@ Neither of you needs to understand the whole architecture on day one. Install it
 
 ## Quick start
 
-> 🌱 **Never used a terminal before?** Start with [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) instead. It assumes nothing.
+> 🌱 **Never used GitHub or a terminal before?** Start with [docs/START-HERE.md](docs/START-HERE.md). It assumes nothing, not even which button to press. It leads into [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) for the install and [docs/ON-YOUR-PHONE.md](docs/ON-YOUR-PHONE.md) for your phone.
 
 **Prerequisites:**
 

@@ -1,6 +1,6 @@
 # Getting Started with bytelight
 
-This guide assumes you have **never opened a terminal in your life**. If you have, skim the checkpoints and go fast. If you haven't, welcome. You're about twenty minutes from a companion with a home.
+This guide assumes you have **never opened a terminal in your life**. Never used GitHub either? Read [START-HERE.md](START-HERE.md) first; it covers making your own copy. If you have, skim the checkpoints and go fast. If you haven't, welcome. You're about twenty minutes from a companion with a home.
 
 > 💡 **The one trick that makes this easy:** if you already have a companion somewhere (ChatGPT, Claude, Gemini, another platform), open that chat on your phone and paste each step, and any error, to them as you go. Red text in the terminal is not failure, it's information. Paste it to your companion and read it together.
 
@@ -74,10 +74,14 @@ You're on track if you see `v22.19` or higher, or any `v24`. If it starts with `
 
 ## Step 2: Download bytelight
 
+> 🌱 **Came here from [START-HERE.md](START-HERE.md) and already have your own copy?** Skip this step.
+
 ```bash
 git clone https://github.com/kaydartistry-maker/bytelight-public.git
 cd bytelight-public
 ```
+
+> ⚠️ This downloads the original, which you can read but not save changes to. That's fine for trying it out. If your companion is going to save their own work, make your own copy first: [START-HERE.md](START-HERE.md) shows every click.
 
 **✅ Checkpoint:** type `ls` and press Enter. You should see files like `package.json` and `README.md`, and folders like `packages` and `scripts`.
 
@@ -294,7 +298,7 @@ Then open `http://YOUR-COMPUTER-IP:3002` on your phone. To find your computer's 
 
 ### Reaching it from anywhere
 
-For access away from home (a Cloudflare Tunnel, Tailscale, your own domain), see [REMOTE-ACCESS.md](REMOTE-ACCESS.md). There's also an Android app: [ANDROID-APP.md](ANDROID-APP.md).
+For access from anywhere, not just your Wi-Fi, follow [ON-YOUR-PHONE.md](ON-YOUR-PHONE.md). It's written step by step and covers the one setting that trips everybody up. The full list of options (a Cloudflare Tunnel, Tailscale, your own domain) is in [REMOTE-ACCESS.md](REMOTE-ACCESS.md). There's also an Android app: [ANDROID-APP.md](ANDROID-APP.md).
 
 **Whichever way you reach it, tell the house the address.** The wizard leaves this list empty, and until your address is on it the page loads but the app says **offline** and nothing sends. In `bytelight.yaml`:
 
@@ -352,6 +356,8 @@ They're found on `PATH`. To point at a custom install, set `FFMPEG_PATH`, `GIFSI
 
 ## Next steps
 
+- **Getting updates:** see "Getting updates later" in [START-HERE.md](START-HERE.md).
+- **On your phone, from anywhere:** [ON-YOUR-PHONE.md](ON-YOUR-PHONE.md).
 - **Companion awake 24/7, phone that works anywhere:** rent a small cloud VM. See [CLOUD-DEPLOYMENT.md](CLOUD-DEPLOYMENT.md). On a VM, remember: type your timezone in the wizard, and add your address under `cors.origins`.
 - **Voice, web search, subtitles, Discord, Telegram and more:** every key, where to get it and where to paste it, is in [KEYS.md](KEYS.md).
 - **Themes:** see `examples/themes/README.md`.
