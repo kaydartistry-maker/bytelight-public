@@ -73,6 +73,18 @@ export function summonsBot(message: Message): boolean {
 }
 
 /**
+ * Addressed to us anywhere in a folded batch. The debouncer folds one
+ * person's rapid messages together, so a tag in the second or third one
+ * used to be missed because only the first was checked. The first message
+ * may summon by tag or by reply; a later one counts only by an explicit tag,
+ * because a later reply can be answering something else in the thread.
+ */
+export function batchSummonsBot(batch: MessageBatch): boolean {
+  if (summonsBot(batch.firstMessage)) return true;
+  return batch.messages.slice(1).some((message) => mentionsBot(message));
+}
+
+/**
  * Why this batch is about the owner, when the switch is on. Every message in
  * the batch is read, because the debouncer folds one person's rapid messages
  * together and their name can be in any of them.
@@ -211,7 +223,7 @@ async function decide(batch: MessageBatch, pairingService: PairingService): Prom
     // person, and a message that does address us never gets this far, so it
     // is a turn and not also a notification.
     const needsMention = requiresMention(channelId, guildId, DISCORD_CONFIG.requireMentionInGuilds, parentChannelId);
-    if (needsMention && !summonsBot(firstMessage)) {
+    if (needsMention && !batchSummonsBot(batch)) {
       const aboutOwner = ownerMentionIn(batch);
       if (aboutOwner) return aboutOwnerResult(aboutOwner);
       return { allowed: false, reason: 'Mention required in this channel' };
@@ -221,7 +233,7 @@ async function decide(batch: MessageBatch, pairingService: PairingService): Prom
       return { allowed: true, reason: 'Guild message approved' };
     }
 
-    if (serverRule?.allowPublicResponses && summonsBot(firstMessage)) {
+    if (serverRule?.allowPublicResponses && batchSummonsBot(batch)) {
       return { allowed: true, reason: 'Public response allowed in this server' };
     }
 
