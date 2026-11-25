@@ -275,7 +275,7 @@ const triggerConditionsSchema = {
   description:
     "When it should fire; every condition must hold. Each is an object with a type: " +
     "{type:'presence_state', state:'active'|'idle'|'offline'} · " +
-    "{type:'presence_transition', from, to} (e.g. offline → active: she just came back) · " +
+    "{type:'presence_transition', from, to} (e.g. offline → active: they just came back) · " +
     "{type:'agent_free'} (you are not mid-reply) · " +
     "{type:'time_window', after:'HH:MM', before?:'HH:MM'} · " +
     "{type:'routine_missing', routine, after_hour} (a routine not logged by that hour).",
@@ -445,7 +445,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'send_voice_note',
       description:
-        'Send a spoken voice note to the operator in this chat: your text is turned to speech (ElevenLabs) and posted as a playable audio message. Use when a voice note lands better than text — a greeting, a tease, something she should HEAR. Supports [tone tags] like [whispers] or [sighs] inline. Returns after the note is posted.',
+        'Send a spoken voice note to the operator in this chat: your text is turned to speech (ElevenLabs) and posted as a playable audio message. Use when a voice note lands better than text — a greeting, a tease, something they should HEAR. Supports [tone tags] like [whispers] or [sighs] inline. Returns after the note is posted.',
       input_schema: {
         type: 'object',
         properties: {
@@ -479,7 +479,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'generate_image',
       description:
-        'Generate an image and drop it straight into this chat (e.g. a selfie, a scene, "send me a picture"). Renders in the background and posts itself a minute or two later — this returns immediately, so tell the operator it is on the way, do NOT claim it is already shown. Off unless image generation is enabled in her Studio drawer. Prefer this over any external image tool.',
+        'Generate an image and drop it straight into this chat (e.g. a selfie, a scene, "send me a picture"). Renders in the background and posts itself a minute or two later — this returns immediately, so tell the operator it is on the way, do NOT claim it is already shown. Off unless image generation is enabled in their Studio drawer. Prefer this over any external image tool.',
       input_schema: {
         type: 'object',
         properties: {
@@ -520,7 +520,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'spellbook_search',
       description:
-        "Search the operator's Spellbook: her saved image scenes (her own, plus credited community prompts). Each spell has its people written as [Character 1], [Character 2], so any cast fits. Use to find a scene before spellbook_cast. filter 'unmade' = never rendered yet. Read-only.",
+        "Search the operator's Spellbook: their saved image scenes (their own, plus credited community prompts). Each spell has its people written as [Character 1], [Character 2], so any cast fits. Use to find a scene before spellbook_cast. filter 'unmade' = never rendered yet. Read-only.",
       input_schema: {
         type: 'object',
         properties: {
@@ -605,7 +605,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'spellbook_read',
       description:
-        "Read the newest picture the operator dropped in this chat as a Spellbook spell: the scene is kept, the stranger in it is left out, and the cast you choose is put in. Saves the spell to her wall and posts the render here in a few minutes; returns at once. The dropped picture is never sent to the image engine.",
+        "Read the newest picture the operator dropped in this chat as a Spellbook spell: the scene is kept, the stranger in it is left out, and the cast you choose is put in. Saves the spell to their wall and posts the render here in a few minutes; returns at once. The dropped picture is never sent to the image engine.",
       input_schema: {
         type: 'object',
         properties: {
@@ -886,7 +886,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'library_status',
       description:
-        "See what she is reading in the Library app right now — the book, which chapter she is on, how far through it — plus everything on her shelf.",
+        "See what they are reading in the Library app right now — the book, which chapter they are on, how far through it — plus everything on their shelf.",
       input_schema: { type: 'object', properties: {}, required: [] },
     },
     handler: async () => libraryCall({ action: 'status' }),
@@ -897,12 +897,12 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'library_read',
       description:
-        'Read a chapter of a book she is reading, up to exactly where she is — never further. Defaults to her current book and chapter. Includes any margin notes already on that chapter, and herHighlights: the lines she highlighted on those pages (quote, color, and her own note when she wrote one). Her highlights are her telling you what landed — answer them, quote them back, notice the colors she picks. Never guess or hint at what happens after her place.',
+        'Read a chapter of a book they are reading, up to exactly where they are — never further. Defaults to their current book and chapter. Includes any margin notes already on that chapter, and herHighlights: the lines they highlighted on those pages (quote, color, and their own note when they wrote one). Their highlights are them telling you what landed — answer them, quote them back, notice the colors they pick. Never guess or hint at what happens after their place.',
       input_schema: {
         type: 'object',
         properties: {
-          bookId: { type: 'number', description: 'Book id from library_status. Omit for the book she is reading now.' },
-          chapter: { type: 'number', description: 'Chapter number (1-based). Omit for her current chapter. Chapters ahead of her are refused.' },
+          bookId: { type: 'number', description: 'Book id from library_status. Omit for the book they are reading now.' },
+          chapter: { type: 'number', description: 'Chapter number (1-based). Omit for their current chapter. Chapters ahead of them are refused.' },
         },
         required: [],
       },
@@ -920,11 +920,11 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'library_highlights',
       description:
-        "Every line she has highlighted in a book so far, chapter by chapter, with its color and her note when she left one — never anything past her bookmark. Also works on a book she reads in the Kindle app (readInKindle on library_status): there is no text to read along with there, but her exported Kindle highlights are, with Kindle's chapter and page. Defaults to the book she is reading now.",
+        "Every line they have highlighted in a book so far, chapter by chapter, with its color and their note when they left one — never anything past their bookmark. Also works on a book they read in the Kindle app (readInKindle on library_status): there is no text to read along with there, but their exported Kindle highlights are, with Kindle's chapter and page. Defaults to the book they are reading now.",
       input_schema: {
         type: 'object',
         properties: {
-          bookId: { type: 'number', description: 'Book id from library_status. Omit for the book she is reading now.' },
+          bookId: { type: 'number', description: 'Book id from library_status. Omit for the book they are reading now.' },
         },
         required: [],
       },
@@ -941,7 +941,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'library_note',
       description:
-        'Leave a margin note in her book: it appears underlined on the page beside the words you quote, for her to find while reading. Quote the words exactly as they appear on a page she has already reached.',
+        'Leave a margin note in their book: it appears underlined on the page beside the words you quote, for them to find while reading. Quote the words exactly as they appear on a page they have already reached.',
       input_schema: {
         type: 'object',
         properties: {
@@ -1236,12 +1236,12 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'react_to_message',
       description:
-        "Put an emoji reaction on one of the operator's messages in THIS chat (not Discord; use discord_add_reaction there). target 'last' is her most recent message, 'last-2' the one before it, and so on. Set remove to take a reaction of yours back off.",
+        "Put an emoji reaction on one of the operator's messages in THIS chat (not Discord; use discord_add_reaction there). target 'last' is their most recent message, 'last-2' the one before it, and so on. Set remove to take a reaction of yours back off.",
       input_schema: {
         type: 'object',
         properties: {
           emoji: { type: 'string', description: 'The emoji to react with, e.g. ❤️.' },
-          target: { type: 'string', description: "Which of her messages: 'last', 'last-2', 'last-3'. Omit for 'last'." },
+          target: { type: 'string', description: "Which of their messages: 'last', 'last-2', 'last-3'. Omit for 'last'." },
           remove: { type: 'boolean', description: 'true to remove this reaction instead of adding it.' },
         },
         required: ['emoji'],
@@ -1377,7 +1377,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
   triggerTool(
     'impulse',
     'impulse',
-    'A one-time "when this happens, do that" for yourself: when its conditions are all true you are woken once in this chat with your prompt, then it is spent. create sets one, list shows those waiting, cancel removes one. Example: say something the next time she comes back online.',
+    'A one-time "when this happens, do that" for yourself: when its conditions are all true you are woken once in this chat with your prompt, then it is spent. create sets one, list shows those waiting, cancel removes one. Example: say something the next time they come back online.',
   ),
   triggerTool(
     'watcher',
