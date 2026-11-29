@@ -18,7 +18,6 @@ export const EXTRA_KEYS = [
   'bytelight-studio-backend',
   'bytelight-studio-codex-model',
   'bytelight-studio-cf-model',
-  'bytelight-studio-agy-model',
   'bytelight-studio-openart-model',
   'bytelight-studio-history',
   'bytelight.press.spread-rail-collapsed',

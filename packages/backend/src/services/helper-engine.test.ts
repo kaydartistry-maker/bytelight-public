@@ -31,6 +31,7 @@ test('a helper\'s own saved choice still wins', () => {
   assert.deepEqual(resolveHelperEngine('ollama', '', (p) => `${p}-default`, house), { provider: 'ollama', model: 'ollama-default', source: 'override' });
 });
 
-test('a Gemini house runs its helpers on Gemini through the Antigravity CLI', () => {
-  assert.deepEqual(helperEngineForHouse('antigravity', 'gemini-4-neon-high'), { provider: 'antigravity', model: 'gemini-4-neon-high' });
+test('a helper saved on the retired Antigravity engine follows the house instead', () => {
+  const house = () => ({ provider: 'openrouter', model: 'z-ai/glm-4.6' });
+  assert.deepEqual(resolveHelperEngine('antigravity', 'gemini-4-neon-high', () => 'x', house), { provider: 'openrouter', model: 'z-ai/glm-4.6', source: 'house' });
 });

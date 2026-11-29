@@ -12,7 +12,6 @@ import { GifApp } from './GifApp';
 import { CutoutApp } from './CutoutApp';
 import {
   ACCENT_TEXT_COLOR_BY_THEME,
-  ANTIGRAVITY_MODELS,
   CODEX_MODELS,
   OPENART_MODELS,
   DrawingCanvas,
@@ -42,7 +41,6 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
     drawers, selectedSubjects, oneOffRefs, setOneOffRefs, addOneOffRefs,
     viewMode, setViewMode,
     codexModel, setCodexModel,
-    agyModel, setAgyModel,
     openartModel, setOpenartModel,
     size, setSize,
     customWidth, setCustomWidth,
@@ -101,7 +99,6 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
   } = useStudioState({
     themeMode,
     codexModels: CODEX_MODELS,
-    antigravityModels: ANTIGRAVITY_MODELS,
     openartModels: OPENART_MODELS,
     sizePresets: SIZE_PRESETS,
   });
@@ -303,7 +300,7 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
           onEngineSwitched={(engine) => {
             // Create only drives the engines it has controls for; the others are
             // still valid server defaults for images drawn from chat.
-            if (engine === 'codex' || engine === 'antigravity' || engine === 'openart') setBackend(engine);
+            if (engine === 'codex' || engine === 'openart') setBackend(engine);
           }}
         />
       )}
@@ -319,8 +316,6 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
             setBackend={setBackend}
             codexModel={codexModel}
             setCodexModel={setCodexModel}
-            agyModel={agyModel}
-            setAgyModel={setAgyModel}
             openartModel={openartModel}
             setOpenartModel={setOpenartModel}
             size={size}
@@ -473,7 +468,6 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
               </div>
               <div className={cn("p-3 rounded-lg text-xs space-y-2", colors.panelBorder, "border")}>
                 <p className={colors.textMain}><strong>Codex:</strong> Free image generation using your ChatGPT subscription. Supports reference subjects from your drawers.</p>
-                <p className={colors.textMain}><strong>Gemini:</strong> Free image generation using your Google One AI subscription via Antigravity CLI.</p>
                 <p className={colors.textMain}><strong>OpenArt:</strong> Images and video against your OpenArt credits. Trained character models live here.</p>
               </div>
               <button onClick={() => setShowSettings(false)} className="w-full py-2.5 rounded-xl font-semibold text-sm" style={{ backgroundColor: colors.accent, color: ACCENT_TEXT_COLOR_BY_THEME[themeMode] }}>Done</button>

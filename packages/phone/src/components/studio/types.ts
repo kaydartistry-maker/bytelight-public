@@ -6,7 +6,7 @@ import type { OneOffRef } from './one-off-refs';
 export type ThemeMode = 'light' | 'dark';
 export type ViewMode = 'generate' | 'edit' | 'draw' | 'refs' | 'settings';
 export type StudioSection = 'create' | 'spellbook' | 'gif' | 'cutout' | 'gallery';
-export type Backend = 'codex' | 'antigravity' | 'openart';
+export type Backend = 'codex' | 'openart';
 export type DrawTool = 'brush' | 'eraser';
 export type AspectRatioValue =
   | 'square' | 'portrait' | 'landscape'
@@ -75,8 +75,6 @@ export interface GenerationControlsProps extends StudioPanelProps {
   setBackend: (b: Backend) => void;
   codexModel: string;
   setCodexModel: (m: string) => void;
-  agyModel: string;
-  setAgyModel: (m: string) => void;
   openartModel: string;
   setOpenartModel: (m: string) => void;
   size: AspectRatioValue;
@@ -210,7 +208,6 @@ export interface RefsPanelProps extends StudioPanelProps {
 export interface UseStudioStateParams {
   themeMode: ThemeMode;
   codexModels: Array<{ id: string }>;
-  antigravityModels: Array<{ id: string }>;
   openartModels: Array<{ key: string; id: string; media: 'image' | 'video' }>;
   sizePresets: Array<{ value: AspectRatioValue; dims?: string }>;
 }

@@ -28,7 +28,7 @@ import { PROJECT_ROOT, getBytelightConfig } from '../config.js';
 import { residents } from './residents.js';
 import { getConfig, setConfig, getConfigBool, getConfigNumber, getDb } from './db.js';
 import { errMessage } from '../util/errors.js';
-import { MAX_STYLE_REFS, styleReferenceBlock, styleReferencePathBlock } from './style-reference.js';
+import { MAX_STYLE_REFS, styleReferenceBlock } from './style-reference.js';
 
 /** Engine tag recorded on usage_events for image generations. */
 export const IMAGE_GEN_ENGINE = 'image-gen';
@@ -80,23 +80,12 @@ const SIZE_MAP: Record<string, { guidance: string; apiSize: string }> = {
 export type Quality = 'auto' | 'low' | 'medium' | 'high';
 const VALID_QUALITY: Quality[] = ['auto', 'low', 'medium', 'high'];
 
-export const ANTIGRAVITY_MODELS = [
-  'Gemini 3.5 Flash (Low)',
-  'Gemini 3.5 Flash (Medium)',
-  'Gemini 3.5 Flash (High)',
-  'Gemini 3.1 Pro (Low)',
-  'Gemini 3.1 Pro (High)',
-] as const;
-
-export type AntigravityModel = typeof ANTIGRAVITY_MODELS[number];
-
 export interface ImageGenSettings {
   enabled: boolean;
-  backend: 'codex' | 'openai' | 'cloudflare' | 'antigravity' | 'openart';
+  backend: 'codex' | 'openai' | 'cloudflare' | 'openart';
   size: 'square' | 'portrait' | 'landscape';
   quality: Quality;
   openaiModel: string;
-  antigravityModel: AntigravityModel;
   openartModel: string;
   monthlyBudgetUsd: number;
   hasOpenaiKey: boolean;
@@ -106,14 +95,14 @@ export function getImageGenSettings(): ImageGenSettings {
   const backend = (getConfig('image_gen.backend') as ImageGenSettings['backend']) || 'codex';
   const size = (getConfig('image_gen.size') as ImageGenSettings['size']) || 'square';
   const quality = (getConfig('image_gen.quality') as Quality) || 'auto';
-  const antigravityModel = getConfig('image_gen.antigravity_model') as AntigravityModel || 'Gemini 3.5 Flash (Medium)';
   return {
     enabled: getConfigBool('image_gen.enabled', true),
-    backend: ['codex', 'openai', 'cloudflare', 'antigravity', 'openart'].includes(backend) ? backend as ImageGenSettings['backend'] : 'codex',
+    // A saved backend that is no longer offered (e.g. the retired Antigravity
+    // engine) falls back to Codex.
+    backend: ['codex', 'openai', 'cloudflare', 'openart'].includes(backend) ? backend as ImageGenSettings['backend'] : 'codex',
     size: SIZE_MAP[size] ? size : 'square',
     quality: VALID_QUALITY.includes(quality) ? quality : 'auto',
     openaiModel: getConfig('image_gen.openai_model') || 'gpt-image-2',
-    antigravityModel: ANTIGRAVITY_MODELS.includes(antigravityModel) ? antigravityModel : 'Gemini 3.5 Flash (Medium)',
     openartModel: getConfig('image_gen.openart_model') || 'nano-banana-2-lite',
     monthlyBudgetUsd: getConfigNumber('image_gen.monthly_budget_usd', 0),
     hasOpenaiKey: !!getConfig('image_gen.openai_api_key'),
@@ -130,14 +119,6 @@ function codexBin(): string {
 
 function codexHome(): string {
   return getConfig('image_gen.codex_home') || process.env.CODEX_HOME || join(homedir(), '.codex');
-}
-
-function antigravityHome(): string {
-  return getConfig('image_gen.antigravity_home') || join(homedir(), '.gemini', 'antigravity-cli');
-}
-
-function antigravityBin(): string {
-  return getConfig('image_gen.antigravity_bin') || join(homedir(), '.local', 'bin', 'agy');
 }
 
 // ─── Drawers (named reference sets) ──────────────────────────────────
@@ -524,7 +505,6 @@ export interface GenerateInput {
   codexModel?: string;
   openaiModel?: string;
   cloudflareModel?: string;
-  agyModel?: string;
   openartModel?: string;
   openartMedia?: 'image' | 'video';
 }
@@ -532,7 +512,7 @@ export interface GenerateInput {
 export interface GenerateResult {
   filename: string;
   path: string;
-  backend: 'codex' | 'openai' | 'cloudflare' | 'antigravity' | 'openart';
+  backend: 'codex' | 'openai' | 'cloudflare' | 'openart';
   model: string;
   mediaType?: 'image' | 'video';
   durationMs: number;
@@ -608,35 +588,6 @@ async function findNewestCodexImage(since: number, sessionId?: string | null): P
   if (!existsSync(root)) return null;
   let best: { path: string; t: number } | null = null;
   const sessions = sessionId ? [sessionId] : await fs.readdir(root).catch(() => [] as string[]);
-  for (const sess of sessions) {
-    const dir = join(root, sess);
-    let files: string[];
-    try {
-      const st = await fs.stat(dir);
-      if (!st.isDirectory()) continue;
-      files = await fs.readdir(dir);
-    } catch {
-      continue;
-    }
-    for (const f of files) {
-      if (!IMAGE_EXTS.has(extname(f).toLowerCase())) continue;
-      const p = join(dir, f);
-      try {
-        const st = await fs.stat(p);
-        if (st.mtimeMs >= since - 1000 && (!best || st.mtimeMs > best.t)) {
-          best = { path: p, t: st.mtimeMs };
-        }
-      } catch { /* skip */ }
-    }
-  }
-  return best?.path ?? null;
-}
-
-async function findNewestAntigravityImage(since: number): Promise<string | null> {
-  const root = join(antigravityHome(), 'brain');
-  if (!existsSync(root)) return null;
-  let best: { path: string; t: number } | null = null;
-  const sessions = await fs.readdir(root).catch(() => [] as string[]);
   for (const sess of sessions) {
     const dir = join(root, sess);
     let files: string[];
@@ -796,118 +747,6 @@ async function generateViaCodex(input: GenerateInput): Promise<GenerateResult> {
     path: dest,
     backend: 'codex',
     model: codexModel,
-    durationMs: Date.now() - start,
-    costUsd: 0,
-  };
-}
-
-async function generateViaAntigravity(input: GenerateInput): Promise<GenerateResult> {
-  const start = Date.now();
-  const { guidance: sizeDesc } = resolveSize(input);
-  const sizeGuidance = sizeDesc ? ` Make it ${sizeDesc}.` : '';
-  const refs = await resolveAllRefs(input);
-
-  // Build reference instruction if refs exist
-  const refLine = refs.length > 0
-    ? `Use these reference images to maintain character/subject consistency: ${refs.join(', ')}. `
-    : '';
-
-  const styleBlock = styleReferencePathBlock(refs, resolveStyleRefs(input));
-  const instruction = `${styleBlock}${refLine}generate an image of: ${input.prompt}${sizeGuidance}`;
-
-  const bin = antigravityBin();
-  if (!existsSync(bin)) {
-    throw new ImageGenError(`Antigravity CLI not found at ${bin}. Install with: curl -fsSL https://antigravity.google/cli/install.sh | bash`);
-  }
-
-  const env = {
-    ...process.env,
-    PATH: `${join(homedir(), '.local', 'bin')}:${process.env.PATH || ''}`,
-    HOME: process.env.HOME || homedir(),
-  };
-
-  // Use request model if provided, otherwise fall back to configured default
-  // Only Gemini models can generate images — Claude/GPT models can't
-  const settings = getImageGenSettings();
-  const model = (input.agyModel && ANTIGRAVITY_MODELS.includes(input.agyModel as AntigravityModel))
-    ? input.agyModel
-    : settings.antigravityModel;
-
-  const produced = await new Promise<string>((resolve, reject) => {
-    // Run from /tmp to avoid agy getting confused by workspace context
-    // agy's print mode accepts its prompt as the final positional argument; it does
-    // not read prompts from stdin. Keep every flag before --print, otherwise it
-    // mistakes a later flag (such as --print-timeout) for the prompt.
-    const child = spawn(bin, ['--model', model, '--print-timeout', '10m', '--print', instruction], { env, cwd: '/tmp', stdio: ['ignore', 'pipe', 'pipe'] });
-    let stderr = '';
-    let stdout = '';
-    let settled = false;
-    let lastSize = -1;
-    let stableHits = 0;
-    let foundPath: string | null = null;
-
-    const noteStdout = (chunk: string) => {
-      // Drain stdout so agy cannot block on a full pipe during long generations.
-      stdout = (stdout + chunk).slice(-20_000);
-    };
-
-    const settle = (fn: () => void) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(killer);
-      clearInterval(poll);
-      fn();
-    };
-
-    const killer = setTimeout(() => {
-      try { child.kill('SIGKILL'); } catch { /* ignore */ }
-      settle(() => reject(new ImageGenError('Image generation timed out (10 min).')));
-    }, 600_000);
-
-    const checkForImage = () => {
-      void (async () => {
-        try {
-          const p = foundPath ?? (await findNewestAntigravityImage(start));
-          if (!p) return;
-          foundPath = p;
-          const sz = (await fs.stat(p)).size;
-          if (sz > 0 && sz === lastSize) {
-            if (++stableHits >= 2) {
-              try { child.kill('SIGTERM'); } catch { /* ignore */ }
-              settle(() => resolve(p));
-            }
-          } else {
-            lastSize = sz;
-            stableHits = 0;
-          }
-        } catch { /* keep polling */ }
-      })();
-    };
-
-    const poll = setInterval(checkForImage, 500);
-
-    child.stdout.on('data', (d) => { noteStdout(String(d)); });
-    child.stderr.on('data', (d) => { stderr += String(d); });
-    checkForImage();
-    child.on('error', (err) => {
-      settle(() => reject(new ImageGenError(`Could not run agy CLI (${bin}): ${err.message}`)));
-    });
-    child.on('close', async (code) => {
-      const p = await findNewestAntigravityImage(start).catch(() => null);
-      if (p) settle(() => resolve(p));
-      else settle(() => reject(new ImageGenError(`agy exited ${code} with no image. ${stderr.slice(-400)}`)));
-    });
-  });
-
-  const filename = await newGalleryName();
-  const dest = join(GALLERY_DIR, filename);
-  await fs.copyFile(produced, dest);
-
-  return {
-    filename,
-    path: dest,
-    backend: 'antigravity' as const,
-    model,
     durationMs: Date.now() - start,
     costUsd: 0,
   };
@@ -1371,7 +1210,10 @@ export async function generateImage(input: GenerateInput): Promise<GenerateResul
     throw new ImageGenError('A prompt is required to generate an image.');
   }
 
-  const effectiveBackend = input.backend || settings.backend;
+  // A request naming the retired Antigravity engine (an old cached client, or
+  // a re-run of an old picture) is quietly served by Codex instead.
+  const requestedBackend = input.backend || settings.backend;
+  const effectiveBackend = requestedBackend === 'antigravity' ? 'codex' : requestedBackend;
   if (effectiveBackend === 'openai' && settings.monthlyBudgetUsd > 0) {
     const spent = await monthlySpendUsd();
     if (spent >= settings.monthlyBudgetUsd) {
@@ -1385,9 +1227,6 @@ export async function generateImage(input: GenerateInput): Promise<GenerateResul
     return generateViaOpenAi(input);
   }
   if (effectiveBackend === 'cloudflare') return generateViaCloudflare(input);
-  if (effectiveBackend === 'antigravity') {
-    return generateViaAntigravity(input);
-  }
   if (effectiveBackend === 'openart') {
     return generateViaOpenArt(input);
   }

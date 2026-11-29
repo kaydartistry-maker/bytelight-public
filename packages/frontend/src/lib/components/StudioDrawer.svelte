@@ -35,13 +35,12 @@
 
   interface Settings {
     enabled: boolean;
-    backend: 'codex' | 'openai' | 'cloudflare' | 'antigravity' | 'openart';
+    backend: 'codex' | 'openai' | 'cloudflare' | 'openart';
     size: 'square' | 'portrait' | 'landscape';
     quality: 'auto' | 'low' | 'medium' | 'high';
     openaiModel: string;
     monthlyBudgetUsd: number;
     hasOpenaiKey: boolean;
-    antigravityModel?: string;
     openartModel?: string;
   }
 
@@ -54,13 +53,12 @@
     { value: '3:2', label: '3:2' }, { value: '4:5', label: '4:5' }, { value: '5:4', label: '5:4' },
     { value: 'custom', label: 'Custom' },
   ];
-  const PROVIDERS = ['codex', 'openai', 'cloudflare', 'antigravity', 'openart'] as const;
+  const PROVIDERS = ['codex', 'openai', 'cloudflare', 'openart'] as const;
   const MODELS: Record<string, Array<{ value: string; label: string }>> = {
     // Same live list as the phone's CODEX_MODELS. 5.5 / 5.4 / 5.4 Mini were retired for ChatGPT-account Codex (2026-11-17).
     codex: [{ value: 'gpt-6.1-sol', label: 'GPT-6.1 Sol' }, { value: 'gpt-6-astra', label: 'GPT-6 Astra' }, { value: 'gpt-6-sol', label: 'GPT-6 Sol' }, { value: 'gpt-6-luna', label: 'GPT-6 Luna' }, { value: 'gpt-5.6-sol', label: 'GPT-5.6 Sol' }, { value: 'gpt-5.6-terra', label: 'GPT-5.6 Terra' }, { value: 'gpt-5.6-luna', label: 'GPT-5.6 Luna' }],
     openai: [{ value: 'gpt-image-2', label: 'GPT Image 2' }, { value: 'gpt-image-1.5', label: 'GPT Image 1.5' }],
     cloudflare: [{ value: '@cf/black-forest-labs/flux-1-schnell', label: 'Flux Schnell' }, { value: '@cf/black-forest-labs/flux-2-klein-4b', label: 'Flux Klein 4B' }, { value: '@cf/black-forest-labs/flux-2-dev', label: 'Flux 2 Dev' }],
-    antigravity: [{ value: 'Gemini 3.5 Flash (Medium)', label: 'Gemini 3.5 Flash' }, { value: 'Gemini 3.1 Pro (High)', label: 'Gemini 3.1 Pro' }],
     openart: [{ value: 'nano-banana-2-lite', label: 'Nano Banana 2 Lite' }, { value: 'gpt-image-2', label: 'GPT Image 2' }, { value: 'pixverseV6', label: 'PixVerse V6 · video' }],
   };
   const STYLES = [
@@ -80,7 +78,6 @@
     codex: 'Rides your ChatGPT subscription — no per-image cost. Size and quality aren\'t pinned here — just ask for a shape, or leave it to us (like the GPT app).',
     openai: 'Metered OpenAI API — a few cents per image.',
     cloudflare: 'Cloudflare Flux via the ImageGen MCP — set its endpoint to enable.',
-    antigravity: 'Antigravity · Gemini via the agy CLI — rides that subscription.',
     openart: 'OpenArt — its own service (not OpenAI), authorized via the OpenArt MCP; metered in OpenArt credits.',
   };
 
@@ -492,11 +489,11 @@
     const chosen = STYLES.find((s) => s.name === style)?.prompt; const finalPrompt = chosen ? `${prompt.trim()}, ${chosen}` : prompt.trim();
     const body: Record<string, unknown> = { prompt: finalPrompt, subjects: selectedSubjects, oneOffRefs: oneOffRefs.map((r) => r.token), size: renderSize, customWidth, customHeight, backend: provider, async: true };
     if (provider === 'codex') body.codexModel = model; if (provider === 'openai') body.openaiModel = model; if (provider === 'cloudflare') body.cloudflareModel = model;
-    if (provider === 'antigravity') body.agyModel = model; if (provider === 'openart') { body.openartModel = model; body.openartMedia = model === 'pixverseV6' ? 'video' : 'image'; }
+    if (provider === 'openart') { body.openartModel = model; body.openartMedia = model === 'pixverseV6' ? 'video' : 'image'; }
     try { const r = await apiFetch('/api/studio/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const d = await r.json(); if (!r.ok) showToast(d.error || 'Generation failed.', 'error'); else { await loadJobs(); if (!queueAnother) prompt = ''; } }
     finally { generating = false; }
   }
-  function reuse(g: GalleryItem) { prompt = g.prompt ?? ''; const reusedProvider = g.backend ?? 'codex'; if (settings && reusedProvider !== settings.backend) showToast(`Engine switched to ${reusedProvider} to match this render`, 'info'); hydrateProviderOnLoad = false; provider = reusedProvider; model = g.model ?? MODELS[provider]?.[0]?.value ?? ''; renderSize = g.aspectRatio ?? 'square'; selectedSubjects = g.references ?? []; tab = 'generate'; }
+  function reuse(g: GalleryItem) { prompt = g.prompt ?? ''; const reusedProvider = (PROVIDERS as readonly string[]).includes(g.backend ?? '') ? g.backend! : 'codex'; if (settings && reusedProvider !== settings.backend) showToast(`Engine switched to ${reusedProvider} to match this render`, 'info'); hydrateProviderOnLoad = false; provider = reusedProvider; model = (reusedProvider === g.backend ? g.model : null) ?? MODELS[provider]?.[0]?.value ?? ''; renderSize = g.aspectRatio ?? 'square'; selectedSubjects = g.references ?? []; tab = 'generate'; }
   async function moveToFolder(g: GalleryItem, folderId: string) { await apiFetch(`/api/studio/gallery/${encodeURIComponent(g.filename)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ folderId: folderId || null }) }); await loadGallery(); }
   async function createFolder() { if (!newFolderName.trim()) return; await apiFetch('/api/studio/folders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: newFolderName }) }); newFolderName = ''; await loadFolders(); }
   async function deleteFolder(id: string) { await apiFetch(`/api/studio/folders/${id}`, { method: 'DELETE' }); if (folderFilter === id) folderFilter = ''; await loadFolders(); }

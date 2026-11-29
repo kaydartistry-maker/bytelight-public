@@ -20,6 +20,7 @@ import {
   OPENAI_FEATURED_MODELS,
   providerToRuntime,
   parseModelRef,
+  isRetiredProvider,
   unwrapModelRefForClaudeSdk,
   type ModelEntry,
   type ProviderId,
@@ -39,17 +40,13 @@ const codexModels = MODELS.filter((m): m is ModelEntry =>
   m.provider === 'openai-codex',
 );
 
-describe('model-manifest — Antigravity Argon catalog', () => {
-  test('registers every available Argon reasoning level through Antigravity CLI', () => {
-    const argonIds = MODELS
-      .filter((m) => m.provider === 'antigravity' && m.id.startsWith('gemini-4-argon-'))
-      .map((m) => m.id)
-      .sort();
-    assert.deepEqual(argonIds, [
-      'gemini-4-argon-high',
-      'gemini-4-argon-low',
-      'gemini-4-argon-medium',
-    ]);
+describe('model-manifest — retired Antigravity provider', () => {
+  test('no model runs through Antigravity any more, and saved refs to it are flagged as retired', () => {
+    assert.equal(MODELS.some((m) => (m.provider as string) === 'antigravity'), false);
+    assert.equal(isRetiredProvider('antigravity'), true);
+    assert.equal(isRetiredProvider('antigravity/gemini-4-neon-high'), true);
+    assert.equal(isRetiredProvider('codex-cli/gpt-6.1-sol'), false);
+    assert.equal(isRetiredProvider('claude-sonnet-4-6'), false);
   });
 });
 

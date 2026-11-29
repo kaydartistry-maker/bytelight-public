@@ -10,7 +10,6 @@
  * The helpers speak three dialects (memory-extraction.ts runHelperPrompt):
  *   'sdk'    Claude through the Agent SDK (a Claude plan login)
  *   'codex'  ChatGPT through the Codex sign-in
- *   'antigravity'  Gemini through the Antigravity CLI's Google sign-in
  *   <id>     any configured API provider through the router (openrouter, groq,
  *            xai, openai, ollama, anthropic)
  */
@@ -36,7 +35,6 @@ const ROUTER_PROVIDERS = new Set(['openrouter', 'groq', 'xai', 'openai', 'ollama
  */
 export function helperEngineForHouse(provider: string, model: string): { provider: string; model: string } {
   if (provider === 'codex-cli' || provider === 'openai-codex') return { provider: 'codex', model };
-  if (provider === 'antigravity') return { provider: 'antigravity', model };
   if (ROUTER_PROVIDERS.has(provider) && model) return { provider, model };
   return { provider: 'sdk', model: CLAUDE_HELPER_MODEL };
 }
@@ -62,7 +60,9 @@ export function resolveHelperEngine(
   overrideModelDefault: (provider: string) => string,
   house: () => { provider: string; model: string } = houseEngine,
 ): HelperEngine {
-  const p = overrideProvider?.trim();
+  // A saved choice naming the retired Antigravity engine is ignored, so the
+  // helper follows the house instead of failing on an engine that is gone.
+  const p = overrideProvider?.trim() === 'antigravity' ? undefined : overrideProvider?.trim();
   if (p) return { provider: p, model: overrideModel?.trim() || overrideModelDefault(p), source: 'override' };
   const h = house();
   return { ...helperEngineForHouse(h.provider, h.model), source: 'house' };
