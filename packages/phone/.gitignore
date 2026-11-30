@@ -12,3 +12,5 @@ ios/
 
 # Deployment-specific served URL (see server-url.local.example)
 server-url.local
+dist.next/
+dist.prev/
