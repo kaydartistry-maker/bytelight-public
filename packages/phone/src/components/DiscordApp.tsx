@@ -4,7 +4,7 @@ import { AppShell } from './AppShell';
 import { Toggle } from './Toggle';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
-import { apiFetch } from '../bytelight';
+import { apiFetch, useThreads } from '../bytelight';
 import { DiscordRules } from './DiscordRules';
 import { NamePicker, useDiscordDirectory, guildOptions, channelOptions, userOptions } from './DiscordPickers';
 
@@ -60,6 +60,15 @@ interface DiscordSettings {
   routing?: 'home' | 'one' | 'per-room';
   /** Rooms that keep their own thread whatever the routing says. */
   ownThreadChannels?: string[];
+  /** With routing 'home': a thread picked to stand in for Home (null = Home itself). */
+  homeThreadId?: string | null;
+}
+
+/** The one "Where Discord talk lands" choice: a mode, or a picked thread. */
+function landsValue(s: DiscordSettings): string {
+  const mode = s.routing ?? 'home';
+  if (mode === 'home' && s.homeThreadId) return `thread:${s.homeThreadId}`;
+  return mode;
 }
 
 export function DiscordApp({ onClose, themeConfig, themeMode, embedded }: DiscordAppProps) {
@@ -73,6 +82,7 @@ export function DiscordApp({ onClose, themeConfig, themeMode, embedded }: Discor
   const [error, setError] = useState<string | null>(null);
 
   const [settings, setSettings] = useState<DiscordSettings | null>(null);
+  const threads = useThreads();
   const [showSettings, setShowSettings] = useState(false);
   const [settingsDirty, setSettingsDirty] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -458,20 +468,34 @@ export function DiscordApp({ onClose, themeConfig, themeMode, embedded }: Discor
                 <label className="flex flex-col gap-1">
                   <span className={cn('text-[11px]', colors.textMuted)}>Where Discord talk lands</span>
                   <select
-                    value={settings.routing ?? 'home'}
-                    onChange={(e) => patchSettings({ routing: e.target.value as DiscordSettings['routing'] })}
+                    value={landsValue(settings)}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      if (v.startsWith('thread:')) patchSettings({ routing: 'home', homeThreadId: v.slice(7) });
+                      else patchSettings({ routing: v as DiscordSettings['routing'], homeThreadId: null });
+                    }}
                     className={cn('rounded-md border px-2 py-1.5 text-xs bg-transparent', colors.panelBorder, colors.textMain)}
                   >
-                    <option value="home">Follow me home</option>
+                    <option value="home">Home</option>
                     <option value="one">One Discord thread</option>
                     <option value="per-room">Each room its own thread</option>
+                    <optgroup label="A room I pick">
+                      {settings.homeThreadId && !threads.some((t) => t.id === settings.homeThreadId) && (
+                        <option value={`thread:${settings.homeThreadId}`}>A thread that's gone</option>
+                      )}
+                      {threads.map((t) => (
+                        <option key={t.id} value={`thread:${t.id}`}>{t.name}</option>
+                      ))}
+                    </optgroup>
                   </select>
                   <span className={cn('text-[10px] italic', colors.textMuted)}>
-                    {(settings.routing ?? 'home') === 'home'
+                    {landsValue(settings) === 'home'
                       ? 'Discord talk lands in Home with everything else.'
-                      : settings.routing === 'one'
+                      : landsValue(settings) === 'one'
                         ? 'Every room lands in one thread called Discord, made the first time it is needed.'
-                        : 'Each room gets its own thread, named for its server and room. Direct messages get their own too.'}
+                        : landsValue(settings) === 'per-room'
+                          ? 'Each room gets its own thread, named for its server and room. Direct messages get their own too.'
+                          : `All Discord talk lands in ${threads.find((t) => t.id === settings.homeThreadId)?.name ?? 'the thread you picked'}.`}
                   </span>
                 </label>
                 {(settings.routing ?? 'home') !== 'per-room' && (

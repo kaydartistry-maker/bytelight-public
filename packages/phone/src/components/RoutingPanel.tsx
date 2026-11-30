@@ -24,6 +24,9 @@ export function RoutingPanel({ themeConfig, themeMode }: RoutingPanelProps) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<RoutingSource | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Discord's landing spot is set on the Discord tab (one switch, one place);
+  // this panel only shows it.
+  const [discordMode, setDiscordMode] = useState<'home' | 'one' | 'per-room' | null>(null);
 
   const sources: Array<{ key: RoutingSource; label: string; hint: string }> = [
     { key: 'discord', label: 'Discord', hint: 'Where Discord messages route when they reach us — DMs and channels with an @mention.' },
@@ -40,10 +43,14 @@ export function RoutingPanel({ themeConfig, themeMode }: RoutingPanelProps) {
     (async () => {
       try {
         const keys: RoutingSource[] = ['discord', 'telegram', 'wake'];
-        const results = await Promise.all(keys.map((k) =>
-          apiFetch(`/api/threads/routing/${k}`).then((r) => (r.ok ? r.json() : { threadId: null })).catch(() => ({ threadId: null })),
-        ));
+        const [results, discord] = await Promise.all([
+          Promise.all(keys.map((k) =>
+            apiFetch(`/api/threads/routing/${k}`).then((r) => (r.ok ? r.json() : { threadId: null })).catch(() => ({ threadId: null })),
+          )),
+          apiFetch('/api/discord/settings').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        ]);
         if (stale) return;
+        setDiscordMode(discord?.routing ?? 'home');
         setPerSource({
           discord: results[0]?.threadId ?? null,
           telegram: results[1]?.threadId ?? null,
@@ -94,7 +101,15 @@ export function RoutingPanel({ themeConfig, themeMode }: RoutingPanelProps) {
       {!loading && error && <div className="mb-2 text-xs" style={{ color: colors.accent }}>{error}</div>}
       {!loading && (
         <div className="flex flex-col gap-3">
-          {sources.map((src) => (
+          {sources.map((src) => src.key === 'discord' ? (
+            <div key={src.key} className="flex flex-col gap-1.5">
+              <span className={cn('text-xs font-semibold', colors.textMain)}>{src.label}</span>
+              <span className={cn('rounded-lg border px-3 py-2 text-xs', colors.panelBg, colors.panelBorder, colors.textMain)}>
+                {discordLands(discordMode, perSource.discord, threads)}
+              </span>
+              <span className={cn('text-[11px] leading-snug opacity-70', colors.textMuted)}>Change it on the Discord tab.</span>
+            </div>
+          ) : (
             <label key={src.key} className="flex flex-col gap-1.5">
               <span className={cn('text-xs font-semibold', colors.textMain)}>{src.label}</span>
               <span className={cn('text-[11px] leading-snug opacity-70', colors.textMuted)}>{src.hint}</span>
@@ -115,4 +130,15 @@ export function RoutingPanel({ themeConfig, themeMode }: RoutingPanelProps) {
       )}
     </section>
   );
+}
+
+function discordLands(
+  mode: 'home' | 'one' | 'per-room' | null,
+  threadId: string | null,
+  threads: ReadonlyArray<{ id: string; name: string }>,
+): string {
+  if (mode === 'one') return 'One Discord thread';
+  if (mode === 'per-room') return 'Each room its own thread';
+  if (threadId) return threads.find((t) => t.id === threadId)?.name ?? 'A thread you picked';
+  return 'Home';
 }
