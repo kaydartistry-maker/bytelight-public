@@ -27,7 +27,8 @@
 import { writeFileSync, appendFileSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { randomUUID, createHash } from 'crypto';
-import type { ModelRef, ProviderId, RuntimeId } from '@bytelight/shared';
+import type { ModelRef, ProviderId, RuntimeId, StatusTagUpdate } from '@bytelight/shared';
+import { extractStatusTags } from '@bytelight/shared';
 import type {
   AgentRuntime,
   AgentRuntimeEvent,
@@ -1918,11 +1919,12 @@ async function deliverIdleOutbox(
   threadId: string,
   deliveries: readonly OutboxDelivery[],
 ): Promise<void> {
-  const [{ createMessage, updateThreadActivity }, { registry }, { buildSegments, extractThinkingSummary }] =
+  const [{ createMessage, updateThreadActivity }, { registry }, { buildSegments, extractThinkingSummary }, { applyStatusTagUpdates }] =
     await Promise.all([
       import('../db.js'),
       import('../ws.js'),
       import('../agent.js'),
+      import('../db/statuses.js'),
     ]);
 
   const lateCount = deliveries.filter((d) => d.kind === 'late').length;
@@ -1935,7 +1937,17 @@ async function deliverIdleOutbox(
   const thinkingBlocks: ThinkingInsertion[] = [
     { textOffset: 0, content: note, summary: extractThinkingSummary(note), kind: 'system' },
   ];
-  for (const d of deliveries) {
+  // Status tags ([companion-a mood: playful]) come out here the same way they do
+  // on a live turn (agent.ts), so a line written between turns still
+  // updates her Status widget and never shows as raw text. Taken out of
+  // each delivery before it's joined, so the offsets below stay true.
+  const statusUpdates: StatusTagUpdate[] = [];
+  for (let d of deliveries) {
+    const tagged = extractStatusTags(d.content);
+    statusUpdates.push(...tagged.updates);
+    if (tagged.updates.length > 0) d = { ...d, content: tagged.text };
+    // A delivery that was only a tag leaves nothing to show.
+    if (!d.content && !d.thinking) continue;
     if (content) content += '\n\n';
     if (d.thinking) {
       // Authored by the companion itself (provision.ts prompt contract).
@@ -1947,6 +1959,15 @@ async function deliverIdleOutbox(
       });
     }
     content += d.content;
+  }
+
+  if (statusUpdates.length > 0) {
+    try { applyStatusTagUpdates(statusUpdates); } catch (err) { console.error(`[Heartbeat:${key}] status tags not applied:`, err); }
+  }
+  // Only tags came in: the status changed, and there's no bubble to post.
+  if (!content) {
+    console.log(`[Heartbeat:${key}] idle outbox watcher applied ${statusUpdates.length} status tag(s), nothing to post`);
+    return;
   }
 
   const segments = buildSegments(content, [], thinkingBlocks);

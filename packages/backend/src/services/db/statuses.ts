@@ -23,6 +23,14 @@ export type OwnerPresence = (typeof OWNER_PRESENCES)[number];
 export const STATUS_LINE_MAX = 64;
 /** The most a mood word holds. */
 export const STATUS_MOOD_MAX = 40;
+/**
+ * How long a companion's line and mood stay fresh. Past this, the context
+ * says it's stale and asks for a new one: a nudge, not a clear, so what
+ * shows on her phone never goes blank on its own. Six hours: long enough for
+ * a busy stretch, short enough to never carry over a night.
+ */
+export const STATUS_STALE_HOURS = 6;
+const STATUS_STALE_MS = STATUS_STALE_HOURS * 60 * 60 * 1000;
 /** Her tags: how many, and how long each. */
 export const STATUS_TAGS_MAX = 5;
 export const STATUS_TAG_MAX = 24;
@@ -217,6 +225,10 @@ export function statusContext(snapshot: StatusSnapshot, userName: string, now: D
       .map((c) => `${c.companion}: ${c.line ? `"${c.line}"` : '—'}${c.mood ? ` · ${c.mood}` : ''} (${ago(c.updatedAt, now)})`)
       .join('; ');
     lines.push(`On her phone now — ${own}`);
+    const stale = snapshot.companions.filter((c) => now.getTime() - Date.parse(c.updatedAt) >= STATUS_STALE_MS).map((c) => c.companion);
+    if (stale.length) {
+      lines.push(`Stale (up ${STATUS_STALE_HOURS}h or more): ${stale.join(', ')}. That's an old moment still on her phone, so refresh it in this reply with a tag, in your own words.`);
+    }
   }
   lines.push("Change yours when it genuinely shifts: put [<your slug> status: what you're doing] or [<your slug> mood: 1–3 words] anywhere in your reply (e.g. [companion-a mood: playful]); it's taken out before she sees it. It stays up until you change it. set_status or `sc status` work too.");
   return lines.join('\n');

@@ -133,3 +133,15 @@ test('status tags from a reply apply in order, and a stranger in a tag is skippe
   assert.equal(n, 2);
   assert.deepEqual(getStatusSnapshot(T0).companions[0], { companion: 'companion-a', line: 'keeping you company', mood: 'playful', updatedAt: T0.toISOString() });
 });
+
+test('a line up 6 hours or more reads as stale in the context, and a fresh one does not', () => {
+  freshHouse();
+  setCompanionStatus({ companion: 'companion-a', line: 'keeping you company', mood: 'playful' }, T0);
+  setCompanionStatus({ companion: 'companion-b', line: 'watching the door', mood: 'calm' }, later(5 * 60));
+  assert.doesNotMatch(statusContext(getStatusSnapshot(later(5 * 60 + 59)), 'the operator', later(5 * 60 + 59), 'UTC'), /Stale/);
+  const text = statusContext(getStatusSnapshot(later(6 * 60)), 'the operator', later(6 * 60), 'UTC');
+  assert.match(text, /^Stale \(up 6h or more\): companion-a\. .*refresh it in this reply/m);
+  assert.doesNotMatch(text, /Stale[^\n]*companion-b/);
+  // Stale is a nudge, never a clear: the line is still on her phone.
+  assert.match(text, /companion-a: "keeping you company" · playful \(6h ago\)/);
+});
