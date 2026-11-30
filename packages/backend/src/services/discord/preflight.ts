@@ -21,6 +21,19 @@ export function isUserAllowed(userId: string): boolean {
   return DISCORD_CONFIG.allowedUsers.has(userId);
 }
 
+/**
+ * A person the operator set a trust level for on the Discord tab is someone
+ * they let in. Trust on the tab used to do nothing at the door: the allowlist
+ * was checked first, so a rule alone turned them away ("Guild not on
+ * allowlist"). A rule they saved themselves now opens the door for that
+ * person only.
+ * Not for a rule the house added on its own (auto), and never for Blocked.
+ * The rule's own server lists still apply after this (isUserAllowedInServer).
+ */
+export function ruleOpensDoor(rule: { trustLevel: string; auto?: boolean } | undefined): boolean {
+  return !!rule && !rule.auto && rule.trustLevel !== 'blocked';
+}
+
 export function isGuildAllowed(guildId: string | null): boolean {
   if (!guildId) return true;
   return DISCORD_CONFIG.allowedGuilds.has(guildId);
@@ -170,8 +183,8 @@ async function decide(batch: MessageBatch, pairingService: PairingService): Prom
     return { allowed: false, reason: 'Channel is read-only' };
   }
 
-  const userAllowed = isUserAllowed(userId);
   const userRule = getUserRule(userId);
+  const userAllowed = isUserAllowed(userId) || ruleOpensDoor(userRule);
   const serverRule = guildId ? getServerRule(guildId) : undefined;
 
   // Guild message flow
