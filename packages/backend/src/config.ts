@@ -237,7 +237,10 @@ const DEFAULTS: BytelightConfig = {
     },
   },
   command_center: {
-    enabled: false,
+    // On by default, matching examples/bytelight.yaml: the setup wizard never
+    // writes this key, so a fresh install showed the Command Center app and
+    // then answered "Command Center is disabled".
+    enabled: true,
     default_person: 'user',
     currency_symbol: '$',
     care_categories: {
