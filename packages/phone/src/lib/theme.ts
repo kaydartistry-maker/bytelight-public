@@ -745,8 +745,8 @@ function parseCssColor(color: string): Rgba | null {
 /**
  * Lay a possibly see-through color over a backdrop and hand back the solid
  * result, so a surface shows its color and none of the wallpaper behind it.
- * Anything it cannot parse comes back unchanged. (Adapted from
- * lib/theme.ts; Copyright 2026 Aerie Systems, Apache License 2.0.)
+ * Anything it cannot parse comes back unchanged.
+ * Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0.
  */
 export function flattenOver(color: string, backdrop: string): string {
   const top = parseCssColor(color);

@@ -1493,9 +1493,9 @@ export function createInternalRoutes(): Router {
     res.json({ ok: true });
   });
 
-  // ── The owner's field notes (agent-facing) ── adapted from
-  // routes/internal.ts. Copyright 2026 Aerie Systems. Licensed under the Apache
-  // License 2.0. A companion writes a sentence or two for the phone's Field
+  // ── The owner's field notes (agent-facing) ──
+  // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0.
+  // A companion writes a sentence or two for the phone's Field
   // Notes page; addFieldNote checks everything and refuses in one plain
   // sentence. (No morning bell writes these yet.)
   router.post('/internal/field-notes', requireLocalhost, (req, res) => {

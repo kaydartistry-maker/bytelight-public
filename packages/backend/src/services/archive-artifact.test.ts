@@ -1,8 +1,8 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * archive-artifact — snapshots are plumbing, not memories.
- * Adapted from Aerie (Apache 2.0); domain check aimed at our memory diet's
- * 'core-memory-archive' Neuralis domain.
+ * The domain check is aimed at our memory diet's 'core-memory-archive'
+ * Neuralis domain.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,8 +1,7 @@
 <!-- Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file. -->
 <!-- Cutout face — background removal + paint-back + still export.
-     Ported from the GIF Lab standalone (CutoutApp.tsx + lib/paint.ts,
-     match-stik/the-gif-lab, Apache 2.0). Rebuilt in Svelte 5 runes for
-     byte-light's Studio drawer. Interaction spec is faithful to the source:
+     Built on the-gif-lab (Apache License 2.0; see NOTICE), in Svelte 5
+     runes for byte-light's Studio drawer. Interaction spec:
      one-finger paint, two-finger pinch-zoom/pan, ghost underlay of the
      pre-cut original in the main view AND inside the magnifier loupe,
      brush/loupe sized in image pixels so replay is resolution-independent.
