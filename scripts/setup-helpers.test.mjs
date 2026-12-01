@@ -58,8 +58,10 @@ test('yaml strings survive quotes and backslashes', () => {
   assert.equal(yamlQuote('a"b\\c'), '"a\\"b\\\\c"');
 });
 
-test('Antigravity is not offered (Google\'s terms do not allow it in an automated harness)', () => {
-  assert.equal(ENGINES.some((e) => e.key === 'gemini' || String(e.model ?? '').startsWith('antigravity/')), false);
+test('Gemini is offered with its warning, on a current model', () => {
+  const g = ENGINES.find((e) => e.key === 'gemini');
+  assert.ok(g.warning.includes('separate Google account'));
+  assert.equal(engineSettings('gemini').model, 'antigravity/gemini-4-neon-high');
 });
 
 test('every house gets the Claude CLI lane switched on, whatever engine came first', () => {

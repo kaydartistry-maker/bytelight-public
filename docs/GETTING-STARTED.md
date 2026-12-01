@@ -16,7 +16,7 @@ This guide assumes you have **never opened a terminal in your life**. If you hav
 | **Clone** | Download a copy of that folder to your computer. |
 | **localhost** | Your own computer, when you visit it in a browser. `http://localhost:3002` means "the app running on *this* machine, door 3002." |
 | **Port** | That door number (3002). Two programs can't use the same door at once. |
-| **Engine** | The AI your companion thinks with: Claude, ChatGPT (Codex), or a model from an API key. |
+| **Engine** | The AI your companion thinks with: Claude, ChatGPT (Codex), Gemini, or a model from an API key. |
 | **VM / VPS** | A small computer you rent in the cloud so your companion stays awake when your laptop sleeps. You do NOT need one to start. |
 
 **How to open a terminal:**
@@ -35,6 +35,7 @@ One rule: **type or paste commands exactly**, one line at a time, pressing Enter
 3. **One engine for your companion to think with.** Any one of these:
    - **Claude:** a Claude plan that includes Claude Code (recommended).
    - **ChatGPT:** a ChatGPT plan, through Codex.
+   - **Gemini:** a Google account, through Google's Antigravity CLI.
    - **An API key** from OpenRouter, Grok (xAI), Groq, OpenAI, or Ollama.
 
 You pick one during setup. It's only the starting choice: you can switch the whole house, or any single conversation, to another engine later in the app.
@@ -114,7 +115,8 @@ It asks you, in this order:
    - **1. Claude, CLI lane (recommended).** One warm Claude session that stays open. Uses your Claude plan.
    - **2. Claude, Claude's SDK lane.** Starts Claude fresh for every message. Same Claude plan. Pick this only if you know you want it.
    - **3. Codex.** Your ChatGPT plan.
-   - **4. An API key.** It then asks which provider, your key, and a model id from that provider's model list.
+   - **4. Gemini through the Antigravity CLI.** Your Google account. ⚠️ Google's terms are unclear on using Antigravity inside another app, so consider a separate Google account.
+   - **5. An API key.** It then asks which provider, your key, and a model id from that provider's model list.
 4. **Your name:** what they'll call you.
 5. **Password:** leave blank if it only runs on your own computer. **Set one** if your phone or anyone else's device will reach it.
 6. **Your timezone.** On your own computer it suggests one; press Enter if it's right. **On a cloud VM it won't guess** (cloud machines all say UTC), so type yours in Region/City form, like `America/New_York`, `Europe/London` or `America/Sao_Paulo`. A wrong timezone makes every check-in fire hours off.
@@ -141,6 +143,8 @@ npm install -g @openai/codex
 codex login
 ```
 On a server with no browser, use `codex login --device-auth` and follow the code it shows.
+
+**Gemini (Antigravity):** install Google's Antigravity CLI (`agy`) and sign in to it with your Google account. bytelight looks for it at `~/.local/bin/agy`. If yours is somewhere else, set `ANTIGRAVITY_CLI_PATH` to its full path.
 
 **API key:** nothing to do. Your key is already saved in `bytelight.yaml`, which only your account can read.
 

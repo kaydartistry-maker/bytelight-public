@@ -21,7 +21,6 @@
 
 import {
   coerceEffortForProvider,
-  isRetiredProvider,
   normalizeModelRef,
   type ProviderId,
   type ThinkingEffort,
@@ -83,13 +82,10 @@ function systemFallback(tier: TierHint): { provider: ProviderId; model: string }
   // same call depth they did pre-5a.
   const isAutonomous = tier === 'autonomous';
   const cfg = getBytelightConfig();
-  // A configured value naming a retired provider (Antigravity) is passed
-  // over, so the cascade lands on the next layer instead of throwing.
-  const usable = (v: string | null | undefined) => (v && !isRetiredProvider(v) ? v : '');
   const configured =
-    usable(getDbConfig(isAutonomous ? 'agent.model_autonomous' : 'agent.model')) ||
-    usable(isAutonomous ? cfg.agent.model_autonomous : cfg.agent.model) ||
-    usable(process.env.AGENT_MODEL) ||
+    getDbConfig(isAutonomous ? 'agent.model_autonomous' : 'agent.model') ||
+    (isAutonomous ? cfg.agent.model_autonomous : cfg.agent.model) ||
+    process.env.AGENT_MODEL ||
     'claude-sonnet-4-6';
   const ref = normalizeModelRef(configured);
   return { provider: ref.provider, model: ref.model };
@@ -158,9 +154,7 @@ export function resolveFromChain(
         scope,
         ...(scope === 'thread' ? { threadId: threadId! } : {}),
       });
-      // A saved row on a retired provider (Antigravity) is skipped, so the
-      // next scope (or the house default) answers instead.
-      if (row && !isRetiredProvider(row.provider_id)) {
+      if (row) {
         return {
           provider: row.provider_id as ProviderId,
           model: row.model_id,

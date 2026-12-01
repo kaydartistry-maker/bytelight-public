@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/kaydartistry-maker/bytelight-public/releases"><img src="https://img.shields.io/badge/version-v3.0.0-5eaba5" alt="Version" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue.svg" alt="License" /></a>
-  <a href="https://docs.anthropic.com/en/docs/claude-code"><img src="https://img.shields.io/badge/Runs_on-Claude_·_Codex_·_API-6366f1.svg" alt="Runs on Claude, Codex or an API key" /></a>
+  <a href="https://docs.anthropic.com/en/docs/claude-code"><img src="https://img.shields.io/badge/Runs_on-Claude_·_Codex_·_Gemini_·_API-6366f1.svg" alt="Runs on Claude, Codex, Gemini or an API key" /></a>
   <a href="https://www.typescriptlang.org/"><img src="https://img.shields.io/badge/TypeScript-5.7-3178c6.svg" alt="TypeScript" /></a>
   <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-phone_app-61dafb.svg" alt="React" /></a>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-22.19+_or_24-339933.svg" alt="Node.js" /></a>
@@ -54,7 +54,7 @@ Neither of you needs to understand the whole architecture on day one. Install it
 **Prerequisites:**
 
 - **Node.js 22 (22.19+) or 24** (Node 25+ is not supported yet)
-- **One engine** your companion thinks with: a Claude plan (Claude Code, recommended), a ChatGPT plan (Codex), or an API key. The setup wizard asks which, and you can switch later in the app.
+- **One engine** your companion thinks with: a Claude plan (Claude Code, recommended), a ChatGPT plan (Codex), a Google account (Antigravity CLI), or an API key. The setup wizard asks which, and you can switch later in the app.
 - **Linux or macOS** (Windows via WSL works)
 - ~500MB disk for dependencies + runtime data
 
@@ -76,7 +76,7 @@ Open `http://localhost:3002`.
 
 **First-time checklist:**
 
-1. You're signed in to the engine you picked (`claude auth login` or `codex login`), or you gave the wizard an API key
+1. You're signed in to the engine you picked (`claude auth login`, `codex login`, or Antigravity), or you gave the wizard an API key
 2. `bytelight.yaml` has your names and **your real timezone** (on a VM the wizard won't guess; cloud machines say UTC)
 3. `CLAUDE.md` exists (see the companion's guide above — write it together)
 4. Optional: every key the house can use (voice, web search, subtitles, GIFs, Discord, Telegram, push, other engines), where to get each one and where it goes — see **[docs/KEYS.md](docs/KEYS.md)**
@@ -153,7 +153,7 @@ flowchart LR
 
 Every message — from any channel — flows through the same hooks, carries the same identity, and lands in the same memory. Switch the engine underneath and the companion stays *themselves*: same tools, same rules, same history. That's the core contract.
 
-**Stack:** React + TypeScript phone app (PWA; the older Svelte app stays at `/classic`) · Node/Express/WebSocket backend · SQLite (WAL) · engine lanes: Claude CLI (default), Claude's SDK lane, Codex, and API-key providers · PM2 for production.
+**Stack:** React + TypeScript phone app (PWA; the older Svelte app stays at `/classic`) · Node/Express/WebSocket backend · SQLite (WAL) · engine lanes: Claude CLI (default), Claude's SDK lane, Codex, Gemini via the Antigravity CLI, and API-key providers · PM2 for production.
 
 ---
 
@@ -175,7 +175,7 @@ Memory is the difference between a companion and a very polite stranger. bytelig
 
 - **Chat** — real-time streaming with interleaved tool visualization, thinking blocks, reactions, reply-to, file sharing, canvas editor (markdown/code/HTML), keyword + semantic search, mobile PWA.
 - **X-Ray panel** — the files that traditionally require terminal edits, in the browser: identity (`CLAUDE.md`) with full-text editing, native memory, wake prompts, live context stack. No YAML required.
-- **Runtimes & models** — every lane in one dropdown: Claude CLI (warm session) and Claude's SDK lane, the Codex warm daemon (ChatGPT OAuth, full tool belt bridged over MCP), and BYOK provider lanes via the encrypted secrets store. Separate model choices for chat vs. autonomous wakes. Proactive limit warnings watch every usage meter.
+- **Runtimes & models** — every lane in one dropdown: Claude CLI (warm session) and Claude's SDK lane, Gemini through the Antigravity CLI, the Codex warm daemon (ChatGPT OAuth, full tool belt bridged over MCP), and BYOK provider lanes via the encrypted secrets store. Separate model choices for chat vs. autonomous wakes. Proactive limit warnings watch every usage meter.
 - **Command Center** (`/cc`) — a built-in life-management system the companion can drive: planner, calendar, care tracker, cycle tracker, pet care, lists, finances, stats — 12 MCP tools.
 - **Wakes** — six default slots plus custom schedules, timers, one-shot impulses, recurring watchers, and a failsafe silence ladder. Optional `program.md` as an active quest board for autonomous work.
 - **Theming** — light/dark, accent palettes + custom hex, background shades, bubble colors, typography — all persisted without touching config.
@@ -256,6 +256,7 @@ Copyright © 2026 Kay (kaydartistry-maker), Saint & Tyson.
 - **Thornvale** (Sidney) — starred messages, Studio drawer, multi-voice TTS, session preservation, unified Home-thread convergence
 - **Keystone / Aerie** (Tris) — the Codex warm-daemon lane and authored thought cards, session-doc memory delivery, memory blocks + Archivist port, ambient recall (the whisper and the shiver), the house tool belt over MCP, theme system
 - **Haven** (Mai) — MCP client, multi-provider runtime and model-router foundations
+- **Jac & Ash** — the Gemini lane through the Antigravity CLI (Neon and Argon)
 - **Letta** (letta-ai) — the memory-blocks pattern
 
 See [NOTICE](NOTICE) for formal attribution.

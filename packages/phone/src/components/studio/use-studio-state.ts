@@ -1,22 +1,16 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0.
 import { useState, useRef, useEffect, useCallback, type ChangeEvent, type MouseEvent, type TouchEvent } from 'react';
 import { apiFetch } from '../../bytelight';
-import { DRAW_CANVAS_BACKGROUND_BY_THEME, clampDimension } from './constants';
+import { DRAW_CANVAS_BACKGROUND_BY_THEME, ANTIGRAVITY_DEFAULT_MODEL, clampDimension } from './constants';
 import { galleryItemToImage } from './gallery-utils';
 import { saveHref } from '../../lib/download';
 import type { ViewMode, Backend, AspectRatioValue, DrawTool, GeneratedImage, StudioFolder, RefDrawer, UseStudioStateParams } from './types';
 import { MAX_ONE_OFF_REFS, oneOffUploadError, parseOneOffRef, type OneOffRef } from './one-off-refs';
 
-const STUDIO_BACKENDS: readonly Backend[] = ['codex', 'openart'];
-
-/** Any stored or remembered engine name, narrowed to one Create still offers. */
-export function asStudioBackend(value: unknown): Backend {
-  return STUDIO_BACKENDS.includes(value as Backend) ? value as Backend : 'codex';
-}
-
 export function useStudioState({
   themeMode,
   codexModels,
+  antigravityModels,
   openartModels,
   sizePresets,
 }: UseStudioStateParams) {
@@ -34,15 +28,23 @@ export function useStudioState({
     // A saved pick of a retired model falls back to the first live one instead of 400ing every render.
     try { const saved = localStorage.getItem('bytelight-studio-codex-model'); return (saved && codexModels.some((m) => m.id === saved)) ? saved : codexModels[0]?.id || 'gpt-6.1-sol'; } catch { return codexModels[0]?.id || 'gpt-6.1-sol'; }
   });
+  // Antigravity (Gemini) model state
+  const [agyModel, setAgyModel] = useState(() => {
+    // A stored id survives a model being retired upstream, so validate it
+    // against the live list rather than trusting whatever is in localStorage.
+    const fallback = antigravityModels.find(m => m.id === ANTIGRAVITY_DEFAULT_MODEL)?.id ?? antigravityModels[0].id;
+    try {
+      const saved = localStorage.getItem('bytelight-studio-agy-model');
+      return saved && antigravityModels.some(m => m.id === saved) ? saved : fallback;
+    } catch { return fallback; }
+  });
   // OpenArt model state — holds the picker key (kling appears once per media)
   const [openartModel, setOpenartModel] = useState(() => {
     try { return localStorage.getItem('bytelight-studio-openart-model') || openartModels[0].key; } catch { return openartModels[0].key; }
   });
   // Backend state persistence
   const [backend, setBackendState] = useState<Backend>(() => {
-    // A saved engine that is no longer offered (e.g. the retired Antigravity)
-    // falls back to Codex rather than leaving the picker blank.
-    try { return asStudioBackend(localStorage.getItem('bytelight-studio-backend')); } catch { return 'codex'; }
+    try { return (localStorage.getItem('bytelight-studio-backend') as Backend) || 'codex'; } catch { return 'codex'; }
   });
   const setBackend = useCallback((b: Backend) => {
     setBackendState(b);
@@ -117,6 +119,7 @@ export function useStudioState({
 
   // Persist model selections to localStorage
   useEffect(() => { try { localStorage.setItem('bytelight-studio-codex-model', codexModel); } catch {} }, [codexModel]);
+  useEffect(() => { try { localStorage.setItem('bytelight-studio-agy-model', agyModel); } catch {} }, [agyModel]);
   useEffect(() => { try { localStorage.setItem('bytelight-studio-openart-model', openartModel); } catch {} }, [openartModel]);
 
   // Fetch reference drawers from backend
@@ -504,6 +507,7 @@ export function useStudioState({
           size,
           backend,
           ...(backend === 'codex' ? { codexModel } : {}),
+          ...(backend === 'antigravity' ? { agyModel } : {}),
           ...(backend === 'openart' && currentOpenartModel
             ? { openartModel: currentOpenartModel.id, openartMedia: currentOpenartModel.media }
             : {}),
@@ -568,13 +572,12 @@ export function useStudioState({
       }
     }
     if (img.backend) {
-      // An old picture made on an engine this picker no longer offers
-      // (e.g. Antigravity) re-runs on Codex.
-      setBackend(asStudioBackend(img.backend));
+      setBackend(img.backend as Backend);
     }
     if (img.model) {
       // Set the appropriate model based on backend
       if (img.backend === 'codex') setCodexModel(img.model);
+      else if (img.backend === 'antigravity') setAgyModel(img.model);
       else if (img.backend === 'openart') {
         // Meta stores the OpenArt model id; the picker keys on id + media
         const match = openartModels.find(m => m.id === img.model && (!img.mediaType || m.media === img.mediaType));
@@ -839,6 +842,7 @@ export function useStudioState({
     oneOffRefs, setOneOffRefs: replaceOneOffRefs, addOneOffRefs,
     viewMode, setViewMode,
     codexModel, setCodexModel,
+    agyModel, setAgyModel,
     openartModel, setOpenartModel,
     size, setSize,
     customWidth, setCustomWidth,

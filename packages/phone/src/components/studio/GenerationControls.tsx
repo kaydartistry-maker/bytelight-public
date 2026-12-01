@@ -7,10 +7,11 @@ import { cn } from '../../lib/utils';
 import { apiFetch } from '../../bytelight';
 import type { Look } from './spellbook/shared';
 import type { Backend, GenerationControlsProps } from './types';
-import { ACCENT_TEXT_COLOR_BY_THEME, CODEX_MODELS, OPENART_MODELS, SIZE_PRESETS, MIN_DIMENSION, MAX_DIMENSION, clampDimension } from './constants';
+import { ACCENT_TEXT_COLOR_BY_THEME, CODEX_MODELS, ANTIGRAVITY_MODELS, OPENART_MODELS, SIZE_PRESETS, MIN_DIMENSION, MAX_DIMENSION, clampDimension } from './constants';
 
 const BACKEND_BUTTONS: ReadonlyArray<{ key: Backend; label: string }> = [
   { key: 'codex', label: 'Codex' },
+  { key: 'antigravity', label: 'Gemini' },
   { key: 'openart', label: 'OpenArt' },
 ];
 
@@ -95,6 +96,7 @@ export function GenerationControls({
   colors, themeMode,
   backend, setBackend,
   codexModel, setCodexModel,
+  agyModel, setAgyModel,
   openartModel, setOpenartModel,
   size, setSize,
   customWidth, setCustomWidth,
@@ -165,6 +167,23 @@ export function GenerationControls({
         </div>
       )}
 
+      {/* Model Picker (Antigravity/Gemini) */}
+      {backend === 'antigravity' && (
+        <div>
+          <label className={cn("block text-xs font-medium mb-1.5 uppercase tracking-wide", colors.textMuted)}>Gemini Model</label>
+          <select
+            value={agyModel}
+            onChange={(e) => setAgyModel(e.target.value)}
+            className={cn("w-full px-3 py-2 rounded-lg border text-sm", colors.panelBg, colors.panelBorder, colors.textMain, "focus:outline-none focus:ring-2")}
+            style={{ '--tw-ring-color': colors.accent } as CSSProperties}
+          >
+            {ANTIGRAVITY_MODELS.map(m => (
+              <option key={m.id} value={m.id}>{m.name} — {m.desc}</option>
+            ))}
+          </select>
+        </div>
+      )}
+
       {/* Model Picker (OpenArt — images and video) */}
       {backend === 'openart' && (
         <div>
@@ -225,8 +244,8 @@ export function GenerationControls({
         )}
       </div>
 
-      {/* Reference Subjects (Codex/OpenArt) */}
-      {(backend === 'codex' || backend === 'openart') && drawers.length > 0 && (
+      {/* Reference Subjects (Codex/Antigravity/OpenArt) */}
+      {(backend === 'codex' || backend === 'antigravity' || backend === 'openart') && drawers.length > 0 && (
         <div>
           <div className="flex items-center justify-between mb-1.5">
             <label className={cn("text-xs font-medium uppercase tracking-wide", colors.textMuted)}>Reference Subjects</label>

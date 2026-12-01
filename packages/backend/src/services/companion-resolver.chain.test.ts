@@ -100,17 +100,3 @@ test('config fallback names no matched row', () => {
   assert.equal(r.source, 'system');
   assert.equal(r.matchedCompanionId, undefined);
 });
-
-test('a saved pick on the retired Antigravity engine is skipped, so the next scope or the house default answers', () => {
-  const lookup = table([
-    { id: 'companion-a-b', scope: 'thread', thread: 't1', model: 'gemini-4-neon-high', provider: 'antigravity' as ProviderId },
-    { id: 'companion-a', scope: 'companion', model: 'companion-a-default' },
-    { id: 'companion-a-b', scope: 'thread', thread: 't2', model: 'gemini-4-neon-high', provider: 'antigravity' as ProviderId },
-  ]);
-  const t1 = resolveFromChain(COMPANION_A, 'interactive', 't1', lookup, fallback);
-  assert.equal(t1.model, 'companion-a-default');
-  assert.equal(t1.source, 'companion');
-  const brainOnly = resolveFromChain(BRAIN, 'interactive', 't2', lookup, fallback);
-  assert.equal(brainOnly.model, 'house-default');
-  assert.equal(brainOnly.provider, 'claude');
-});

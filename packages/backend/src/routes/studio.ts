@@ -67,9 +67,8 @@ router.put('/studio/settings', (req, res) => {
 
     if ('enabled' in b) writes.push(['image_gen.enabled', b.enabled ? 'true' : 'false']);
     if ('backend' in b) {
-      // The retired Antigravity engine (an old cached client) is saved as Codex.
-      const v = String(b.backend) === 'antigravity' ? 'codex' : String(b.backend);
-      if (!['codex', 'openai', 'cloudflare', 'openart'].includes(v)) { res.status(400).json({ error: 'backend must be codex, openai, cloudflare, or openart' }); return; }
+      const v = String(b.backend);
+      if (!['codex', 'openai', 'cloudflare', 'antigravity', 'openart'].includes(v)) { res.status(400).json({ error: 'backend must be codex, openai, cloudflare, antigravity, or openart' }); return; }
       writes.push(['image_gen.backend', v]);
     }
     if ('size' in b) {
@@ -84,6 +83,7 @@ router.put('/studio/settings', (req, res) => {
     }
     if ('openai_model' in b) writes.push(['image_gen.openai_model', String(b.openai_model)]);
     if ('openai_api_key' in b) writes.push(['image_gen.openai_api_key', String(b.openai_api_key)]);
+    if ('antigravity_model' in b) writes.push(['image_gen.antigravity_model', String(b.antigravity_model)]);
     if ('openart_model' in b) writes.push(['image_gen.openart_model', String(b.openart_model)]);
     if ('monthly_budget_usd' in b) {
       const n = Number(b.monthly_budget_usd);
@@ -362,7 +362,7 @@ router.get('/studio/gallery/:filename', (req, res) => {
 
 router.post('/studio/generate', async (req, res) => {
   try {
-    const { prompt: typedPrompt, lookId, subjects, oneOffRefs, size, customWidth, customHeight, threadId, messageId, async: useAsync, backend: reqBackend, codexModel, openaiModel, cloudflareModel, openartModel, openartMedia } = req.body as {
+    const { prompt: typedPrompt, lookId, subjects, oneOffRefs, size, customWidth, customHeight, threadId, messageId, async: useAsync, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, openartModel, openartMedia } = req.body as {
       prompt?: string;
       /** A Spellbook look picked in Create: its recipe goes on the end of the
        *  prompt, its style pictures ride along as style references. */
@@ -379,6 +379,7 @@ router.post('/studio/generate', async (req, res) => {
       codexModel?: string;
       openaiModel?: string;
       cloudflareModel?: string;
+      agyModel?: string;
       openartModel?: string;
       openartMedia?: 'image' | 'video';
     };
@@ -400,7 +401,7 @@ router.post('/studio/generate', async (req, res) => {
     if (useAsync !== false) {
       const metadata = { threadId, messageId, prompt, size, customWidth, customHeight, subjects };
       const jobId = startGenerateJob(
-        { prompt, subjects, oneOffRefs, styleRefs, size, customWidth, customHeight, backend: reqBackend, codexModel, openaiModel, cloudflareModel, openartModel, openartMedia },
+        { prompt, subjects, oneOffRefs, styleRefs, size, customWidth, customHeight, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, openartModel, openartMedia },
         async (result) => {
           const { width, height } = galleryDimensions(metadata.size, metadata.customWidth, metadata.customHeight);
           await recordGalleryMeta(result.filename, {
@@ -423,7 +424,7 @@ router.post('/studio/generate', async (req, res) => {
     }
 
     // Sync mode (legacy, for local/LAN use where timeout isn't an issue)
-    const result = await generateImage({ prompt, subjects, oneOffRefs, styleRefs, size, customWidth, customHeight, backend: reqBackend, codexModel, openaiModel, cloudflareModel, openartModel, openartMedia });
+    const result = await generateImage({ prompt, subjects, oneOffRefs, styleRefs, size, customWidth, customHeight, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, openartModel, openartMedia });
     const { width, height } = galleryDimensions(size, customWidth, customHeight);
 
     // Always record gallery meta with prompt
@@ -473,7 +474,7 @@ function jobResponse(job: ReturnType<typeof getJobStatus>) {
     error: job.error ?? null,
     prompt: job.input.prompt,
     backend: job.input.backend ?? null,
-    model: job.input.codexModel ?? job.input.openartModel ?? null,
+    model: job.input.codexModel ?? job.input.agyModel ?? job.input.openartModel ?? null,
     ...(job.result ? {
       filename: job.result.filename,
       url: `/api/studio/gallery/${encodeURIComponent(job.result.filename)}`,
