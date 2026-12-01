@@ -1,5 +1,6 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import React, { useState, useRef } from 'react';
+import { splitGifTag } from '../lib/gif-tag';
 import { createPortal } from 'react-dom';
 import { format } from 'date-fns';
 import { cn } from '../lib/utils';
@@ -292,11 +293,11 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
   }
 
   // Check if content contains a GIF or Image
-  if (textContent.includes('[GIF]:')) {
+  const gif = splitGifTag(textContent);
+  if (gif) {
     isGif = true;
-    const parts = textContent.split('[GIF]:');
-    textContent = parts[0].trim();
-    mediaUrl = parts[1].trim();
+    textContent = gif.text;
+    mediaUrl = gif.url;
   } else if (textContent.includes('[IMG]:')) {
     isImage = true;
     // The sentinel pattern is `[IMG]:<url>` and the adapter joins multiple

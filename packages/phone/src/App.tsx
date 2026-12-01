@@ -1,5 +1,6 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { splitGifTag } from './lib/gif-tag';
 import { isBackSwipe } from './lib/edge-swipe';
 import { runBackHandler } from './lib/back-stack';
 import localforage from 'localforage';
@@ -1426,11 +1427,9 @@ export default function App() {
       }
       
       // Handle GIFs
-      if (content.includes('[GIF]:')) {
-        const parts = content.split('[GIF]:');
-        const textPart = parts[0].trim();
-        const urlPart = parts[1].trim();
-        content = textPart ? `${textPart}\n[GIF sent]: ${urlPart}` : `[GIF sent]: ${urlPart}`;
+      const gif = splitGifTag(content);
+      if (gif) {
+        content = gif.text ? `${gif.text}\n[GIF sent]: ${gif.url}` : `[GIF sent]: ${gif.url}`;
       } else if (msg.type === 'gif') {
         content = `[GIF sent]: ${content}`;
       }

@@ -9,7 +9,10 @@ import {
   MAX_FRAMES_PER_VISUAL,
   describeInlineVisuals,
   fileToVisualImages,
+  fetchGifBytes,
   findInlineVisualRefs,
+  isAllowedGifUrl,
+  MAX_GIF_BYTES,
   inlineVisualImages,
   pickFrameIndexes,
   resolveInlineVisuals,
@@ -187,5 +190,60 @@ describe('stickers and custom emoji become pictures at the front door', () => {
     assert.equal(handed.length, 2);
     assert.equal(handed[1].images?.length, 1);
     assert.equal(handed[0].images, undefined);
+  });
+});
+
+
+describe('GIF links from the picker', () => {
+  const noFiles: InlineVisualLookups = { stickerPath: () => null, emojiPath: () => null };
+  const GIPHY = 'https://i.giphy.com/media/1FMaabePDEfgk/giphy.gif';
+
+  test('only Giphy and Tenor links over https count', () => {
+    assert.equal(isAllowedGifUrl(GIPHY), true);
+    assert.equal(isAllowedGifUrl('https://media1.tenor.com/m/abc/x.gif'), true);
+    assert.equal(isAllowedGifUrl('http://i.giphy.com/x.gif'), false);
+    assert.equal(isAllowedGifUrl('https://giphy.com.evil.example/x.gif'), false);
+    assert.equal(isAllowedGifUrl('https://example.com/x.gif'), false);
+    assert.equal(isAllowedGifUrl('https://user:pw@i.giphy.com/x.gif'), false);
+  });
+
+  test('a GIF link opens into frames through the same door as a sticker', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'gif-sight-'));
+    const gifPath = await animatedGif(dir, 'g.gif', [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [0, 255, 255]]);
+    const { readFileSync } = await import('node:fs');
+    const bytes = readFileSync(gifPath);
+    const asked: string[] = [];
+    const lookups: InlineVisualLookups = { ...noFiles, fetchGif: async (url) => { asked.push(url); return bytes; } };
+    const visuals = await resolveInlineVisuals(`look at this [GIF]:${GIPHY}`, lookups, 10);
+    assert.deepEqual(asked, [GIPHY]);
+    assert.equal(visuals.length, 1);
+    assert.equal(visuals[0].kind, 'gif');
+    assert.equal(visuals[0].animated, true);
+    assert.equal(visuals[0].images.length, MAX_FRAMES_PER_VISUAL);
+    assert.match(describeInlineVisuals(visuals), /GIF from i\.giphy\.com \(animated: 4 frames in time order, from 5\)/);
+  });
+
+  test('other links, a missing fetcher, or a failed fetch leave the words alone', async () => {
+    const never: InlineVisualLookups = { ...noFiles, fetchGif: async () => { throw new Error('should not fetch'); } };
+    assert.deepEqual(await resolveInlineVisuals('[GIF]:https://example.com/x.gif', never, 10), []);
+    assert.deepEqual(await resolveInlineVisuals(`[GIF]:${GIPHY}`, noFiles, 10), []);
+    const failing: InlineVisualLookups = { ...noFiles, fetchGif: async () => null };
+    assert.deepEqual(await resolveInlineVisuals(`[GIF]:${GIPHY}`, failing, 10), []);
+    // The words without a link are not a GIF at all.
+    assert.deepEqual(findInlineVisualRefs('the [GIF]: label alone', { ...noFiles, fetchGif: async () => null }), []);
+  });
+
+  test('the fetcher refuses big files and redirects off Giphy/Tenor', async () => {
+    const respond = (body: Uint8Array, init: { url?: string; length?: number } = {}) => (async () => {
+      const res = new Response(Buffer.from(body), { headers: init.length !== undefined ? { 'content-length': String(init.length) } : {} });
+      if (init.url) Object.defineProperty(res, 'url', { value: init.url });
+      return res;
+    }) as unknown as typeof fetch;
+    const small = new Uint8Array([1, 2, 3]);
+    assert.deepEqual(await fetchGifBytes(GIPHY, respond(small)), Buffer.from(small));
+    assert.equal(await fetchGifBytes(GIPHY, respond(small, { length: MAX_GIF_BYTES + 1 })), null);
+    assert.equal(await fetchGifBytes(GIPHY, respond(new Uint8Array(MAX_GIF_BYTES + 1))), null);
+    assert.equal(await fetchGifBytes(GIPHY, respond(small, { url: 'https://example.com/x.gif' })), null);
+    assert.equal(await fetchGifBytes('https://example.com/x.gif', respond(small)), null);
   });
 });

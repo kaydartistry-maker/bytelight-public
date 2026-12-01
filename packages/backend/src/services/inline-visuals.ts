@@ -29,7 +29,7 @@ const MAX_INPUT_PIXELS = 40_000_000;
 const EMOJI_REF = /(?<!:):([a-z0-9_]+):(?!:)/gi;
 
 export interface InlineVisual {
-  kind: 'sticker' | 'emoji';
+  kind: 'sticker' | 'emoji' | 'gif';
   /** The text as she typed it, colons included. */
   ref: string;
   /** One picture for a still; frames in time order for an animated one. */
@@ -44,13 +44,35 @@ export interface InlineVisualLookups {
   stickerPath: (packName: string, stickerName: string) => string | null;
   /** Absolute path of the custom emoji file, or null when no such emoji. */
   emojiPath: (name: string) => string | null;
+  /**
+   * The bytes behind a GIF link from the phone's picker, or null when it
+   * cannot be fetched. Absent = GIF links are left as words (tests, older
+   * callers). The house's own fetcher only goes to Giphy and Tenor.
+   */
+  fetchGif?: (url: string) => Promise<Buffer | null>;
 }
 
 interface FoundRef {
-  kind: 'sticker' | 'emoji';
+  kind: 'sticker' | 'emoji' | 'gif';
   ref: string;
-  path: string;
+  /** A file on disk (sticker, emoji) ... */
+  path?: string;
+  /** ... or a link to fetch (gif). */
+  url?: string;
   index: number;
+}
+
+// The phone's GIF picker sends `[GIF]:<link>` (older bubbles: `[GIF sent]: <link>`).
+const GIF_REF = /\[GIF(?: sent)?\]:\s*(https:\/\/[^\s<>()\[\]"']+)/gi;
+
+/** Hosts a GIF link may be fetched from: Giphy and Tenor, nothing else. */
+export function isAllowedGifUrl(raw: string): boolean {
+  let u: URL;
+  try { u = new URL(raw); } catch { return false; }
+  if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;
+  const host = u.hostname.toLowerCase();
+  return host === 'giphy.com' || host.endsWith('.giphy.com')
+    || host === 'tenor.com' || host.endsWith('.tenor.com');
 }
 
 function mimeForFormat(format: string | undefined): string | null {
@@ -81,6 +103,13 @@ export function findInlineVisualRefs(text: string, lookups: InlineVisualLookups)
     try { path = lookups.emojiPath(m[1]); } catch { path = null; }
     if (path) found.set(ref, { kind: 'emoji', ref, path, index: m.index ?? 0 });
   }
+  if (lookups.fetchGif) {
+    for (const m of text.matchAll(GIF_REF)) {
+      const url = m[1];
+      if (found.has(url) || !isAllowedGifUrl(url)) continue;
+      found.set(url, { kind: 'gif', ref: url, url, index: m.index ?? 0 });
+    }
+  }
   return [...found.values()].sort((a, b) => a.index - b.index);
 }
 
@@ -107,6 +136,14 @@ export async function fileToVisualImages(
   } catch {
     return null;
   }
+  return bytesToVisualImages(original, maxFrames);
+}
+
+/** Open image bytes (a file's, or a fetched GIF's) into model-facing pictures. */
+export async function bytesToVisualImages(
+  original: Buffer,
+  maxFrames: number,
+): Promise<{ images: NormalizedImage[]; animated: boolean; totalFrames: number } | null> {
   try {
     const metadata = await sharp(original, { limitInputPixels: MAX_INPUT_PIXELS, animated: true }).metadata();
     const totalFrames = metadata.pages ?? 1;
@@ -167,7 +204,15 @@ export async function resolveInlineVisuals(
   for (const ref of refs) {
     const remaining = budget - used;
     if (remaining <= 0) break;
-    const opened = await fileToVisualImages(ref.path, Math.min(framesEach, remaining));
+    const frames = Math.min(framesEach, remaining);
+    let opened: Awaited<ReturnType<typeof bytesToVisualImages>> = null;
+    if (ref.kind === 'gif') {
+      let bytes: Buffer | null = null;
+      try { bytes = ref.url && lookups.fetchGif ? await lookups.fetchGif(ref.url) : null; } catch { bytes = null; }
+      opened = bytes ? await bytesToVisualImages(bytes, frames) : null;
+    } else if (ref.path) {
+      opened = await fileToVisualImages(ref.path, frames);
+    }
     if (!opened || opened.images.length === 0) continue;
     out.push({ kind: ref.kind, ref: ref.ref, images: opened.images, animated: opened.animated, totalFrames: opened.totalFrames });
     used += opened.images.length;
@@ -188,12 +233,14 @@ export function inlineVisualImages(visuals: readonly InlineVisual[]): Normalized
 export function describeInlineVisuals(visuals: readonly InlineVisual[], attachmentCount = 0): string {
   if (visuals.length === 0) return '';
   const parts = visuals.map((v) => {
-    const what = v.kind === 'sticker' ? 'sticker' : 'custom emoji';
+    const what = v.kind === 'sticker' ? 'sticker' : v.kind === 'gif' ? 'GIF' : 'custom emoji';
+    // A GIF's link is long and means nothing to read; say where it came from.
+    const name = v.kind === 'gif' ? `from ${hostOf(v.ref)}` : v.ref;
     if (v.animated && v.images.length > 1) {
-      return `${what} ${v.ref} (animated: ${v.images.length} frames in time order, from ${v.totalFrames})`;
+      return `${what} ${name} (animated: ${v.images.length} frames in time order, from ${v.totalFrames})`;
     }
-    if (v.animated) return `${what} ${v.ref} (animated: first frame only)`;
-    return `${what} ${v.ref}`;
+    if (v.animated) return `${what} ${name} (animated: first frame only)`;
+    return `${what} ${name}`;
   });
   const after = attachmentCount > 0
     ? ` after the ${attachmentCount} attached image${attachmentCount > 1 ? 's' : ''}`
@@ -201,7 +248,47 @@ export function describeInlineVisuals(visuals: readonly InlineVisual[], attachme
   return `[Sent to you as pictures with this message${after}, in this order: ${parts.join('; ')}.]`;
 }
 
-/** The house's own lookups: sticker packs and custom emoji on disk. */
+function hostOf(url: string): string {
+  try { return new URL(url).hostname; } catch { return 'the web'; }
+}
+
+/** Biggest GIF the house will fetch. */
+export const MAX_GIF_BYTES = 8 * 1024 * 1024;
+const GIF_FETCH_TIMEOUT_MS = 8000;
+
+/**
+ * Fetch a GIF link's bytes: Giphy and Tenor only, no redirects off those
+ * hosts, size-capped, short timeout. Null on anything else.
+ */
+export async function fetchGifBytes(url: string, fetchImpl: typeof fetch = fetch): Promise<Buffer | null> {
+  if (!isAllowedGifUrl(url)) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), GIF_FETCH_TIMEOUT_MS);
+  try {
+    const res = await fetchImpl(url, { signal: controller.signal, redirect: 'follow' });
+    if (!res.ok || !res.body) return null;
+    if (res.url && !isAllowedGifUrl(res.url)) return null;
+    const declared = Number(res.headers.get('content-length'));
+    if (Number.isFinite(declared) && declared > MAX_GIF_BYTES) return null;
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_GIF_BYTES) { await reader.cancel().catch(() => {}); return null; }
+      chunks.push(value);
+    }
+    return Buffer.concat(chunks);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The house's own lookups: sticker packs and custom emoji on disk, GIF links from Giphy/Tenor. */
 export async function houseInlineVisualLookups(): Promise<InlineVisualLookups> {
   const [{ PROJECT_ROOT }, { getStickerByRef }, { getEmojiByName }] = await Promise.all([
     import('../config.js'),
@@ -217,5 +304,6 @@ export async function houseInlineVisualLookups(): Promise<InlineVisualLookups> {
       const emoji = getEmojiByName(name);
       return emoji ? join(PROJECT_ROOT, 'data', 'emojis', emoji.filename) : null;
     },
+    fetchGif: (url) => fetchGifBytes(url),
   };
 }
