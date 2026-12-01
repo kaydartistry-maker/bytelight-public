@@ -19,6 +19,7 @@ import { getBytelightConfig } from '../config.js';
 import { fetchLifeStatus, fetchMoodHistory } from './life.js';
 import { getStatusSnapshot, statusContext } from './db/statuses.js';
 import { intentionsContext } from './db/intentions.js';
+import { takeNewNotes, notesContext, notesRideAlong } from './db/notes.js';
 import { scanSkillSummaries } from './skills.js';
 export { scanSkills } from './skills.js';
 export type { SkillInfo } from './skills.js';
@@ -71,6 +72,9 @@ export interface HookContext {
   /** Who this turn came from (services/turn-audience.ts). A guest's turn
    *  runs no tool on the SDK lane; absent = the owner's turn or a wake. */
   audience?: TurnAudience;
+  /** True when the context is only being looked at (the X-ray screen), not
+   *  sent: anything handed over once, like a new note, is shown but not used up. */
+  preview?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -857,6 +861,16 @@ if (h.digest) {
   try {
     const now = new Date();
     parts.push({ label: 'Status', content: statusContext(getStatusSnapshot(now), userName, now, config.identity.timezone) });
+  } catch {}
+
+  // The Notes wall: a note she sticks up comes through once, on the next
+  // turn, then stops riding along (services/db/notes.ts). Only in her own
+  // rooms: off-house and guest turns don't see them and don't use them up.
+  try {
+    if (notesRideAlong({ platform: ctx.platform, audience: ctx.audience })) {
+      const notes = notesContext(takeNewNotes({ peek: ctx.preview }), userName, new Date());
+      if (notes) parts.push({ label: 'Notes', content: notes });
+    }
   } catch {}
 
   // Intentions — kept short: how many follow-ups are held for the operator, the ones

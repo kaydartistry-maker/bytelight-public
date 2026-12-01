@@ -3,6 +3,7 @@ import { requireLocalhost } from '../middleware/localhost.js';
 import { staleBlockText } from '../services/heartbeat/stale-walls.js';
 import { markLaneManualDue } from '../services/heartbeat/runtime.js';
 import { normalizeNoteColor } from '@bytelight/shared';
+import { noteSenderFor } from '../services/db/notes.js';
 import crypto from 'crypto';
 import { readFileSync, existsSync } from 'fs';
 import { basename } from 'path';
@@ -1459,16 +1460,26 @@ export function createInternalRoutes(): Router {
   });
 
   router.post('/internal/note', requireLocalhost, (req, res) => {
-    const { text, color, sender: explicitSender } = req.body || {};
+    const { text, color, sender: explicitSender, as } = req.body || {};
     if (typeof text !== 'string' || !text.trim()) {
       res.status(400).json({ error: 'text is required' });
       return;
     }
+    // `as` (a companion's slug, from `sc note --as`) signs the note with the
+    // display name her Notes app knows, so it shows as theirs, not hers.
+    let signedAs: string | null = null;
+    if (typeof as === 'string' && as.trim()) {
+      signedAs = noteSenderFor(as);
+      if (!signedAs) {
+        res.status(400).json({ error: `No companion here answers to "${as.trim()}"` });
+        return;
+      }
+    }
     const id = String(Date.now());
     const ts = new Date().toISOString();
-    const sender = typeof explicitSender === 'string' && explicitSender.trim()
+    const sender = signedAs ?? (typeof explicitSender === 'string' && explicitSender.trim()
       ? explicitSender.trim()
-      : getBytelightConfig().identity.companion_name;
+      : getBytelightConfig().identity.companion_name);
     const noteColor = normalizeNoteColor(color) ?? '#fef08a';
     getDb()
       .prepare('INSERT INTO notes (id, text, color, timestamp, sender) VALUES (?, ?, ?, ?, ?)')

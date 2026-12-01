@@ -198,6 +198,8 @@ export function createXrayRoutes(): Router {
         platform,
         toolInsertions: [],
         getTextLength: () => 0,
+        // A look at the context must not use anything up (new notes come once).
+        preview: true,
       };
 
       // includeStatic=true mirrors a first-message turn (skills + chat-tools blocks);
