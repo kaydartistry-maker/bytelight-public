@@ -115,7 +115,7 @@ It asks you, in this order:
    - **1. Claude, CLI lane (recommended).** One warm Claude session that stays open. Uses your Claude plan.
    - **2. Claude, Claude's SDK lane.** Starts Claude fresh for every message. Same Claude plan. Pick this only if you know you want it.
    - **3. Codex.** Your ChatGPT plan.
-   - **4. Gemini through the Antigravity CLI.** Your Google account. ⚠️ Google's terms are unclear on using Antigravity inside another app, so consider a separate Google account.
+   - **4. Gemini through the Antigravity CLI.** Your Google account. Google's terms allow the Antigravity CLI in headless mode, which is how the house uses it.
    - **5. An API key.** It then asks which provider, your key, and a model id from that provider's model list.
 4. **Your name:** what they'll call you.
 5. **Password:** leave blank if it only runs on your own computer. **Set one** if your phone or anyone else's device will reach it.

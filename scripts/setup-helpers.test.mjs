@@ -58,9 +58,10 @@ test('yaml strings survive quotes and backslashes', () => {
   assert.equal(yamlQuote('a"b\\c'), '"a\\"b\\\\c"');
 });
 
-test('Gemini is offered with its warning, on a current model', () => {
+test('Gemini is offered plainly, on a current model', () => {
   const g = ENGINES.find((e) => e.key === 'gemini');
-  assert.ok(g.warning.includes('separate Google account'));
+  // Google's terms allow the headless CLI (Nov 30), so no warning rides along.
+  assert.equal(g.warning, undefined);
   assert.equal(engineSettings('gemini').model, 'antigravity/gemini-4-neon-high');
 });
 
