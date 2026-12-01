@@ -28,7 +28,7 @@ const HUME_BATCH_URL = 'https://api.hume.ai/v0/batch/jobs';
 
 let hasLoggedHumeDeprecation = false;
 
-/** The local transcription server's URL, or null when none is configured. (Aerie.) */
+/** The local transcription server's URL, or null when none is configured. */
 function localSttUrl(): string | null {
   try {
     return parseLocalSttUrl(getConfig(LOCAL_STT_CONFIG_KEY));
@@ -175,8 +175,8 @@ export class VoiceService {
   }
 
   /**
-   * Live ElevenLabs credit usage for the meter. Copied whole from Aerie
-   * d070b26f; only the existing byte-light DB-first key getter differs.
+   * Live ElevenLabs credit usage for the meter. The key comes from the
+   * byte-light DB-first key getter.
    */
   async getElevenLabsUsage(): Promise<ElevenLabsUsage> {
     if (!this.elevenLabsKey) throw new Error('ElevenLabs API key not configured');
@@ -202,7 +202,6 @@ export class VoiceService {
     // no restart. Anything short of real words, an empty transcript included,
     // hands the turn on to Groq below (see transcribeLocally); only the
     // caller's own abort stops the chain. Unset: exactly the old Groq path.
-    // (Aerie.)
     const localUrl = localSttUrl();
     if (localUrl) {
       const startedAt = Date.now();

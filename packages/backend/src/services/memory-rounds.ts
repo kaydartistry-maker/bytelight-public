@@ -3,9 +3,8 @@
 // run every six hours (the first run of a UTC day does the work; later runs
 // that day skip). Each completed round files a receipt in the memory ledger.
 //
-// Ported from Aerie. byte-light adaptations:
-//   (a) memory_round_runs is owned by migrations/039_memory_round_runs.sql
-//       (Aerie creates it inline in init.ts).
+// Notes:
+//   (a) memory_round_runs is owned by migrations/039_memory_round_runs.sql.
 //   (b) Only the checks whose tables byte-light has are ported:
 //         - selfKnowledgeIndex (missing / orphaned / hash drift against
 //           self_knowledge_embeddings, then refreshSelfKnowledgeIndex) — the

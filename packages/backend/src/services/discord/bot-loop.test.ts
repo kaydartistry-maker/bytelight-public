@@ -196,7 +196,7 @@ test('the held message is stored BEFORE the turn stops — the guard sits after 
 test('a held turn never shows a typing indicator', () => {
   // A typing dot is a promise of a reply. We are not going to make one for a
   // turn the bot guard is holding. (byte-light has no held role pings, so the
-  // guard is heardOnly itself rather than Aerie's `quiet`.)
+  // guard is heardOnly itself.)
   const source = readFileSync(new URL('./index.ts', import.meta.url), 'utf8');
   const guard = source.indexOf('if (!heardOnly) {');
   const typing = source.indexOf('sendTyping()');

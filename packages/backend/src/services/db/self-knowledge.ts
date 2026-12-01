@@ -111,10 +111,9 @@ export function listSelfKnowledge(opts?: {
  *  whoever actually reviewed. Default actor is 'user' (the operator) — byte-light has no
  *  getOwnerSlug(); the operator is the literal 'user' throughout the codebase.
  *
- *  NOTE ON THE SKIPPED LIFECYCLE: the source fork's version of this function
- *  re-warmed heat/confidence and reset a decay clock on accept. Per the operator's
- *  ruling that mechanic is OFF here — accepting simply flips status and stamps
- *  reviewed_at. */
+ *  NOTE ON THE SKIPPED LIFECYCLE: no heat/confidence re-warming or decay clock
+ *  reset on accept. Per the operator's ruling that mechanic is OFF here —
+ *  accepting simply flips status and stamps reviewed_at. */
 export function reviewSelfKnowledge(
   id: string,
   status: 'accepted' | 'dismissed',
@@ -170,9 +169,9 @@ export function deleteSelfKnowledge(id: string, actor?: string): boolean {
  *  capability (ported from 506e8d21). Keyword search, mirroring Cortex recall;
  *  cue words are ASCII so NOCASE LIKE is enough.
  *
- *  AUTO-RETRIEVAL STAYS OFF: the source fork wired this into The Whisper so it
- *  auto-surfaced into companion context every turn. That wiring is deliberately
- *  NOT ported. This function exists to back a manual search endpoint only. */
+ *  AUTO-RETRIEVAL STAYS OFF: this is deliberately NOT wired into The Whisper,
+ *  so it never auto-surfaces into companion context every turn. This function
+ *  exists to back a manual search endpoint only. */
 export function searchAcceptedSelfKnowledge(keyword: string, limit = 2): SelfKnowledgeEntry[] {
   const kw = keyword.trim();
   if (kw.length < 3) return [];

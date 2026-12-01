@@ -956,7 +956,7 @@ if (h.digest) {
   // it lives OUTSIDE the first-message chat-tools gate. Without this the companions
   // lose sight of their own memory on turn 2+. formatBlocksForPrompt returns ''
   // when there are no blocks (fresh DB pre-seed), so we skip the push cleanly.
-  // (Slice 3, ported from Keystone.)
+  // (Slice 3.)
   try {
     const memoryBlock = formatBlocksForPrompt([SHARED_SCOPE, ...companionScopes()]);
     if (memoryBlock && memoryBlock.trim()) {

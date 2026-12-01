@@ -21,9 +21,8 @@
  * This module is the only writer to the three tables and validates every
  * status and kind itself; the migration deliberately has no CHECK lists (047).
  *
- * byte-light adaptations (ported from Aerie): companions are byte-light's
- * registry rows (services/db/rooms.ts), where the row id IS the slug, so
- * Aerie's getCompanionBySlug / `.slug` read listCompanions() / `.id` here; and
+ * Companions are byte-light's registry rows (services/db/rooms.ts), where the
+ * row id IS the slug, so they are read with listCompanions() / `.id`; and
  * the shelf's thread is seated at creation (createThread companionIds), since
  * byte-light has no primary/participant split (assignCompanionToThread).
  * Both the same way the Card Room port reads them (services/db/cards.ts).

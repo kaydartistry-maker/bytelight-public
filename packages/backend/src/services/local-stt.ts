@@ -3,7 +3,7 @@
  * Local speech-to-text: a transcription server running on this machine, tried
  * before any hosted provider when `voice.local_stt_url` is set. Unset (the
  * default) keeps the old order exactly. (byte-light's hosted provider is
- * Groq Whisper; Aerie's chain also has ElevenLabs Scribe after it.)
+ * Groq Whisper.)
  *
  * The server this was built against is CrispASR in `--server` mode running
  * Moonshine Streaming Small, which answers POST /inference with a multipart

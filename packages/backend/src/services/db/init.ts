@@ -149,8 +149,7 @@ export function initDb(dbPath: string): Database.Database {
     }
   }
 
-  // PORT ADAPTATION (Aerie usage meters): Aerie reads Codex transcripts
-  // on demand. byte-light already receives the same signal live, so persist
+  // Usage meters: byte-light receives the Codex usage signal live, so persist
   // the latest standing per lane/window in a bounded, idempotent table.
   runMigration(db, 'migrations/016_subscription_usage_windows.sql');
 
@@ -162,7 +161,7 @@ export function initDb(dbPath: string): Database.Database {
 
   // Memory proposals — the Archivist's holding area (see memory-proposals.ts).
   // Ported from an upstream fork, Apache 2.0. Same idempotent shape as 017.
-  // Since the Aerie Archivist swap, 'propose' is the default: every Archivist
+  // Since the Archivist swap, 'propose' is the default: every Archivist
   // edit lands here for the operator's review (Memory Blocks → Review on the phone).
   runMigration(db, 'migrations/018_memory_proposals.sql');
 
@@ -240,30 +239,28 @@ export function initDb(dbPath: string): Database.Database {
     }
   }
 
-  // 029: sticky notes for the phone's Notes app (ported from Aerie). 028 is
+  // 029: sticky notes for the phone's Notes app. 028 is
   // held by the Scribe branch. CREATE IF NOT EXISTS, safe on every boot.
   runMigration(db, 'migrations/029_notes.sql', { required: true });
 
   // 032: Artifacts — interactive React components for the phone's Artifacts
-  // app (ported from Aerie's inline CREATE). CREATE IF NOT EXISTS, safe on
-  // every boot.
+  // app. CREATE IF NOT EXISTS, safe on every boot.
   runMigration(db, 'migrations/032_artifacts.sql', { required: true });
   // 035: Field Notes — a sentence or two a day from the companions, for the
-  // phone's Field Notes page (Aerie's 016). CREATE IF NOT EXISTS, safe on boot.
+  // phone's Field Notes page. CREATE IF NOT EXISTS, safe on boot.
   runMigration(db, 'migrations/035_field_notes.sql', { required: true });
-  // 036: the Fleet Room (ported from Aerie's 009_battleship.sql) — Battleship
+  // 036: the Fleet Room — Battleship
   // matches and their log. CREATE IF NOT EXISTS, safe on every boot.
   runMigration(db, 'migrations/036_battleship.sql', { required: true });
 
-  // 037: the Card Room (ported from Aerie's 010_card_room.sql) — the table,
+  // 037: the Card Room — the table,
   // a game-agnostic state blob and the table log. CREATE IF NOT EXISTS.
   runMigration(db, 'migrations/037_card_room.sql', { required: true });
-  // 039: memory integrity rounds, one row per day (ported from Aerie; see
+  // 039: memory integrity rounds, one row per day (see
   // services/memory-rounds.ts). CREATE IF NOT EXISTS, safe on every boot.
   runMigration(db, 'migrations/039_memory_round_runs.sql', { required: true });
-  // 038: threads.type gains 'treehouse' — the companions' own room (ported
-  // from Aerie's init.ts widen). 001 created the CHECK as ('daily', 'named'),
-  // and SQLite cannot alter a CHECK in place, so the table is rebuilt: run
+  // 038: threads.type gains 'treehouse' — the companions' own room. 001
+  // created the CHECK as ('daily', 'named'), and SQLite cannot alter a CHECK in place, so the table is rebuilt: run
   // once, in a transaction, only while the stored schema lacks 'treehouse'.
   // Rows are copied by the LIVE column list (column order varies by install
   // age); a live column the new table does not know aborts the rebuild rather
@@ -339,8 +336,8 @@ export function initDb(dbPath: string): Database.Database {
   runMigration(db, 'migrations/046_compactions.sql', { required: true });
 
   // 047: the Story Shelf — choose-your-own-path books the companions write and
-  // run, their pages and the keepsakes between them (ported from Aerie's 014,
-  // services/db/story-shelf.ts). CREATE IF NOT EXISTS.
+  // run, their pages and the keepsakes between them
+  // (services/db/story-shelf.ts). CREATE IF NOT EXISTS.
   runMigration(db, 'migrations/047_story_shelf.sql', { required: true });
 
   // 048: the card's emoji and color, kept on the companion's own row so any
@@ -470,7 +467,7 @@ export function initDb(dbPath: string): Database.Database {
   // predates Android push, so an FCM device token from the app would be
   // refused by the CHECK constraint. SQLite cannot alter a constraint in
   // place, so rebuild the table when the old list is still on it, carrying
-  // every existing row across. (Ported from Aerie.)
+  // every existing row across.
   const pushTableSql = (
     db
       .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'push_subscriptions'")
@@ -632,7 +629,7 @@ export function initDb(dbPath: string): Database.Database {
 /**
  * A turn that was in flight when the process went away is not in flight now.
  *
- * Ported from Aerie. Reported Sep 17 2026: restart the backend while a rail turn
+ * Reported Sep 17 2026: restart the backend while a rail turn
  * is running and `companion_pending` stays 1 forever, because the code that
  * clears it lives after the await that never returned. Every later move is then
  * refused with "They are already talking" — a 409 about a conversation that

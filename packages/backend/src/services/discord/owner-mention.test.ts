@@ -241,7 +241,7 @@ test("a mention's notification never replaces a companion reply's, and a burst i
   const b = buildOwnerMentionPush({ displayName: 'B', reason: 'name', text: 'y', channelName: 'g', threadId: 't', channelId: 'c1' });
   const other = buildOwnerMentionPush({ displayName: 'A', reason: 'name', text: 'x', channelName: 'h', threadId: 't', channelId: 'c2' });
   // A companion reply's notification is tagged `msg-<id>` in byte-light
-  // (agent.ts; Aerie's is `thread-<id>`), and the same tag replaces rather
+  // (agent.ts), and the same tag replaces rather
   // than stacks.
   assert.notEqual(a.tag, 'thread-t');
   assert.ok(!a.tag?.startsWith('msg-'));

@@ -1,6 +1,6 @@
 // Tests for sticker visibility in Discord message content. A sticker-only
 // message has empty text content — formatDiscordMessageContent must append
-// `<dsticker:<name>:<id>.<ext>>` tokens (sticker-content.ts, Aerie) so batches
+// `<dsticker:<name>:<id>.<ext>>` tokens (sticker-content.ts) so batches
 // no longer store as blank content, the phone can draw the sticker, and channel
 // history no longer mislabels stickers as '[embed]'. Lottie stickers (no image
 // form) keep byte-light's readable `[sticker: <Name>]` token.

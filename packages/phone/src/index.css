@@ -1500,7 +1500,7 @@ h1, h2, h3, .micro-label {
   .bytelight-shimmer-glint { animation: none; opacity: 0.8; }
 }
 
-/* Home widgets (ported from Aerie). While a widget is being carried, a widget
+/* Home widgets. While a widget is being carried, a widget
    with nothing to show (the letter, when no letter is waiting) still takes its
    place on the grid, so it shows its name and can be dropped on and moved like
    the rest. */

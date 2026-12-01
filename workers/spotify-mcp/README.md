@@ -105,10 +105,10 @@ then read back the settings, the live code and the front door.
 
 ## Bytelight's changes to this file
 
-This is Aerie's worker 1.2.0, with three changes. Each one is marked
+This is worker 1.2.0, with three changes. Each one is marked
 `byte-light:` in index.js:
 
-- Any address the worker doesn't know answers 404 (Aerie's answers 200).
+- Any address the worker doesn't know answers 404, not 200.
   With a 200, claude.ai's connector takes its sign-in discovery probes as a
   sign-in service and fails with "Couldn't register with ... sign-in service".
 - `GET /mcp` answers 405 instead of failing to read a body.

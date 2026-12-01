@@ -17,7 +17,7 @@ import { getDb } from './state.js';
 import { createThread, getThread, requireThreadRoster } from './threads.js';
 import { createMessage } from './messages.js';
 // byte-light's companion registry (services/db/rooms.ts): the row id IS the
-// slug ('companion-a', 'companion-b', 'companion-c'), so Aerie's `.slug` reads `.id` here.
+// slug ('companion-a', 'companion-b', 'companion-c'), so `.id` is the slug here.
 import { listCompanions } from './rooms.js';
 import { getOwnerSlug, ownerDisplayName } from './owner-name.js';
 

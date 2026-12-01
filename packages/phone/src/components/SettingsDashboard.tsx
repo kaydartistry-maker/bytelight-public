@@ -1497,7 +1497,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
               </SettingsGroup>
 
               <SettingsGroup id="home" title="Home & Lock" summary="Lock screen, widgets, home dock" colors={colors}>
-                  {/* Lock screen (ported from Aerie's Settings > Lock screen pane). */}
+                  {/* Lock screen. */}
                   {(() => {
                     const face = lockFaceOf(theme.lockFace);
                     const position = lockPositionOf(theme.lockClockPosition);

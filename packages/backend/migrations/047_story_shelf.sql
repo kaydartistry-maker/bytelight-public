@@ -1,5 +1,4 @@
 -- The Story Shelf — choose-your-own-path books the companions write and run.
--- Ported from Aerie (migrations/014_story_shelf.sql), unchanged but its number.
 --
 -- They write through the loopback routes; their person reads on the
 -- phone and makes the moves there. A book holds the base story they wrote for

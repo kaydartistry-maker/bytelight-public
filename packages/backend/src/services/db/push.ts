@@ -2,7 +2,7 @@ import { getDb } from './init.js';
 
 // Two shapes live in this table. `web_push` rows are the browser's (endpoint +
 // VAPID keys); `fcm` rows are what the Android app registers, a device token
-// and nothing else. (FCM half ported from Aerie.)
+// and nothing else.
 
 // Push subscription operations
 export interface PushSubscription {

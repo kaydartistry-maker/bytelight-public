@@ -1447,11 +1447,10 @@ export function createInternalRoutes(): Router {
     }
   });
 
-  // ── Sticky notes (agent-facing) ── ported from Aerie's routes/internal.ts.
+  // ── Sticky notes (agent-facing) ──
   // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0.
-  // Change from Aerie: byte-light's companions table carries no colour, so a
-  // note keeps the colour it asked for (hex or role token) or the default
-  // yellow; Aerie pins the writing companion's own colour here.
+  // The companions table carries no colour, so a note keeps the colour it
+  // asked for (hex or role token) or the default yellow.
   router.get('/internal/notes', requireLocalhost, (_req, res) => {
     const rows = getDb()
       .prepare('SELECT id, text, color, timestamp, sender FROM notes ORDER BY id DESC')
@@ -1482,11 +1481,11 @@ export function createInternalRoutes(): Router {
     res.json({ ok: true });
   });
 
-  // ── The owner's field notes (agent-facing) ── ported from Aerie's
+  // ── The owner's field notes (agent-facing) ── adapted from
   // routes/internal.ts. Copyright 2026 Aerie Systems. Licensed under the Apache
   // License 2.0. A companion writes a sentence or two for the phone's Field
   // Notes page; addFieldNote checks everything and refuses in one plain
-  // sentence. (In Aerie a morning bell writes these; byte-light has none yet.)
+  // sentence. (No morning bell writes these yet.)
   router.post('/internal/field-notes', requireLocalhost, (req, res) => {
     try {
       const note = addFieldNote(req.body ?? {});
@@ -1814,12 +1813,11 @@ export function createInternalRoutes(): Router {
   router.post('/internal/self-knowledge/:id/accept', requireLocalhost, (req, res) => reviewOwnEntry(req, res, 'accepted'));
   router.post('/internal/self-knowledge/:id/dismiss', requireLocalhost, (req, res) => reviewOwnEntry(req, res, 'dismissed'));
 
-  // ─── Fleet Room (localhost-only) ── ported from Aerie's routes/internal.ts.
+  // ─── Fleet Room (localhost-only) ──
   // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0.
   // The companion lane can see only called coordinates and results. The owner's
   // sealed fleet never crosses this route; a shot receives exactly hit, miss, or
-  // sunk. Change from Aerie: requireLocalhost middleware in place of the inline
-  // isLocalhost check, as every byte-light internal route does.
+  // sunk. Guarded by requireLocalhost, as every byte-light internal route is.
   router.get('/internal/games/battleship', requireLocalhost, (req, res) => {
     try {
       const gameId = typeof req.query.gameId === 'string' ? req.query.gameId : undefined;
@@ -1879,9 +1877,9 @@ export function createInternalRoutes(): Router {
     }
   });
 
-  // ── The Treehouse (companion-facing) ── ported from Aerie's routes/internal.ts.
+  // ── The Treehouse (companion-facing) ──
   // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0.
-  // Change from Aerie: only a companion who lives in the treehouse (the
+  // Only a companion who lives in the treehouse (the
   // resident pair) can post there, so a typo'd slug cannot open a nameless
   // voice in the room.
 
@@ -2052,8 +2050,8 @@ export function createInternalRoutes(): Router {
     }
   });
 
-  // ── The Story Shelf (agent-facing) ── ported from Aerie (routes/internal/
-  // story-shelf.ts, every route requireLocalhost). The companions shelve
+  // ── The Story Shelf (agent-facing) ── (routes/internal/story-shelf.ts,
+  // every route requireLocalhost). The companions shelve
   // books, write scenes, hang pictures, finish books and tie keepsakes there;
   // she reads and moves through /api/story-shelf (routes/story-shelf.ts).
   router.use(storyShelfInternalRoutes);

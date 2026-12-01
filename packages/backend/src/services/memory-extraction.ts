@@ -4,9 +4,8 @@
 // facts into companion-scoped memory blocks. Append/replace only — automated
 // runs never rewrite whole blocks; companions do that themselves, live.
 //
-// Ported from Aerie, replacing byte-light's earlier Keystone-derived Archivist.
-// Adaptations vs. Aerie (everything else is Aerie's, as written):
-//   (a) OPERATOR'S GATE. Aerie's default mode is already 'propose'; here it is the
+// This replaces byte-light's earlier Archivist. Notes:
+//   (a) OPERATOR'S GATE. 'propose' is the
 //       ONLY mode a fresh or existing install can be in unless someone writes
 //       the exact literal 'write' into config `memext.mode` by hand. Nothing
 //       in the UI sets that key. Every proposal lands in memory_proposals,

@@ -61,7 +61,7 @@ function formatDate(iso: string): string {
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 
-// Ported from Aerie. Changes for byte-light: companion rows come through
+// Companion rows come through
 // normalizeCompanionRows (main's /api/companions speaks id/avatar, not
 // slug/avatar_url); the header shows who is seated in the treehouse (its
 // roster: Companion A and Companion B) rather than every companion in the house; and the

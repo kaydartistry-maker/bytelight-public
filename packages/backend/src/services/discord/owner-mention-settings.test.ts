@@ -1,7 +1,7 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
 // The switch and the names for owner mentions, read live from the config
 // table the way every other discord.* setting is read. byte-light ships the
-// switch ON (the operator asked for it); Aerie ships it off.
+// switch ON (the operator asked for it).
 
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';

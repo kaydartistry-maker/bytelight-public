@@ -1,9 +1,8 @@
 // Semantic retrieval for the living self-knowledge layer.
 //
-// Ported from the tris/Aerie fork — commit 67339ed6. byte-light already has an
-// embeddings worker (services/embeddings.ts) with the exact API this needs
-// (embed / cosineSimilarity / vectorToBuffer / bufferToVector), so the port
-// reuses it directly.
+// byte-light already has an embeddings worker (services/embeddings.ts) with
+// the exact API this needs (embed / cosineSimilarity / vectorToBuffer /
+// bufferToVector), so this reuses it directly.
 //
 // ADAPTED FOR OPERATOR'S RULINGS: the source ranked results by
 // similarity * 0.65 + effectiveHeat * 0.25 + confidence * 0.10 and filtered

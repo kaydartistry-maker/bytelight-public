@@ -5,7 +5,7 @@
 // itself changes (new plugins, new permissions). Artifacts live in app/ beside
 // the house database (gitignored): bytelight.apk + version.json, staged by hand
 // or by a build. The APK itself is built by GitHub (Actions → Phone APK).
-// Change from Aerie: the directory sits beside the database, like the Library's.
+// The directory sits beside the database, like the Library's.
 
 import { Router } from 'express';
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'fs';

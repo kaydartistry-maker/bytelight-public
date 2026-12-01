@@ -69,7 +69,7 @@ export function isEffectivelyBlank(text: string | null | undefined): boolean {
   return !text || text.replace(ZERO_WIDTH, '').trim() === '';
 }
 
-/** Who a message of ours may ping. Users yes, roles and everyone never. (Aerie.) */
+/** Who a message of ours may ping. Users yes, roles and everyone never. */
 export const DISCORD_ALLOWED_MENTIONS = { parse: ['users'] as const, repliedUser: true };
 
 function cleanId(value: unknown, name: string): string {
@@ -128,7 +128,7 @@ function displayNameOf(message: DiscordMessage): string {
   return message.member?.displayName || message.author.displayName || message.author.username;
 }
 
-/** A Discord object's display name, when it has a real one. (Aerie.) */
+/** A Discord object's display name, when it has a real one. */
 function nameOf(thing: unknown): string | undefined {
   const name = (thing as { name?: unknown } | null | undefined)?.name;
   return typeof name === 'string' && name ? name : undefined;
@@ -152,7 +152,7 @@ function ownerDisplayName(): string {
   return 'the owner';
 }
 
-/** Everything a reply needs once the message it answers is stored. (Aerie.) */
+/** Everything a reply needs once the message it answers is stored. */
 interface ReplyTurn {
   /** 'answer' now, or a beat that has run ('beat' may pass, 'share' answers). */
   kind: 'answer' | 'beat' | 'share';
@@ -168,7 +168,7 @@ interface ReplyTurn {
   channelId: string;
 }
 
-/** A message waiting for the beat (see judge.ts). (Aerie.) */
+/** A message waiting for the beat (see judge.ts). */
 interface PendingBeat {
   openedAt: number;
   turn: ReplyTurn;
@@ -182,13 +182,13 @@ interface PendingBeat {
  */
 export const QUEUE_TIMEOUT_TEXT = '[Request timed out in queue]';
 
-/** The query queue's own refusals, which are never words of ours. (Aerie.) */
+/** The query queue's own refusals, which are never words of ours. */
 export function isQueueRefusal(response: string): boolean {
   const text = response.trim();
   return text === QUEUE_TIMEOUT_TEXT || /^\[.* is busy — please try again in a moment\]$/.test(text);
 }
 
-/** What the log says when the judge keeps a message quiet. (Aerie.) */
+/** What the log says when the judge keeps a message quiet. */
 function judgeReason(call: JudgeCall, aboutOwner: boolean): string {
   if (call === 'hear') return aboutOwner ? 'about the owner, not ours to answer (the judge)' : 'not ours to answer (the judge)';
   if (call === 'share') return 'tagged with somebody else, waiting a beat (the judge)';
@@ -252,9 +252,9 @@ export class DiscordService {
   private registry: ConnectionRegistry;
   private processing = new Set<string>();
   private started = false;
-  /** One open beat per room at most (see judge.ts). (Aerie.) */
+  /** One open beat per room at most (see judge.ts). */
   private beats = new Map<string, PendingBeat>();
-  /** When we last posted in each room, so a beat knows whether we already spoke after it opened. (Aerie.) */
+  /** When we last posted in each room, so a beat knows whether we already spoke after it opened. */
   private lastSpokeAt = new Map<string, number>();
 
   // Deferred queue — holds non-owner Discord batches when owner is active on web UI
@@ -279,7 +279,7 @@ export class DiscordService {
       // Nothing we send can ping a whole server or a role: @everyone, @here
       // and <@&role> stay plain text. Tagging one person, and the person we
       // reply to, still works. Client-wide, so every send, reply and edit
-      // below carries it. (Aerie.)
+      // below carries it.
       allowedMentions: DISCORD_ALLOWED_MENTIONS,
       intents: [
         GatewayIntentBits.Guilds,
@@ -289,7 +289,6 @@ export class DiscordService {
         GatewayIntentBits.MessageContent,
         // Who is typing where: the judge's order (whoever started first goes
         // first). Not a privileged intent; nothing to switch on in the portal.
-        // (Aerie.)
         GatewayIntentBits.GuildMessageTyping,
       ],
       partials: [
@@ -314,7 +313,7 @@ export class DiscordService {
       // Ignore own messages
       if (message.author.id === this.client.user?.id) return;
 
-      // Whoever was typing has said it now, heard by us or not. (Aerie.)
+      // Whoever was typing has said it now, heard by us or not.
       noteSpoke(message.channelId, message.author.id);
 
       // Anyone speaking where we listen lands on the Users list by name, so
@@ -440,7 +439,7 @@ export class DiscordService {
     let typingInterval: ReturnType<typeof setInterval> | null = null;
 
     try {
-      // The judge (judge.ts, Aerie, with the operator's rules): in a chime-in room, a
+      // The judge (judge.ts, with the operator's rules): in a chime-in room, a
       // message that is not ours waits for a beat or is only heard. A DM and
       // every other gate come back 'answer' (preflight already decided them).
       const gateMode = gateModeFor(channelId, batch.guildId, DISCORD_CONFIG.requireMentionInGuilds, batch.parentChannelId);
@@ -469,11 +468,11 @@ export class DiscordService {
       // owner at a tag-only or read-only door: we are not going to answer,
       // and the message still lands in the room, unread, exactly where the
       // owner reads it. It falls through routing and storage below on purpose
-      // and stops at the line before generation. (Aerie.)
+      // and stops at the line before generation.
       const cooledOff = !result.allowed && result.deliver === true;
       // The judge's quiet is the same shape: approved, stored, shown, and not
       // ours to answer now. Only ever on an approved message, so a denied one
-      // can never come through it. (Aerie.)
+      // can never come through it.
       const waiting = result.allowed && judged !== 'answer';
       const heardOnly = cooledOff || waiting;
       // A message about the owner, from either door: the operator's phone is told.
@@ -499,7 +498,7 @@ export class DiscordService {
 
       // Something is being answered here now, so an open beat in this room
       // folds into it: this turn reads the same transcript the beat would
-      // have. (Aerie.)
+      // have.
       if (!heardOnly) this.cancelBeat(channelId, `folded into the answer to ${firstMessage.author.username}`);
 
       // Touch owner's activity if they're the sender
@@ -554,7 +553,7 @@ export class DiscordService {
 
       // Where a message about the owner was said, in the names she would use
       // for it: read off the message itself first, then the client's caches,
-      // and the raw id only when neither knows. (Aerie.)
+      // and the raw id only when neither knows.
       const place = ownerMention
         ? {
             channelName: nameOf(lastMessage.channel) ?? nameOf(this.client.channels.cache.get(channelId)) ?? channelId,
@@ -592,7 +591,7 @@ export class DiscordService {
           discordMessageId: lastMessage.id,
           ...(stickers.length > 0 ? { discordStickers: stickers } : {}),
           // A message about the owner rather than to us says so, and where it
-          // was said, so the phone can label it without looking anything up. (Aerie.)
+          // was said, so the phone can label it without looking anything up.
           ...(ownerMention && place
             ? { ownerMention, discordChannelName: place.channelName, discordGuildName: place.guildName }
             : {}),
@@ -604,7 +603,7 @@ export class DiscordService {
       this.registry.broadcast({ type: 'message', message: incomingMsg });
 
       // A waiting message opens the beat (or joins one already open) only now
-      // that it is stored and shown: their screen first. (Aerie.)
+      // that it is stored and shown: their screen first.
       if (waiting && (judged === 'beat' || judged === 'share')) {
         this.openBeat({
           kind: judged,
@@ -622,7 +621,7 @@ export class DiscordService {
       // message that does. Through sendIfOffline, so it stays quiet while she
       // is already looking at the app. Not awaited: a push is a network round
       // trip, and while this batch is still running the next one from the
-      // same person in the same channel is skipped as already processing. (Aerie.)
+      // same person in the same channel is skipped as already processing.
       if (ownerMention && place) {
         const push = getPushService();
         if (push) {
@@ -665,7 +664,7 @@ export class DiscordService {
   /**
    * Everything after the message is stored: the prompt, the turn, the reply in
    * the channel. An answer now comes here straight from _processBatch; a beat
-   * comes here when it is up, with a fresh transcript and the beat's lines. (Aerie.)
+   * comes here when it is up, with a fresh transcript and the beat's lines.
    */
   private async generateAndReply(turn: ReplyTurn): Promise<void> {
     const { batch, threadId, threadName, isOwner, userId, channelId } = turn;
@@ -751,7 +750,7 @@ export class DiscordService {
 
     // The query queue answers a turn it gave up on with its own sentinel text
     // (and a full queue with a 'busy' line). Those are house plumbing, never a
-    // reply. (Aerie.)
+    // reply.
     if (response && isQueueRefusal(response)) {
       console.warn(`[Discord] Not posting a queue refusal to ${channelId}: ${response.trim()}`);
       return;
@@ -783,7 +782,7 @@ export class DiscordService {
     );
 
     // [discord-attach:<fileId>] markers become real files on the message
-    // and are stripped from the words (attach-markers.ts, Aerie): a picture
+    // and are stripped from the words (attach-markers.ts): a picture
     // goes into the channel as itself, not as a link.
     const { text: cleanedResponse, files: attachments } = parseAttachmentMarkers(resolved);
 
@@ -856,7 +855,7 @@ export class DiscordService {
 
   /**
    * Reply to the message, or say it to the room when that message is gone (a
-   * beat answers a minute late, and people delete things). (Aerie.)
+   * beat answers a minute late, and people delete things).
    */
   private async replyOrSend(
     message: DiscordMessage,
@@ -875,7 +874,7 @@ export class DiscordService {
    * A message waiting for the room's beat (judge.ts). One beat per room: a
    * later message joins the open one and is read in the transcript when it is
    * up. A shared tag outranks a general message as the one we answer, and a
-   * lower bar (the operator, family) outranks a higher one. (Aerie, with the operator's bars.)
+   * lower bar (the operator, family) outranks a higher one.
    */
   private openBeat(turn: ReplyTurn): void {
     const open = this.beats.get(turn.channelId);
@@ -908,7 +907,7 @@ export class DiscordService {
    * The beat is up. It waits on while anybody else in the room is typing,
    * because they started first, then reads everything said since and hands
    * the room to the lane, which answers or passes. Never a typing dot: we may
-   * well say nothing. (Aerie.)
+   * well say nothing.
    */
   private async fireBeat(channelId: string): Promise<void> {
     const open = this.beats.get(channelId);

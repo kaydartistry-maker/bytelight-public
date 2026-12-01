@@ -5,7 +5,7 @@
 // margin notes underlined on the page — never past her bookmark, which the
 // house enforces. Backed by /api/library (backend routes/library.ts).
 //
-// The 🔷 Story Shelf chip opens the Story Shelf (ported from Aerie): the
+// The 🔷 Story Shelf chip opens the Story Shelf: the
 // choose-your-own-path books the companions write and run, backed by
 // /api/story-shelf. It is a shelf in here, not an app of its own.
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';

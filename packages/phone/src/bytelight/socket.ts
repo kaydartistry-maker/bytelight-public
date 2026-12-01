@@ -22,7 +22,7 @@ let compactionTimeout: ReturnType<typeof setTimeout> | null = null;
 let rateLimitTimeout: ReturnType<typeof setTimeout> | null = null;
 let visibilityHandler: (() => void) | null = null;
 let onlineHandler: (() => void) | null = null;
-// The thread a reply is being written in, for threadWriting (ported from Aerie).
+// The thread a reply is being written in, for threadWriting.
 let writingThreadId: string | null = null;
 // A SOCKET CAN BE DEAD AND STILL REPORT OPEN. On a phone the radio drops, the
 // tab is frozen, or a NAT times the connection out, and the browser does not
@@ -44,7 +44,6 @@ const CONNECT_TAP_MS = 2_000;     // she is looking at it: replace a slow one on
 
 // Rooms that are not the chat (the Story Shelf's table) show their own
 // writing dots, so the start and end of a reply are said out loud for them.
-// (Ported from Aerie with the Story Shelf.)
 function threadWriting(threadId: string | null | undefined, writing: boolean): void {
   if (!threadId || typeof window === 'undefined') return;
   window.dispatchEvent(new CustomEvent('bytelight:thread-stream', { detail: { threadId, writing } }));
@@ -608,14 +607,14 @@ function handleMessage(event: MessageEvent): void {
       setState((st) => ({ journalVersion: st.journalVersion + 1 }));
       break;
 
-    // The Fleet Room's match moved (ported from Aerie); the open game re-reads it.
+    // The Fleet Room's match moved; the open game re-reads it.
     case 'battleship_update':
       window.dispatchEvent(new CustomEvent('bytelight:battleship-update', {
         detail: { gameId: msg.gameId },
       }));
       break;
 
-    // The Card Room's table moved (ported from Aerie). The open room, its rail
+    // The Card Room's table moved. The open room, its rail
     // and the solitaire board listen for this and re-read the table.
     case 'card_table_update':
       window.dispatchEvent(new CustomEvent('bytelight:card-table-update', {
@@ -623,7 +622,7 @@ function handleMessage(event: MessageEvent): void {
       }));
       break;
 
-    // The Story Shelf changed (ported from Aerie): a book shelved, a page written,
+    // The Story Shelf changed: a book shelved, a page written,
     // a page turn started or ended, or a keepsake tied. An open Story Shelf
     // re-reads the shelf, and the open book when it is the one named (or when
     // none is, which a keepsake does because it touches two books).

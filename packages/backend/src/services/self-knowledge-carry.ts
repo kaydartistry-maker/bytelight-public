@@ -5,8 +5,8 @@
 // only way back to one was a manual search. A lesson that is filed where its
 // owner never sees it changes nothing.
 //
-// This is NOT the per-turn auto-surfacing the source fork wired into the
-// whisper (still deliberately off, see db/self-knowledge.ts): nothing here is
+// This is NOT per-turn auto-surfacing through the whisper (still deliberately
+// off, see db/self-knowledge.ts): nothing here is
 // retrieved per message, nothing warms or cools, and no entry is chosen over
 // another. It is the plain version: the accepted entries, all of them, ride in
 // the session document once, beside the core-memory blocks.

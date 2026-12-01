@@ -11,7 +11,7 @@ const app = read('./StoryShelfApp.tsx');
 const frame = read('./StoryWidgetFrame.tsx');
 
 // byte-light adaptation: the Story Shelf is a shelf inside the Library (its
-// 🔷 chip), not a drawer app, so Aerie's drawer-and-OS check becomes this one.
+// 🔷 chip), not a drawer app, so that is what is checked.
 test('the Story Shelf is a shelf inside the Library, with no app tile of its own', () => {
   const library = read('./LibraryApp.tsx');
   assert.match(library, /\{ id: 'stories', label: 'Story Shelf', emoji: '🔷' \}/);

@@ -315,7 +315,7 @@ export function createWebSocketServer(server: HTTPServer, agentService?: AgentSe
     extWs.send(JSON.stringify(connectedMsg));
 
     // The word under the faces as it stands, so a phone that connects in the
-    // middle of a bell shows it (services/bell-status.ts, Aerie).
+    // middle of a bell shows it (services/bell-status.ts).
     const statusWordMsg: ServerMessage = { type: 'status_word', ...bellStatus().now() };
     extWs.send(JSON.stringify(statusWordMsg));
 

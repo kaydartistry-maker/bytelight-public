@@ -105,10 +105,10 @@ export type ServerMessage =
   | { type: 'memory_block_updated'; scope: string; label: string }
   | { type: 'journal_entry'; entry: Record<string, unknown> }
   | { type: 'self_knowledge'; entry: Record<string, unknown> }
-  /** The word beside the dot under the faces, while a bell that has one is running (services/bell-status.ts, Aerie); null is Home. `companions` names whose cards show it, or is empty for every companion's. */
+  /** The word beside the dot under the faces, while a bell that has one is running (services/bell-status.ts); null is Home. `companions` names whose cards show it, or is empty for every companion's. */
   | { type: 'status_word'; word: string | null; companions: string[] }
-  // The Fleet Room's match or the Card Room's table changed (ported from
-  // Aerie): the phone re-reads it.
+  // The Fleet Room's match or the Card Room's table changed: the phone
+  // re-reads it.
   | { type: 'battleship_update'; gameId: string }
   | { type: 'card_table_update'; tableId: string }
   // The Story Shelf changed: a book was shelved, a page was written or taken,

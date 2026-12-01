@@ -1,9 +1,8 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
 // The judge: what we do with a message in a room that is set to chime in.
 //
-// Ported from Aerie (Oct 19 2026), with the operator's sort rules in place of Aerie's
-// (the operator's house gates, Oct 24 2026). This replaces byte-light's small-model
-// listen-mode judge: no model decides whether we speak any more. Rules sort
+// The operator's sort rules (the operator's house gates, Oct 24 2026). This
+// replaces byte-light's small-model listen-mode judge: no model decides whether we speak any more. Rules sort
 // the message, and the lane itself decides on a beat whether it has anything
 // of its own to add.
 //
@@ -203,7 +202,7 @@ const TWO_VOICES =
  * is still a question to us, so it gets no pass, unless we already spoke in
  * the room after it arrived: an answer to another message that was running
  * when it came in will usually have covered it, and saying it twice is the
- * talking over people the beat exists to stop. (Aerie.)
+ * talking over people the beat exists to stop.
  *
  * `bar` is how low the bar to speak is (BeatBar); `ownerName` is how the operator is
  * named in it (read from config by the caller).

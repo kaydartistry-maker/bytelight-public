@@ -9,15 +9,11 @@
  * contract as an `authored` ThoughtKind (Slice 3) and renders as a
  * "reflection" card; the marker is stripped before display.
  *
- * PORT SOURCE / ATTRIBUTION: the pattern (marker + system-prompt contract +
- * extract/spoken/merge helpers) is ported whole from Tris's Aerie work
- * (`packages/backend/src/services/runtimes/codex-thought-card.ts`). Ported
- * per the code-surgeon port protocol: copied whole, then identity-quarantined
- * for byte-light — Aerie's `[AERIE_THOUGHT]` marker became the
- * byte-light-native `[BYTELIGHT_THOUGHT]`, "Aerie" became the house,
- * "Tris" became the operator, and the companion perspective is Companion A / Companion B / Companion C.
- * The routing logic and the leading-perspective / shared-"we" semantics are
- * preserved verbatim.
+ * The pattern is a marker + system-prompt contract + extract/spoken/merge
+ * helpers. The marker is the byte-light-native `[BYTELIGHT_THOUGHT]`, the
+ * house and the operator are named generically, and the companion perspective
+ * is Companion A / Companion B / Companion C, with leading-perspective /
+ * shared-"we" semantics.
  */
 
 /**

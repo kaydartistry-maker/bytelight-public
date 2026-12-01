@@ -2,8 +2,7 @@
 // The judge, with the operator's house gates (Oct 24 2026): in a chime-in room, ours is
 // answered, the operator and family get a low-bar beat, Standard trust gets a beat only
 // when it is said to the room, Limited (or no rule) is only heard unless it
-// tags us, and a message about the operator is hers. Ported from Aerie's judge tests,
-// expectations rewritten to the operator's rules.
+// tags us, and a message about the operator is hers.
 //
 // Run with:
 //   npx tsx --test packages/backend/src/services/discord/judge.test.ts
@@ -135,7 +134,7 @@ test('our names count as whole words only, in any case', () => {
   assert.equal(namesCompanion('anything', ['', '  ']), false);
 });
 
-// --- the beat machinery (Aerie) ---
+// --- the beat machinery ---
 
 test('the beat waits while somebody else is typing, and never past the longest wait', () => {
   const openedAt = 1_000_000;

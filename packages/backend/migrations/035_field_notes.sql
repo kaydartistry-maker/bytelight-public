@@ -1,5 +1,5 @@
 -- Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
--- 035 (Aerie 016): the owner field notes: what the morning look found, in plain words.
+-- 035: the owner field notes: what the morning look found, in plain words.
 --
 -- Every morning a bell has one of the companions check whether the tools the
 -- house runs on have moved (npm outdated, the Claude Code and Codex CLIs,
@@ -15,7 +15,6 @@
 --
 -- services/db/field-notes.ts is the only writer and checks all of that
 -- itself; there are no CHECK lists here to outlive the rule.
--- Ported from Aerie (Tris), migrations/016_field_notes.sql, renumbered 035.
 -- byte-light: no morning bell writes these yet; until one is added the page
 -- fills only from companions calling POST /api/internal/field-notes.
 

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 // that clock to theirs and means the same thing on any machine.
 // byte-light: loadConfig is pointed at a file that does not exist so it boots
 // on defaults (+ TZ), and the two test companions are plain rows in our
-// companions registry (Aerie has createCompanion).
+// companions registry.
 process.env.TZ = 'America/Chicago';
 const { mkdtempSync } = await import('node:fs');
 const { tmpdir } = await import('node:os');

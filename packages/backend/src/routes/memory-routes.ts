@@ -299,8 +299,8 @@ export function createMemoryRoutes(): Router {
   // Bringing old chats in: upload or name an export, preview it, import it.
   registerHistoryImportRoutes(router);
 
-  // Archivist health for the banner on the Memory Blocks screen (Aerie's
-  // routes/memory-blocks.ts). The phone already called this; it 404'd before.
+  // Archivist health for the banner on the Memory Blocks screen. The phone
+  // already called this; it 404'd before.
   router.get('/memory/extraction/status', (_req, res) => {
     try {
       res.json(getMemoryExtractionStatus());

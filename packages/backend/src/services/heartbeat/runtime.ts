@@ -247,7 +247,7 @@ interface LaneState {
   /** Last transcript gauge read for this lane — the compaction-transition
    *  baseline (same file + higher compaction count = a compaction landed)
    *  AND the session-to-date token totals as of the last recorded turn, so
-   *  the next one can be filed as a DELTA (Aerie 18ec6725: the transcript
+   *  the next one can be filed as a DELTA (the transcript
    *  only ever gives running totals; a usage row wants what a turn added). */
   lastUsage: (UsageBaseline & { contextTokens: number; compactions: number }) | null;
   /** How far into side-notes.jsonl has already been handed over. */
@@ -464,7 +464,7 @@ function classifyOutboxLines(
  * The operator noticing she never got an answer. Delivering it here is deliberately NOT
  * done: mid-turn it would arrive glued into the message being written. Keep
  * the text where it can be recovered by hand, and make the loss audible.
- * (Aerie 18be3c8d, live-loop half; her sweep half is superseded by ours.)
+ * (The live-loop half; the sweep half is handled elsewhere.)
  */
 export function recordOrphanedReply(
   path: string | undefined,
@@ -787,8 +787,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
    * assembled at the START of a turn, so anything arriving during one is
    * already too late for it. Side notes are only written while a turn is
    * active and exactly one lane is busy. A message that lands in between is
-   * stored, stamped delivered, and handed to no window at all — Aerie counted
-   * four before anyone had a witness beyond a screenshot.
+   * stored, stamped delivered, and handed to no window at all.
    *
    * So this runs on EVERY turn and asks the plainest possible question: is
    * there anything of hers newer than the last thing this lane was handed,
@@ -1018,7 +1017,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
     // no usage rows at all while every API lane had real figures.
     // The numbers were never missing: Claude Code writes them into the
     // transcript we already read for the gauge above. What goes on the row
-    // is the DELTA since this lane's last turn (Aerie 18ec6725). Input and
+    // is the DELTA since this lane's last turn. Input and
     // cache reads are the whole conversation re-sent — the same measure
     // every API lane on the Usage dashboard already reports as Input.
     const delta = computeUsageDelta(prev ?? undefined, usage, file.path);
@@ -1130,7 +1129,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
       // thought it was holding and writes that line to the outbox afterwards.
       // The ledger used to be cleared here on the opposite reasoning, which
       // made exactly those finished replies unrecoverable: no owed turn, both
-      // readers skipped the line, offset advanced past it (Aerie 3b8bf231).
+      // readers skipped the line, offset advanced past it.
       // Keep the ledger; stale ids age out at MAX_UNRESOLVED and delivery
       // still requires a real matching outbox line. The offset clamps stay —
       // a truncated outbox would make a stale offset read garbage.
@@ -1685,8 +1684,8 @@ export class InteractiveCliRuntime implements AgentRuntime {
               // Pay the ledger on the FINAL chunk only. A late reply is as
               // likely to be five lines as one, and clearing the entry on the
               // first of them made every chunk after it read as owed to nobody
-              // and get dropped — Aerie measured five chunks written, one
-              // delivered (her 519945db). A late reply that never sends its
+              // and get dropped — five chunks written, one delivered.
+              // A late reply that never sends its
               // final chunk leaves the entry behind, which costs one extra
               // delivery attempt and never a drop.
               if (!more) state.unresolved = state.unresolved.filter((t) => t !== tid);

@@ -5,8 +5,7 @@
  * a row nobody reads, a live model untouched, and a success toast. These pin
  * that an agent.* write reaches the yaml (restart survival), that non-yaml
  * keys still land without touching the file, and that yaml structure/other
- * keys survive the round-trip. (Aerie agent-settings.test intent, against our
- * adapted module.)
+ * keys survive the round-trip.
  */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';

@@ -17,10 +17,10 @@ export function ownerDisplayName(atSentenceStart = false): string {
 }
 
 /**
- * The owner's seat slug, derived from identity.user_name. Aerie keeps this as
- * getOwnerSlug() in config.ts; byte-light's config has no such helper, so the
- * same derivation lives here beside the owner's name. The phone mirrors it in
- * lib/owner.ts (ownerSlugFromName), so the two agree on which chair is hers.
+ * The owner's seat slug, derived from identity.user_name. byte-light's config
+ * has no such helper, so the derivation lives here beside the owner's name. The
+ * phone mirrors it in lib/owner.ts (ownerSlugFromName), so the two agree on
+ * which chair is hers.
  */
 export function getOwnerSlug(): string {
   let name = '';

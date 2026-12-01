@@ -5,8 +5,8 @@
 // 2026, reading the weekly look-back in the treehouse: 'Your stickers don't
 // render. It's the same for the tables in the games and story shelf').
 //
-// Change from Aerie: this house's canonical sticker code is single-colon
-// :pack_sticker: (Aerie's is ::pack_sticker::), so both are read, and the
+// This house's canonical sticker code is single-colon :pack_sticker:, and
+// the double-colon ::pack_sticker:: form is read too; the
 // markdown path goes through the chat's own prepareChatText, which also keeps
 // status tags ([companion-a mood: …]) out of the room.
 import React, { useEffect, useState } from 'react';

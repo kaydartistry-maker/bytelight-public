@@ -160,8 +160,7 @@ export interface UsageBaseline {
 
 /**
  * What one turn added, derived from running totals against the previous
- * baseline. Ported from Aerie 18ec6725's inline delta rule verbatim;
- * extracted to a pure function only because byte-light's lane state lives in
+ * baseline. A pure function because byte-light's lane state lives in
  * a per-lane Map inside the runtime, out of a unit test's reach — the
  * fixture tests the acceptance criteria demand run against this function.
  *

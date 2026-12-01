@@ -5,9 +5,7 @@
 -- were written to be) but the wear patterns in the stone (who they've become).
 -- An entry is proposed, then the OWNER accepts or dismisses it into identity.
 --
--- Provenance: ported from the sibling fork (remote `tris`, "Aerie" by
--- match-stik) — commit 8838f261 (foundation). The underlying four-drawer
--- identity design is Annie's.
+-- The underlying four-drawer identity design is Annie's.
 --
 -- The operator's rulings baked in here: NO heat/confidence lifecycle (commit 7ab2b980
 -- is NOT ported), so there are deliberately no `heat`, `confidence`, or

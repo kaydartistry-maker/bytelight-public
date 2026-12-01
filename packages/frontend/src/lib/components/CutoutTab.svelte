@@ -1,5 +1,5 @@
 <!-- Cutout face — background removal + paint-back + still export.
-     Ported from Tris's GIF Lab standalone (CutoutApp.tsx + lib/paint.ts,
+     Ported from the GIF Lab standalone (CutoutApp.tsx + lib/paint.ts,
      match-stik/the-gif-lab, Apache 2.0). Rebuilt in Svelte 5 runes for
      byte-light's Studio drawer. Interaction spec is faithful to the source:
      one-finger paint, two-finger pinch-zoom/pan, ghost underlay of the

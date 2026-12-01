@@ -63,12 +63,12 @@ const RELAUNCH_DELAY_MS = 2000;
  * `turnStartedAt` is the fix for the sharper half of that: when a turn IS live,
  * it gets measured from its own start and never from the last file write. By the
  * time a message is handed over the newest file may already be minutes old, and
- * charging that pre-turn quiet against the turn is what killed two of Tris's
+ * charging that pre-turn quiet against the turn is what killed two
  * live sessions (reported ages 412s and 1387s, both landing in the same second
  * as their own turn-complete line — the turns had finished; the clock had been
  * running since before either was handed its message). The WORKING limit still
  * applies from this mark, so a turn that genuinely hangs is still reaped on its
- * own time. (Aerie 9e393e6e.)
+ * own time.
  */
 export function livenessMark(input: {
   tick: number;
@@ -1186,7 +1186,7 @@ export class HeartbeatSession {
   turnActive = false;
 
   /** The thread the in-flight turn belongs to; null when idle. A side note
-   *  from any other thread is refused (Aerie's beginTurn(threadId)). */
+   *  from any other thread is refused. */
   turnThreadId: string | null = null;
 
   /** Who the in-flight turn came from; null when idle or the owner's. The
@@ -1296,7 +1296,7 @@ export class HeartbeatSession {
     // the line that makes that sentence true. Only a model backoff is cut
     // short, and only by a model change: auth and cap sleeps have to run their
     // course, because ending those early just hammers whatever is already
-    // turning us away. (Aerie 7845a230 — her correct fix sat unread 9m55s.)
+    // turning us away.
     if (this.relaunchTimer && !this.child && this.backoffReason === 'model' && modelChanged) {
       clearTimeout(this.relaunchTimer);
       this.relaunchTimer = null;
@@ -2149,7 +2149,7 @@ export class HeartbeatSession {
 
 const sessions = new Map<string, HeartbeatSession>();
 
-/** Whether a lane's session is up and running — without creating one. (Aerie.) */
+/** Whether a lane's session is up and running — without creating one. */
 export function isHeartbeatLaneWarm(key: string): boolean {
   const existing = sessions.get(key);
   return existing?.status === 'running';
@@ -2192,7 +2192,7 @@ export function busyHeartbeatSessionCount(): number {
  * queues normally.)
  */
 export function deliverSideNoteToBusySession(text: string, threadId?: string): boolean {
-  // With a thread: the lane busy IN THAT THREAD, and only it (Aerie). A note
+  // With a thread: the lane busy IN THAT THREAD, and only it. A note
   // from thread A never lands in a turn running in thread B; with nothing busy
   // there, the caller queues it normally.
   const busy = [...sessions.values()].filter((s) => s.turnActive && (!threadId || s.turnThreadId === threadId));

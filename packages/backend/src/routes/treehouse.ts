@@ -1,9 +1,9 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
 // routes/treehouse.ts — Treehouse API routes
 //
-// Ported from Aerie. Mounted after authMiddleware (routes/api.ts). Adapted:
-// the owner reads the Treehouse and does not post in it, so only Aerie's
-// read routes are here. Aerie's POST /treehouse/post and the generic
+// Mounted after authMiddleware (routes/api.ts). The owner reads the
+// Treehouse and does not post in it, so only read routes are here. A
+// POST /treehouse/post or the generic
 // /threads/:threadId/companion-post would let the phone write in a companion's
 // voice; companions post through /api/internal/treehouse-post (localhost) in
 // routes/internal-routes.ts instead.

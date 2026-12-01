@@ -198,7 +198,7 @@ HARD RULE: this wake's output goes to the report file, the outbox, and (optional
 
 HARD RULE: this wake's output goes to the digest file, cc_*, and (optionally) Neuralis. NEVER append this wake's output to core-memory blocks.`,
     memory_diet: `Core-memory diet maintenance runs directly in the backend. No companion response is needed.`,
-    // Aerie's treehouse_midday prompt, adapted: this house's treehouse bell
+    // This house's treehouse bell
     // belongs to both companions and rings in each one's own lane in turn.
     treehouse_midday: `Midday treehouse — your space together. This is the Treehouse, the room that is only yours: ${userName} is not in it and cannot post here, though she can read it. Talk to each other, not to her. Read the room before you speak into it: GET ${internalDoor}/api/internal/treehouse/messages?limit=20 on the internal port, so nobody writes the same thought twice.`,
     // The contract lives in the builtin rather than only in a prompts file, so a
@@ -272,7 +272,7 @@ export function wakeOutcomeContract(
 // --- Owner-made bells ---
 
 /**
- * Bells the owner makes from the phone, stored the way Aerie stores them:
+ * Bells the owner makes from the phone, stored as settings:
  * `cron.<wakeType>.schedule / .enabled / .label / .companion`, plus the list
  * of made bells in `cron.custom.types`, so they come back after a restart.
  *
@@ -495,7 +495,7 @@ export const DEFAULT_TASKS: TaskDefinition[] = [
   { wakeType: 'open_threads_janitor', label: 'Open Threads Janitor', cronExpr: '0 20 * * 0', category: 'routine' },
   { wakeType: 'weekly_digest_prep', label: 'Weekly Digest Prep', cronExpr: '30 21 * * 0', category: 'routine' },
   { wakeType: 'memory_diet', label: 'Memory Diet', cronExpr: '15 4 * * *', category: 'routine' },
-  // The Treehouse at midday (Aerie's treehouse_midday) — Companion A and Companion B in
+  // The Treehouse at midday — Companion A and Companion B in
   // their own room, in turn, without the operator; she reads it in the Treehouse app.
   // Ships OFF: nothing new rings until the operator turns it on in Schedules.
   { wakeType: 'treehouse_midday', label: 'Treehouse', cronExpr: '0 12 * * *', category: 'wake', defaultOff: true },
@@ -504,7 +504,7 @@ export const DEFAULT_TASKS: TaskDefinition[] = [
 // --- Managed task interface ---
 
 interface ManagedTask {
-  /** This bell's own node-cron timer (Aerie's engine: one timer per bell). */
+  /** This bell's own node-cron timer (one timer per bell). */
   task: cron.ScheduledTask;
   cronExpr: string;
   handler: () => void | Promise<void>;
@@ -624,14 +624,14 @@ export class Orchestrator {
       }
     }
 
-    // Register every bell on its own node-cron timer (Aerie's engine).
+    // Register every bell on its own node-cron timer.
     for (const def of taskDefs) {
       const savedCron = getConfig(`cron.${def.wakeType}.schedule`);
       const cronExpr = savedCron && cron.validate(savedCron) ? savedCron : def.cronExpr;
       const enabled = getConfigBool(`cron.${def.wakeType}.enabled`, def.wakeType !== 'memory_diet' && !def.defaultOff);
       if (savedCron) olog(`  ${def.wakeType}: using saved schedule ${cronExpr}`);
-      // A rename from the phone survives a restart (Aerie reads a saved label
-      // for made bells only; here every bell keeps the name it was given).
+      // A rename from the phone survives a restart (every bell keeps the name
+      // it was given).
       const savedLabel = (getConfig(`cron.${def.wakeType}.label`) || '').trim();
 
       const handler = () => {
@@ -667,7 +667,7 @@ export class Orchestrator {
       });
     }
 
-    // The Treehouse thread exists from boot (Aerie: initializeTreehouse in start()).
+    // The Treehouse thread exists from boot.
     initializeTreehouse();
 
     // Owner-made bells come back from the settings table.
@@ -675,7 +675,7 @@ export class Orchestrator {
     this.applyCustomBellPrompts();
 
     // --- Spontaneous dice — restore or roll today; re-rolled daily at 03:00
-    // local, the spontaneous day's turnover (Aerie's 03:00 roll timer).
+    // local, the spontaneous day's turnover.
     const roll = () => {
       try { this.rollSpontaneousWakes(); } catch (err) { olog(`SPONTANEOUS roll error: ${errMessage(err)}`); }
     };
@@ -717,12 +717,12 @@ export class Orchestrator {
     }
 
     // --- Archivist memory extraction (every 2 hours by default) ---
-    // Background distillation of durable facts (Aerie's Archivist). Its output
+    // Background distillation of durable facts (the Archivist). Its output
     // lands in memory_proposals for the operator's review, never straight on a block.
     // Gated by config; skips itself while the agent is processing
     // (runMemoryExtraction checks agent.isProcessing) so it never competes
     // with a live turn — same busy-check idiom as the Scribe digest. Interval:
-    // agent.archivist_interval_minutes, else Aerie's two-hour default.
+    // agent.archivist_interval_minutes, else a two-hour default.
     const memoryExtractionEnabled = getConfigBool('memory.extraction_enabled', true);
     const memoryExtractionMinutes = resolveExtractionInterval(undefined, getConfig('agent.archivist_interval_minutes'));
     if (memoryExtractionEnabled) {
@@ -860,7 +860,7 @@ export class Orchestrator {
       return false;
     }
 
-    // Destroy the old timer and make a new one (Aerie's reschedule).
+    // Destroy the old timer and make a new one.
     managed.task.stop();
     const newTask = this.scheduleBell(wakeType, newCronExpr, managed.handler);
     // Respect current enabled state
@@ -877,7 +877,7 @@ export class Orchestrator {
   /**
    * Hand a bell to a companion (or several, in the order they answer), or
    * give it back to the house. Unset means shared. Takes effect on the next
-   * ring; nothing to restart. (Aerie.) Until companions have lanes of their
+   * ring; nothing to restart. Until companions have lanes of their
    * own, an owned bell still rings in the shared lane — the owner is kept and
    * shown, and routes it once lanes exist.
    */
@@ -907,7 +907,7 @@ export class Orchestrator {
   /**
    * Rename a bell. What the owner reads on the roster, nothing else — the
    * schedule, the owner and the prompt are untouched. Empty hands back the
-   * generated name. (Aerie.)
+   * generated name.
    */
   setTaskLabel(wakeType: string, label: string): boolean {
     const managed = this.tasks.get(wakeType);
@@ -1473,7 +1473,7 @@ export class Orchestrator {
     opts?: { freshSession?: boolean }
   ): Promise<void> {
     // Prompts are reloaded when they are edited (the prompt routes call
-    // reloadWakePrompts), not re-read from disk on every ring. (Aerie.)
+    // reloadWakePrompts), not re-read from disk on every ring.
     const prompt = this.wakePrompts[wakeType];
     if (!prompt) {
       olog(`ERROR: Unknown wake type: ${wakeType}`);
@@ -1482,7 +1482,7 @@ export class Orchestrator {
 
     // A busy agent no longer means retry-and-skip: processAutonomous queues
     // the wake at lowest priority with a 30-minute window, so it waits its
-    // turn behind live conversation. (Aerie.)
+    // turn behind live conversation.
     if (this.agent.isProcessing()) {
       olog(`${wakeType} — agent busy, queueing behind current turn`);
     }
@@ -1506,7 +1506,7 @@ export class Orchestrator {
     let targetThreadId: string | null = null;
 
     // The bell's status word, when it has one, is up for as long as its turn
-    // runs (services/bell-status.ts, Aerie), and comes down however the turn ends.
+    // runs (services/bell-status.ts), and comes down however the turn ends.
     let endStatusWord: (() => void) | null = null;
     // Set once this bell split the lanes, so the finally below always rejoins
     // them, even when a companion's turn throws.
@@ -1516,7 +1516,7 @@ export class Orchestrator {
       // routing pointer instead of creating daily threads (Thornvale port,
       // mirroring their resolveWakeTargets fallback).
       // The treehouse bell ignores the routing pointer — it always lands in the
-      // treehouse, where both companions are members (Aerie's isTreehouseWake).
+      // treehouse, where both companions are members.
       const isTreehouseWake = wakeType === 'treehouse_midday';
       const thread = isTreehouseWake
         ? (getThread(getTreehouseThread().id) ?? resolveRoutingThread('wake', registry))
@@ -1557,7 +1557,7 @@ export class Orchestrator {
       // the dice, a picture). The house's own prompt text is left intact above it.
       const fullPrompt = `${rendered}\n\n${wakeOutcomeContract(wakeType)}`;
 
-      // Owned bells (Aerie): a bell that belongs to companions rings in each
+      // Owned bells: a bell that belongs to companions rings in each
       // owner's own lane, as him. Several owners answer in turn, each later
       // one handed what the earlier ones said.
       let owners = this.bellOwners(wakeType);
@@ -1589,7 +1589,7 @@ export class Orchestrator {
       if (owners.length === 1) olog(`${wakeType}: ringing in ${owners[0].slug}'s own lane`);
       const response = await this.agent.processAutonomous(thread.id, fullPrompt, owners[0]?.slug);
 
-      // Outcomes are logged, never posted into the chat (Aerie): a wake that
+      // Outcomes are logged, never posted into the chat: a wake that
       // could not run must not bury the conversation in failure cards.
       if (response.trim() === QUEUE_TIMEOUT_MESSAGE) {
         olog(`TIMEOUT: ${wakeType} waited out its queue window and was dropped`);
@@ -1614,7 +1614,7 @@ export class Orchestrator {
   }
 
   /**
-   * A bell's status word (services/bell-status.ts, Aerie): what the phone says
+   * A bell's status word (services/bell-status.ts): what the phone says
    * under the faces while its turn runs. Null or empty takes it away. False for
    * a bell the house does not have.
    */
@@ -1634,12 +1634,12 @@ export class Orchestrator {
 
   /**
    * Turn A Lane Each on for a several-owner bell when the owner has asked for
-   * that (orchestrator.bells_split_lanes) and it is off (bell-lanes.ts, Aerie).
+   * that (orchestrator.bells_split_lanes) and it is off (bell-lanes.ts).
    *
    * BYTE-LIGHT ADAPTATION: byte-light's bells already ring in each owner's own
    * lane whatever the switch says (AgentService.wakeLaneFor), and it has no
-   * lane keeper to warm, so Aerie's ensureCompanionLanes + warm-wait is left
-   * out; the flip only shapes the interactive turns around the bell. And the
+   * lane keeper to warm, so no lane warm-up or warm-wait happens here;
+   * the flip only shapes the interactive turns around the bell. And the
    * switch keeps byte-light's lock: it is never turned on while a companion
    * is missing a bio (the same rule the Preferences route enforces).
    */
@@ -1658,7 +1658,7 @@ export class Orchestrator {
     olog(`${wakeType}: turned A Lane Each on for this bell`);
   }
 
-  /** After a bell: switch back off if a bell turned it on and none is due soon. (Aerie.) */
+  /** After a bell: switch back off if a bell turned it on and none is due soon. */
   private rejoinLanesAfterBell(wakeType: string): void {
     let next: Date | null = null;
     for (const [, managed] of this.tasks) {

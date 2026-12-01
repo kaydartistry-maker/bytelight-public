@@ -2,7 +2,7 @@
  * recordOrphanedReply — the live loop's witness for replies whose turn has
  * already resolved. Not delivered (mid-turn it would glue into the message
  * being written); preserved to io/orphaned-replies.jsonl and logged loudly.
- * (Aerie 18be3c8d, live-loop half; the out-of-turn half is covered by
+ * (The live-loop half; the out-of-turn half is covered by
  * classifyOutboxLines delivering not-owed lines as `proactive`.)
  */
 import { test } from 'node:test';

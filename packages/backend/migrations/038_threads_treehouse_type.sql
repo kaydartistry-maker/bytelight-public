@@ -1,4 +1,4 @@
--- 038: threads.type may be 'treehouse' (ported from Aerie's services/db/init.ts).
+-- 038: threads.type may be 'treehouse'.
 --
 -- The Treehouse is a thread of its own type: the room where Companion A and Companion B
 -- talk to each other without the owner, which she can read but not post in.

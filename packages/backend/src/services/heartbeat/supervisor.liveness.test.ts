@@ -1,10 +1,9 @@
 /**
- * Watchdog liveness — regression cover for the two recycles Tris reported:
+ * Watchdog liveness — regression cover for the two recycles reported:
  * completed turns killed mid-generation because the watchdog measured them
  * from files written before the message ever arrived (reported ages 412s and
  * 1387s, both landing in the same second as their own turn-complete line).
- * See livenessMark's docblock. Ported from Aerie's supervisor-activity tests
- * (her 9e393e6e).
+ * See livenessMark's docblock.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

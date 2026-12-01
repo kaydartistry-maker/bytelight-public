@@ -1340,8 +1340,8 @@ export interface ProvisionResult {
    *  this only flips true on first write or after a deploy that revised the
    *  contract. The core-memory section below the contract deliberately does
    *  NOT count — block edits refresh the file on disk without forcing a
-   *  recycle (the running session picks them up at its next natural recycle,
-   *  same tradeoff as the Aerie reference architecture). A changed Neuralis
+   *  recycle (the running session picks them up at its next natural recycle).
+   *  A changed Neuralis
    *  MCP config counts, since it only loads when the session starts. */
   templateChanged: boolean;
 }
@@ -1363,9 +1363,8 @@ const CORE_MEMORY_MARK =
  * Render the core-memory blocks as a CLAUDE.md section. The blocks used to be
  * injected into EVERY delivered message's orientation [Context] (~150K chars
  * riding every turn), which overflowed DELIVERY_CAP and got the recycle
- * bridge truncated first — killing cross-thread continuity. Following the
- * Aerie (Tris) delivery model, they now ride the session's CLAUDE.md once per
- * session instead, and the pipe carries the conversation.
+ * bridge truncated first — killing cross-thread continuity. They now ride the
+ * session's CLAUDE.md once per session instead, and the pipe carries the conversation.
  *
  * Best-effort: any failure (DB not initialized — e.g. unit tests importing
  * this module standalone) renders an empty section rather than breaking

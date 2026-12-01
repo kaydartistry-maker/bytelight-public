@@ -83,16 +83,15 @@ export function resolveEmoteShorthand(
 
 /**
  * Render a Discord message's text content with any stickers appended as
- * `<dsticker:<name>:<id>.<png|gif>>` tokens (sticker-content.ts, Aerie). The
+ * `<dsticker:<name>:<id>.<png|gif>>` tokens (sticker-content.ts). The
  * phone unfolds those into the sticker picture; the companion reads the name
  * inside. Sticker-only messages have empty text content — without the tokens
  * they'd store and display as empty strings, leaving the companion blind to
  * what was sent. This one value is the stored row, the judge's input and the
  * prompt, so the two can never drift apart.
  *
- * BYTE-LIGHT ADAPTATION: Aerie drops Lottie stickers entirely (no image
- * form). byte-light already named them, so a Lottie sticker keeps its
- * readable `[sticker: <Name>]` token rather than going silent.
+ * Lottie stickers have no image form. byte-light already named them, so a
+ * Lottie sticker keeps its readable `[sticker: <Name>]` token rather than going silent.
  *
  * cleanContent resolves mentions to readable names but also reduces custom
  * emotes <a:name:id> to :name:, losing the id the frontend needs to render

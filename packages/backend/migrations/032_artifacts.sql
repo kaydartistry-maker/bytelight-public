@@ -1,5 +1,4 @@
 -- Artifacts — interactive React components for the phone's Artifacts app.
--- Ported from the inline CREATE in Aerie's services/db/init.ts.
 -- Safe to run on every boot.
 
 CREATE TABLE IF NOT EXISTS artifacts (

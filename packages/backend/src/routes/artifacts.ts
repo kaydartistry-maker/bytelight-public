@@ -1,13 +1,12 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
 // Artifacts — interactive React components shown in the phone's Artifacts app.
 //
-// Ported from the Artifacts handlers in Aerie's routes/api.ts. Two changes:
-// - byte-light gives these handlers their own file; api.ts mounts it after
-//   authMiddleware, the same gate Aerie's api.ts router had.
-// - Aerie imports @babel/core statically and compiles with
-//   @babel/preset-react. byte-light does not depend on either, so Babel is
+// - These handlers have their own file; api.ts mounts it after
+//   authMiddleware.
+// - JSX is compiled with @babel/core and @babel/preset-react.
+//   byte-light does not depend on either, so Babel is
 //   loaded with a dynamic import and any miss (module or preset absent, or a
-//   compile error) stores the raw code — the fallback Aerie already had. The
+//   compile error) stores the raw code. The
 //   phone's sealed frame compiles JSX itself with babel.min.js when it sees it.
 
 import { Router } from 'express';

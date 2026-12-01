@@ -66,7 +66,7 @@ interface SpotifyAppProps {
   themeMode: 'light' | 'dark';
 }
 
-/** byte-light: no @capacitor/browser here, so a link opens in a new tab (Aerie's lib/open-external fallback). */
+/** byte-light: no @capacitor/browser here, so a link opens in a new tab. */
 function openExternal(url: string): void {
   if (!/^https?:\/\//i.test(url)) return;
   window.open(url, '_blank', 'noopener,noreferrer');

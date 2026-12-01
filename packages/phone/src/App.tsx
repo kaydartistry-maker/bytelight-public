@@ -365,8 +365,8 @@ export type OsScreen =
   | 'theater';
 
 export default function App() {
-  // byte-light opens on home as it always has; the lock button on home (or
-  // Aerie's default, 'locked') brings the lock screen up.
+  // byte-light opens on home as it always has; the lock button on home
+  // brings the lock screen up.
   const [osState, setOsState] = useState<OsScreen>('home');
   // Where the Messages chat header back button returns to — 'home' unless
   // Messages was launched from the app drawer.
@@ -1980,7 +1980,7 @@ export default function App() {
     root.style.setProperty('--scrollbar-thumb', solid(resolved.accent, customMode?.accent));
     root.style.setProperty('--scrollbar-track', theme.mode === 'dark' ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.1)');
     root.style.setProperty('--bytelight-accent', solid(resolved.accent, customMode?.accent));
-    // The filled-button color rooms ported from Aerie paint with (Story Shelf,
+    // The filled-button color some rooms paint with (Story Shelf,
     // Theater, …). Never defined here, so those buttons came out unpainted:
     // dark on dark. It is the theme's own accent.
     root.style.setProperty('--bytelight-selected-fill', solid(resolved.accent, customMode?.accent));

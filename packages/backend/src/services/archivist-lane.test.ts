@@ -30,7 +30,6 @@ test('a nonsense interval falls back rather than becoming a tight loop', () => {
   assert.equal(resolveExtractionInterval(Number.NaN, null), 120);
 });
 
-// Aerie's fourth test (the SDK lane is not a pickable model) reads Aerie's
-// model-catalog.ts, which byte-light does not have; byte-light's ProviderId
-// union (packages/shared/src/model-manifest.ts) has no 'sdk' member, so the
+// The SDK lane is not a pickable model: byte-light's ProviderId union
+// (packages/shared/src/model-manifest.ts) has no 'sdk' member, so the
 // picker cannot offer it by construction.

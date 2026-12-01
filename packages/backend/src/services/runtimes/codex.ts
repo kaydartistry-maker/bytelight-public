@@ -459,10 +459,9 @@ function classifyCodexError(raw: unknown): ClassifiedCodexError {
 
 /**
  * The first thing to hear a Codex limit sets the brake for every Codex
- * request (codex-breaker.ts, Aerie). The reset time is read from the
+ * request (codex-breaker.ts). The reset time is read from the
  * upstream words; the reason kept on the hold is the classified safe text,
- * never the raw upstream message (BYTE-LIGHT ADAPTATION: Aerie keeps the raw
- * text, byte-light never echoes it).
+ * never the raw upstream message (byte-light never echoes it).
  */
 function brakeOnRateLimit(classified: ClassifiedCodexError, rawText: string): void {
   if (classified.kind !== 'rate_limit') return;
@@ -694,7 +693,7 @@ export class CodexAgentRuntime implements AgentRuntime {
     // ── Canonical contract: emit `start` first ─────────────────────────
     yield { type: 'start', runtimeId: this.id, modelRef: input.modelRef };
 
-    // Nothing leaves while Codex has asked us to wait (codex-breaker.ts, Aerie).
+    // Nothing leaves while Codex has asked us to wait (codex-breaker.ts).
     const held = await passCodexBrake(houseTimezone());
     if (held) {
       yield { type: 'error', message: held, recoverable: true };

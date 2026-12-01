@@ -19,7 +19,7 @@
  * No tools, no MCP servers, one turn, a neutral working directory. This lane
  * reads a conversation and returns JSON; it has no business touching the disk.
 
- * Ported from Aerie. byte-light adaptation: `tools: []` added (see below).
+ * `tools: []` is set explicitly (see below).
  */
 
 import { query, type Options } from '@anthropic-ai/claude-agent-sdk';

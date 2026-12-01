@@ -28,8 +28,8 @@ interface HandoffContext {
 
 export function postCompactionHandoff(ctx: HandoffContext): void {
   // byte-light: off until the operator turns it on (setting `treehouse.handoffs`).
-  // Aerie posts on every compaction in every thread, and each post would
-  // reach her phone as a companion notification.
+  // Posting on every compaction in every thread would send each post to
+  // her phone as a companion notification.
   if (!getConfigBool('treehouse.handoffs', false)) return;
   // Never hand off the Treehouse's own compaction into itself.
   if (ctx.threadId === getTreehouseThread().id) return;

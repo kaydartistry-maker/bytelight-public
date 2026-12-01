@@ -1,14 +1,11 @@
 // routes/self-knowledge-routes.ts — authenticated Self-Knowledge API (the operator's window).
 //
-// Provenance: ported from the tris/Aerie fork — commit 8838f261
-// (routes/self-knowledge.ts, the phone-facing review endpoints) plus 67339ed6
-// (semantic retrieval, exposed here as a manual search endpoint). The
-// four-drawer identity design is Annie's.
+// The phone-facing review endpoints, plus semantic retrieval exposed as a
+// manual search endpoint. The four-drawer identity design is Annie's.
 //
-// Adaptations vs. the source fork:
+// Notes:
 //   (a) Wrapped in byte-light's createXRoutes(): Router factory convention
-//       (the source exported a bare `default router`; here it mirrors
-//       memory-routes.ts / mind-routes.ts so it mounts the same way). Auth is
+//       (it mirrors memory-routes.ts / mind-routes.ts so it mounts the same way). Auth is
 //       provided by the authMiddleware boundary in api.ts — the router itself
 //       carries no authMiddleware.use(), matching the house pattern.
 //   (b) Every successful write broadcasts `self_knowledge` over the WS registry

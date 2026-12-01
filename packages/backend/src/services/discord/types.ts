@@ -42,14 +42,14 @@ export interface PreflightResult {
    * leave it unread, and generate nothing. Two things set this: the
    * consecutive-bot cool-off (bot-loop.ts), and a message about the owner
    * that was not addressed to us (see ownerMention). Every other denial is a
-   * door and stays one. (Aerie.)
+   * door and stays one.
    */
   deliver?: boolean;
   /**
    * Set alongside `deliver` when the message is ABOUT the owner rather than
    * to us, and says why: a reply to the owner, an @mention of the owner, or
    * their name. The gateway sends the owner a notification. The cool-off
-   * never sets it. (Aerie.)
+   * never sets it.
    */
   ownerMention?: OwnerMentionReason;
 }

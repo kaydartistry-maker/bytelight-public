@@ -21,7 +21,7 @@ function hex(color: string): string {
 // What is really under the words, worked out the way App.tsx paints it
 // (--bytelight-page and --bytelight-surface), not by the rule under test.
 function under(theme: ThemeConfig, mode: 'light' | 'dark'): string[] {
-  // byte-light themes carry no Aerie palette, so the panel is always the
+  // byte-light themes carry no separate panel palette, so the panel is always the
   // resolved panel color flattened over the page.
   const resolved = resolveThemeColors(theme[mode]);
   const page = hex(resolved.pageBg);
@@ -33,7 +33,7 @@ function under(theme: ThemeConfig, mode: 'light' | 'dark'): string[] {
 const fixed = Object.values(THEMES).filter((t) => t.id !== 'custom');
 
 test('there are themes to measure, and their backdrops are real colors', () => {
-  // Aerie ships 40+ themes; this house has fewer, and every one is measured.
+  // Every theme this house has is measured.
   assert.ok(fixed.length >= 10, `${fixed.length} themes`);
   for (const theme of fixed) for (const mode of ['light', 'dark'] as const) {
     for (const b of under(theme, mode)) assert.match(b, /^#[0-9a-f]{6}$/i, `${theme.id} ${mode}: ${b}`);

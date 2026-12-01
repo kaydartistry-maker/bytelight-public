@@ -1,8 +1,8 @@
 # Spotify worker upgrade list
 
-What the phone's Spotify app (ported from Aerie) asks the operator's Spotify MCP worker
+What the phone's Spotify app asks the operator's Spotify MCP worker
 ("Jukebox") to do, next to what that worker has today, so you know what
-to add. Nothing in the worker was changed. Aerie's own worker
+to add. Nothing in the worker was changed. The worker in this repo
 (`workers/spotify-mcp/index.js`, which says version 1.1.1) has every tool below.
 
 Which server the app uses: set `integrations.spotify_server: "Jukebox"`
@@ -53,13 +53,13 @@ spotify_get_recommendations. Jukebox can keep them.
    playlist or album at the song), and `{ context_uri }` for an album. An old
    worker drops those inputs and just resumes whatever was playing. The Play
    button on a playlist (`playlist_uri`), pause, skip and resume work as they
-   are. Aerie's version turns `context_uri` (or `playlist_uri`) into Spotify's
+   are. The repo's worker turns `context_uri` (or `playlist_uri`) into Spotify's
    `context_uri`, and `offset_uri` into `offset: { uri }`.
 2. **spotify_get_playlists should say `mine: true/false` for each playlist**
    (true when you own it or it is collaborative). The app only offers "Add to a
    playlist", rename, move, take out and picture on playlists marked `mine`.
    Without it, those choices stay hidden. Playing and browsing still work.
-3. **Answer shapes the app reads** (from Aerie's worker): now_playing answers
+3. **Answer shapes the app reads** (from the repo's worker): now_playing answers
    `{ playing, track, artist, album, progress_ms, duration_ms, uri }`.
    recently_played and get_playlist_tracks rows carry `album_uri`.
    player_state answers `{ active, playing, shuffle, repeat, progress_ms,
@@ -72,5 +72,5 @@ spotify_get_recommendations. Jukebox can keep them.
    app turns Spotify's "insufficient scope" error into a plain sentence with
    that sign-in page.
 5. The app's `/api/spotify/connect` reads the client id off the worker's
-   `/auth` redirect. Only Aerie's Android wake used it, and byte-light left the
+   `/auth` redirect. Only an Android wake used it, and byte-light left the
    wake out, so nothing needs it now.

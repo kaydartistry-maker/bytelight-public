@@ -11,8 +11,7 @@ import { initDb } from './services/db.js';
 // 001_init.sql and built a database twenty migrations behind: every table
 // added since (stickers, usage, memory, companions, delivery...) was
 // missing, and the first real boot met a half-schema'd file it believed
-// was initialized. Aerie hit the identical trap (her f69b7c7e removed the
-// file outright); we keep the convenience script but route it through the
+// was initialized. We keep the convenience script but route it through the
 // one true runner so it cannot drift again.
 
 const config = loadConfig();

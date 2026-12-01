@@ -10,8 +10,8 @@ import { roomBiosReady } from '../services/heartbeat/lane-identity.js';
 import { getArchivistSettings } from '../services/memory-extraction.js';
 
 // The Archivist knobs the phone's ArchivistSettings saves. Kept in the settings
-// table (read live by every sweep, no restart), never YAML — the same place
-// Aerie keeps them. Before this the PUT dropped them silently.
+// table (read live by every sweep, no restart), never YAML. Before this the PUT
+// dropped them silently.
 const ARCHIVIST_EFFORTS = new Set(['adaptive', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
 const ARCHIVIST_THINKING = new Set(['adaptive', 'enabled', 'disabled']);
 

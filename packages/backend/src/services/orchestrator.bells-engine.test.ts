@@ -1,5 +1,5 @@
 /**
- * Bells on Aerie's engine: one node-cron timer per bell, owners and names
+ * Bells on their own engine: one node-cron timer per bell, owners and names
  * kept in settings, a busy house queues the wake instead of retrying, and a
  * wake that says nothing is logged rather than posted into the chat. Our
  * built-in bells stay, and saved bells from an earlier build are adopted.

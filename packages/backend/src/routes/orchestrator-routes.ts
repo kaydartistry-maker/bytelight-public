@@ -185,7 +185,7 @@ export function createOrchestratorRoutes(): Router {
       }
 
       // The word the phone shows under the faces while this bell runs
-      // (services/bell-status.ts, Aerie). null or '' takes it away.
+      // (services/bell-status.ts). null or '' takes it away.
       if (statusWord !== undefined) {
         if (statusWord !== null && typeof statusWord !== 'string') {
           res.status(400).json({ error: 'statusWord must be a string or null' });

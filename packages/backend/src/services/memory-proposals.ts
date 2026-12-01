@@ -16,7 +16,7 @@
 // after SURFACE_LIMIT passes without anyone picking it up, the proposal retires
 // itself. A memory nobody reached for three times over was not load-bearing.
 //
-// THE OWNER'S WINDOW. Since the Aerie Archivist swap, 'propose' is the default
+// THE OWNER'S WINDOW. Since the Archivist swap, 'propose' is the default
 // (`archivistMode()` in memory-extraction.ts): every Archivist edit lands here.
 //
 // The proposals are offered to the COMPANIONS, not to the owner. The owner

@@ -6,8 +6,7 @@
 // These helpers keep that file editable per-section, so the Wakes tab can
 // edit or reset one wake's prompt without disturbing the rest of the file.
 //
-// Ported from the Keystone fork's wake-prompts service; the outcome-log
-// parser from that source is intentionally not carried here yet — it depends
+// An outcome-log parser is intentionally not carried here yet — it depends
 // on this tree's orchestrator.log format, which is verified separately.
 
 export interface WakeFileSection {

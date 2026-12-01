@@ -12,7 +12,6 @@ import { fileURLToPath } from 'node:url';
 //
 // The 2026-09-02 audit read all 17 declarations and found every one guarded.
 // This assertion is so that stays true by something other than habit.
-// (Aerie's a3c346ae is the same idea for her internal router.)
 
 const ROUTES_DIR = dirname(fileURLToPath(import.meta.url));
 

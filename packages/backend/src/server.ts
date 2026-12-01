@@ -90,10 +90,10 @@ loadVectorCache();
 // while the process was down so manual semantic search is ready. Non-fatal on
 // failure; it only backs an on-demand search endpoint, nothing on the hot path.
 void refreshSelfKnowledgeIndex();
-// Memory integrity rounds (ported from Aerie): daily check-up of the
+// Memory integrity rounds: daily check-up of the
 // self-knowledge index, re-run every 6h, receipts in the memory ledger.
 startMemoryRounds();
-// The compactions shelf (ported from Aerie): copies each squash out of the
+// The compactions shelf: copies each squash out of the
 // lanes' transcripts before Claude Code deletes them. First read after boot.
 startCompactionShelf();
 console.log('Database initialized');
@@ -158,7 +158,7 @@ const corsOrigins: string[] = [...config.cors.origins, `http://localhost:${PORT}
 if (IS_DEV) corsOrigins.push('http://localhost:5173', 'http://localhost:5174');
 
 // open-meteo and nominatim: the phone's Weather app, lock screen and home
-// widget call them straight from the page (ported from Aerie, which lists them).
+// widget call them straight from the page.
 const connectSrc: string[] = ["'self'", "https://api.giphy.com", "https://api.open-meteo.com", "https://nominatim.openstreetmap.org"];
 // Derive WebSocket connect sources from CORS origins
 for (const origin of config.cors.origins) {
@@ -174,7 +174,7 @@ app.use(helmet({
       defaultSrc: ["'self'"],
       connectSrc,
       // 'unsafe-eval': the Artifacts preview frame (srcdoc, so it inherits this
-      // policy) runs each artifact's code with new Function, as Aerie allows.
+      // policy) runs each artifact's code with new Function.
       // One owner behind a password; the code running is her own artifacts.
       // blob:: the voice recorder's silence timer is an AudioWorklet loaded
       // from a blob, so a call still hears her stop talking while the screen
@@ -221,8 +221,8 @@ app.use((req, _res, next) => {
 app.use('/api', csrfProtection);
 
 // Vendor assets for artifact viewer — completely public, no CSRF/auth (loaded by iframe)
-// Mounted at /vendor (NOT /api/vendor) to avoid auth middleware interference
-// (ported from Aerie server.ts). The phone's Artifacts app fetches
+// Mounted at /vendor (NOT /api/vendor) to avoid auth middleware interference.
+// The phone's Artifacts app fetches
 // react.production.min.js, react-dom.production.min.js and babel.min.js from
 // here and inlines them into its sealed frame. The files are not in the repo:
 // drop them into data/vendor/ beside the database. A missing file answers a
@@ -244,12 +244,12 @@ app.use('/vendor', (_req, res) => {
 });
 
 // Reports from the phone (its Spotify wake and the like), one bounded line
-// each in the error log, tagged [client-error]. Ported from Aerie.
+// each in the error log, tagged [client-error].
 app.use('/api/client-errors', clientErrorRoutes);
 
 // The Android shell's own door: its update check (/version, /download) and
 // the crash it posts on the way out (/crash → app/crashes.log beside the
-// database). Ported from Aerie.
+// database).
 app.use('/api/app', appShellRoutes);
 
 // Internal routes are NOT on this app any more — they listen on their own

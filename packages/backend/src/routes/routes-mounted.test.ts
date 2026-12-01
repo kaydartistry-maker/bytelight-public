@@ -7,12 +7,11 @@ import { fileURLToPath } from 'node:url';
 // An express router that nobody imports does not fail loudly. The SPA fallback
 // answers its address with index.html, so the client gets a 200 full of HTML
 // where it wanted JSON and guesses "the backend needs a restart" — advice no
-// number of restarts can satisfy. Aerie lost four surfaces at once this way
-// (Aug 2 2026) in a commit whose subject was a shell script; the build stayed
-// green the whole time, because a missing mount is not a type error.
+// number of restarts can satisfy. The build stays green the whole time,
+// because a missing mount is not a type error.
 //
-// Ported from Aerie routes-mounted.test.ts, adapted to byte-light's topology:
-// server.ts mounts only /api (routes/api.ts), /mcp/cc and /mcp/belt; every
+// byte-light's topology: server.ts mounts only /api (routes/api.ts), /mcp/cc
+// and /mcp/belt; every
 // other router is composed inside api.ts, with the auth boundary at
 // `router.use(authMiddleware)`.
 
@@ -107,9 +106,7 @@ test('every route module imported by api.ts is used in its body', () => {
 // public (login et al.). The internal routes are not on this app at all: they
 // listen on their own loopback port (internal-server.ts, held by
 // internal-server.test.ts). A second router drifting above the
-// boundary would work perfectly and never see a session check. Aerie shipped
-// ~60 admin endpoints answering anonymously for exactly this reason
-// (her bc77444e, found by an outside audit).
+// boundary would work perfectly and never see a session check.
 //
 // The one deliberate exception: the Theater's Ear (routes/theater-ear.ts), a
 // browser extension with no cookie session. Its door carries its own gate:

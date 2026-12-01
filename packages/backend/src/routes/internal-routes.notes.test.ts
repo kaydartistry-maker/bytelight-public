@@ -1,5 +1,5 @@
 /**
- * Notes (ported from Aerie) — the companions' side of the sticky-note door.
+ * Notes — the companions' side of the sticky-note door.
  *
  * Proves migration 029 makes the table on a fresh DB, and that a companion can
  * leave, list and remove a note. Real express, real socket on 127.0.0.1, real

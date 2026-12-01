@@ -7,7 +7,7 @@
  * contract offers it as a choice, the Discord beat (services/discord/judge.ts),
  * where a message said to the room may be passed on. Whatever lane emits it,
  * nothing is posted: no bubble, no push, no Discord message, and the sentinel
- * never leaks as text. (Aerie.)
+ * never leaks as text.
  */
 export function isDeliberateSilence(text: string | null | undefined): boolean {
   return (text ?? '').trim() === '[SILENT]';

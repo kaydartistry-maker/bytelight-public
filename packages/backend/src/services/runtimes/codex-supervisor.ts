@@ -4,9 +4,8 @@
  * Ensures the daemon is running before connections are attempted,
  * monitors health, and restarts on failure.
  *
- * Ported whole from the Keystone fork codex-supervisor.ts.
- * BYTE-LIGHT ADAPTATION: The upstream fork pins the binary at `~/.local/bin/codex`
- * (its VPS layout). byte-light installs `codex` system-wide at
+ * byte-light does not pin the binary at `~/.local/bin/codex` (a VPS layout).
+ * byte-light installs `codex` system-wide at
  * `/usr/bin/codex` (same root prefix as `claude`), so we resolve from
  * PATH via `codex` and let the OS locate it — with a `CODEX_BIN` env
  * override for operators who install elsewhere. See the H2 preflight

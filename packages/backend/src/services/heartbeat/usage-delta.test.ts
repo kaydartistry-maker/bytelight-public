@@ -1,5 +1,5 @@
 /**
- * Warm-lane delta accounting (Aerie 18ec6725, hand-port) — the rule that
+ * Warm-lane delta accounting — the rule that
  * turns a transcript's RUNNING totals into per-turn usage rows:
  *   • known fixtures produce exact totals through readSessionUsage,
  *   • rereading an unchanged transcript does not double-count,

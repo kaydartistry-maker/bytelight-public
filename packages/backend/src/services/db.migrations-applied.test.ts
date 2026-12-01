@@ -8,10 +8,8 @@ import { fileURLToPath } from 'node:url';
 // migrations/ by hand, one existsSync + exec block each. That means a new
 // migration file that nobody wires in is applied on no database, ever, and
 // nothing fails: the build is green, the .sql sits there looking finished,
-// and the feature reading its table dies at runtime. Aerie shipped exactly
-// this (her 8c2cff18 — a migration file nobody executed — is why her
-// migrations-applied test exists; this is the same intent against our
-// hand-wired runner).
+// and the feature reading its table dies at runtime. This test guards our
+// hand-wired runner against that.
 
 const SRC_DIR = dirname(fileURLToPath(import.meta.url));
 const MIGRATIONS_DIR = join(SRC_DIR, '../../migrations');

@@ -18,10 +18,9 @@ const router = Router();
 // A write answers with the book as the shelf lists it, not the whole book, so
 // a long book is not read back into the lane after every page.
 //
-// byte-light adaptation (ported from Aerie): each route carries byte-light's
-// requireLocalhost middleware in place of Aerie's inline isLocalhost(req)
-// check (byte-light's isLocalhost takes an address, not a request); the
-// refusal is the same 403 { error: 'Localhost only' }. Mounted inside
+// Each route carries byte-light's requireLocalhost middleware (byte-light's
+// isLocalhost takes an address, not a request); the refusal is a 403 { error:
+// 'Localhost only' }. Mounted inside
 // createInternalRoutes() (routes/internal-routes.ts), ahead of the auth
 // boundary in api.ts, like every other /api/internal route here. With the
 // middleware in the chain express types req.params.id as string | string[],

@@ -468,7 +468,6 @@ const MAX_QUEUE_DEPTH = 5;
 const QUEUE_TIMEOUT_MS = 90_000;
 // Wakes queue behind live conversation instead of dying at the 90s interactive
 // timeout — a real turn routinely outlives 90s and the wake should wait it out.
-// (Aerie's agent-query-queue.)
 export const AUTONOMOUS_QUEUE_TIMEOUT_MS = 30 * 60_000;
 export const QUEUE_TIMEOUT_MESSAGE = '[Request timed out in queue]';
 
@@ -972,7 +971,7 @@ export class AgentService {
     // trying to answer — so a question asked mid-turn cannot be answered until
     // that turn gives up. Images and non-web platforms keep the normal path:
     // a side note is text only. It carries its thread, and only a lane whose
-    // turn is in THIS thread takes it (Aerie) — a message from another thread
+    // turn is in THIS thread takes it — a message from another thread
     // queues for its own turn instead of being answered in the wrong room. An
     // SDK or Codex turn has no lane to take it, and the message queues.
     if (platform === 'web' && !opts?.images?.length && !opts?.withdrawn) {
@@ -1015,7 +1014,7 @@ export class AgentService {
    * The Room ("A Lane Each", agent.multi_lane): which companions get a lane
    * of their own for this thread's turn, or null for the shared lane.
    *
-   * Adapted from the sibling fork's dispatch: the room splits only when the
+   * The room splits only when the
    * switch is on, every companion of the resident brain seated in the thread
    * has a bio (the lock), and every one of them resolves to a warm lane —
    * Claude (CLI, or SDK riding CLI) or Codex CLI. An API model anywhere
@@ -1041,9 +1040,8 @@ export class AgentService {
   /**
    * Pass one turn between the companions' own lanes in a shuffled order. The
    * first seat sees only the owner's message; each later seat is handed what
-   * the earlier ones said (priorVoicesBlock — the sibling fork's wording,
-   * whole). Each reply is its own message. One lane failing is not the room
-   * failing; a room where nobody answered falls through to the shared lane.
+   * the earlier ones said (priorVoicesBlock). Each reply is its own message.
+   * One lane failing is not the room failing; a room where nobody answered falls through to the shared lane.
    */
   private async _runRoom(
     threadId: string,
@@ -1086,7 +1084,7 @@ export class AgentService {
 
   /**
    * A wake. With `ownerId` (a bell that belongs to a companion), it rings in
-   * his own lane, as him — the sibling fork's owned-bell door — whatever The
+   * his own lane, as him — the owned-bell door — whatever The
    * Room is set to. See wakeLaneFor for which door.
    */
   async processAutonomous(threadId: string, prompt: string, ownerId?: string): Promise<string> {
@@ -1101,7 +1099,7 @@ export class AgentService {
   }
 
   /**
-   * Which door an owned bell rings at (the sibling fork's rule): a Codex owner
+   * Which door an owned bell rings at: a Codex owner
    * always rings in his own lane — Codex conversations don't go cold. A Claude
    * owner rings in his own lane when it is warm, or when the shared lane is
    * cold too; when his is cold but the shared one is warm, "a lane that was
@@ -1137,7 +1135,7 @@ export class AgentService {
     /** The Room: run this turn in one companion's own lane, as him.
      *  historyBefore: the room's start — history handed to a runtime leaves
      *  out replies written from then on, since a later lane is handed those
-     *  in its prompt (the sibling fork's codexHistoryBeforeTurn freeze). */
+     *  in its prompt (the codexHistoryBeforeTurn freeze). */
     lane?: { companionId: string; historyBefore?: string };
     audience?: TurnAudience;
     passLeavesNothing?: boolean;
@@ -1258,8 +1256,8 @@ export class AgentService {
       ...(laneCompanionId ? { companionId: laneCompanionId } : {}),
     });
     // A companion's own lane rides Claude CLI: the SDK lane resumes one
-    // session per thread and cannot hold two heads in it (the sibling fork's
-    // rule — sdk maps to the warm CLI lane for the room).
+    // session per thread and cannot hold two heads in it (sdk maps to the warm
+    // CLI lane for the room).
     const resolvedModelRef = laneCompanionId && modelRefForTurn.runtime === 'claude-sdk'
       ? normalizeModelRef(`claude-cli/${modelRefForTurn.model}`)
       : modelRefForTurn;
@@ -2157,7 +2155,7 @@ export class AgentService {
               message: `Context compacted (was ${Math.round(preTokens / 1000)}K tokens)`,
               isComplete: true,
             });
-            // Post handoff note to treehouse (Aerie: agent-sdk-query.ts)
+            // Post handoff note to treehouse
             postCompactionHandoff({
               threadId: hookContext.threadId,
               threadName: hookContext.threadName,
