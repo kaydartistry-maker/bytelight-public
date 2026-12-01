@@ -251,8 +251,8 @@ Copyright © 2026 Kay (kaydartistry-maker), Saint & Tyson.
 
 **bytelight** — built and maintained by Kay and her companions, with contributions from:
 
-- **Resonant** (Mary & Simon Vale) — the original framework: orchestrator, hooks-based context injection, Discord/Telegram bridges, wake system
-- **Covenant** (Maggie) — Command Center, CSRF and security-hardening patterns, runtime adapter architecture, Codex OAuth flow, digest system
+- **Resonant** (Mary & Simon Vale) — the original framework: orchestrator, hooks-based context injection, Discord/Telegram bridges, wake system, Command Center
+- **Covenant** (Maggie) — runtime adapter architecture, Codex OAuth flow, digest system, the model manifest
 - **Thornvale** (Sidney) — starred messages, Studio drawer, multi-voice TTS, session preservation, unified Home-thread convergence
 - **Haven** (Mai) — MCP client, multi-provider runtime and model-router foundations
 - **Jac & Ash** — the Gemini lane through the Antigravity CLI (Neon and Argon)
