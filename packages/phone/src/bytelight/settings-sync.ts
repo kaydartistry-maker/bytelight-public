@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Cross-browser app-settings sync against /api/app-settings (NOT
 // /api/settings — that's the agent-config KV route, which shadowed this
 // blob's original path for two months). The server stores a single JSON

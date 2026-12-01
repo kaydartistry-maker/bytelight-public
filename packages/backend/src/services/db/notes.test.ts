@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Notes wall from the companions' side: each of her notes reaches them
 // once, then stops riding along; a companion's note is signed with the name
 // her Notes app knows; nothing new means nothing in the context at all.

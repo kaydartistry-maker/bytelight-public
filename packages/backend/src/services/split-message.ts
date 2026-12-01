@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * Split outbound chat text into platform-sized chunks. Prefers a paragraph
  * break, then a line break, then a space, as long as the break leaves the

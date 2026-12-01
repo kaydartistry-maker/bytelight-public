@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // A house with no password has no proxy to trust, so a forwarded host must not
 // talk a cross-site request through (third outside audit, Nov 17 2026).
 import test from 'node:test';

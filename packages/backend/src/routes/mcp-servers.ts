@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Ported whole from the reference implementation's routes/mcp-servers.ts, Apache 2.0 —
 // adapted for byte-light. Managed MCP server registry: list/add/delete/toggle
 // plus Test (pre-save) and per-server discover endpoints.

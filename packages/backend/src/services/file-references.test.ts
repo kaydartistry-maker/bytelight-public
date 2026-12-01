@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Files screen calls a file an orphan when nothing in the house points at
 // it, and "Clean orphans" deletes every one of those from disk. It used to
 // look only at a message's single `fileId`, so pictures sent several at a time

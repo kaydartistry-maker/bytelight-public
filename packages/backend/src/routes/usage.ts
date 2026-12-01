@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Usage event + aggregate endpoints.
 // Mounted in api.ts after auth middleware.
 import { Router } from 'express';

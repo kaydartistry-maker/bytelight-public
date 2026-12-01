@@ -1,3 +1,4 @@
+<!-- Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file. -->
 <script lang="ts">
   // A single companion chip — face (profile photo if set, else emoji) + name.
   // Used in the thread-creation picker, the thread-header roster, and the

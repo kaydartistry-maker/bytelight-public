@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * recordOrphanedReply — the live loop's witness for replies whose turn has
  * already resolved. Not delivered (mid-turn it would glue into the message

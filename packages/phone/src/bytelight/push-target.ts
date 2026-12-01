@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The app's half of a push tap. The service worker (public/sw.js) either
 // posts `bytelight:open-thread` to an open window or opens a new one at
 // /?thread=<id>&message=<id>; both land here as a PushJump.

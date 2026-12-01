@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // One sign-in: a house with no login of its own borrows the Codex CLI's
 // (`codex login`). It never refreshes that token itself; when it is stale it
 // asks the CLI to refresh its own login. These tests pin that contract.

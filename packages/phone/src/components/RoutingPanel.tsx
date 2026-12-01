@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Message routing — per-lane overrides on top of the Home thread.
 // Behaviour ported from main's Svelte RoutingPanel:
 // each ambient lane (Discord, Telegram, autonomous wakes) follows Home unless

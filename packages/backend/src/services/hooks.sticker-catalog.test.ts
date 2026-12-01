@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Tests for buildStickerCatalogBlock — the pure helper extracted from
 // buildOrientationContext. Verifies the every-turn catalog injection
 // builds the expected text block without any DB or hook context.

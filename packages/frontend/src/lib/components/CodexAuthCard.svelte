@@ -1,3 +1,4 @@
+<!-- Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file. -->
 <script lang="ts">
   // Codex (ChatGPT) OAuth connection card. Slice 4 of 6B-A — auth surface
   // only. Shows connection state + lets the operator connect / paste manual code /

@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // A tiny stdio MCP server for mcp-json-bridge.test.ts: one echo tool, one
 // failing tool, and the env it was given, so the test can see what reached it.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';

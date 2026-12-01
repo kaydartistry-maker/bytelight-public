@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * Per-session usage totals on the session lifecycle log (Wave 2 Slice 2):
  *   • totals are summed from usage_events by thread + [started_at, ended_at)

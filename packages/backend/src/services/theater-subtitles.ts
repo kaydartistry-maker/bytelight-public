@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Theater — reading a subtitle file into lines with times.
 //
 // She loads the subtitles for what she's watching (.srt or .vtt) and the house

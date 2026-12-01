@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Reading Nook's now-playing bar: the audiobook player carried out of the
 // Nook (the operator, Nov 9 2026). A slim pill in the Soundtrack bar's look — cover,
 // the book and who's reading it, play/pause, and × to stop — shown on every

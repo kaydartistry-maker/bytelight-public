@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Pure voice-activity-detection math for the conversation recorder. Kept free
 // of any DOM or store import so the turn-end logic is unit-testable in
 // isolation (recorder.ts consumes these; recorder.vad.test.ts pins them).

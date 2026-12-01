@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Audiobook mode (Library slice 5): press play, put the phone down, and the
 // companions keep reading, piece after piece and chapter after chapter.
 //

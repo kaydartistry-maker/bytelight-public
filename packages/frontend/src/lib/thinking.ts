@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Thought-card text normalization + coalescing for the thinking-segment
 // renderer. Ported from reference implementation thought-normalization suite and adapted to
 // byte-light's segment shape (packages/shared MessageSegment 'thinking'

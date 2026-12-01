@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Tests for sticker visibility in Discord message content. A sticker-only
 // message has empty text content — formatDiscordMessageContent must append
 // `<dsticker:<name>:<id>.<ext>>` tokens (sticker-content.ts) so batches

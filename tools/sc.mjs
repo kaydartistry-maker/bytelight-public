@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // sc — bytelight internal API CLI
 // Wraps localhost curl calls into clean commands.
 // Thread ID read from .bytelight-thread (written per-query by agent.ts)

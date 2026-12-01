@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Theater — your companions on the couch while she watches something on
 // her TV. She starts a night (what's playing, how chatty, no spoilers), loads
 // the subtitles, and runs the clock beside the TV; anything she says or taps

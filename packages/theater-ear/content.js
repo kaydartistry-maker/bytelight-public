@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Ear, in the watch page: reads the captions the site draws over the
 // video and where the video is, and hands both to the background worker
 // (background.js), which talks to the house. It sends nothing but caption

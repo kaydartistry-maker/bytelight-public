@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Sticker uploads go up as the original bytes, the way the classic pack
 // manager sends them. Nothing is redrawn through a canvas, so an animated
 // WebP or APNG stays animated and a static PNG keeps its quality.

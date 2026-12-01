@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Tests for resolveEmoteShorthand — the outbound :name: → <:name:id> resolver.
 // Verifies token no-double-wrap, animated vs static, unknown-name passthrough,
 // case sensitivity, and sticker-ref safety.

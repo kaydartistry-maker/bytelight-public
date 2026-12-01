@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Tests for the shared model manifest — Slice 1 of 6B-C.
 //
 // Scope: static assertions about the catalog shape. These tests do NOT

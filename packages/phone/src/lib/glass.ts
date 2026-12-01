@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The house's one glass, as numbers she controls (Slice 2, Nov 2026).
 //
 // Slice 1 put every surface on one material (--bl-glass and friends, read by

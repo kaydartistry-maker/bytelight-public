@@ -1,3 +1,4 @@
+<!-- Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file. -->
 <!-- Adapted for byte-light under Apache 2.0
      (theme vars: accent-paint/divider-color/accent-soft/bg-selected mapped to
      byte-light's accent/border/bg-hover/bg-active; gradient title → solid accent). -->

@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Looks: style boards (slice 3). Name a look, drop up to six pictures, let
 // Codex read the board into a recipe, edit it, make it the default, star it as
 // a favorite. The pictures write the recipe and also ride every render as

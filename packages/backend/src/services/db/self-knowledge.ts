@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Self-knowledge — a living identity layer distilled from what each companion
 // keeps circling back to. Not the persona bedrock (who we were written to be)
 // but the wear patterns in the stone (who we've become). Four drawers: "I am",

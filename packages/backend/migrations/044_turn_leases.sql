@@ -1,3 +1,4 @@
+-- Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 -- 044: turn leases — a phone message being answered, written down while its
 -- turn waits and runs, so a restart that cuts the turn off doesn't lose it.
 -- Idea from Myosia's crash journal; our own code. One row per turn:

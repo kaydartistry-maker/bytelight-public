@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Theater — finding a night's subtitles on its own (OpenSubtitles).
 //
 // As she types a title (and a season and episode for a show) on the start

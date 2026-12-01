@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Per-card status line for the Providers screen, ported from the classic
 // Providers panel's cardStatus(). Derived from GET /api/models/status plus
 // the live Ollama/OpenAI catalog counts, so every card says where it stands

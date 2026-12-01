@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * Multi-provider runtime interface — the contract every provider runtime
  * (Claude SDK, Codex OAuth, OpenRouter, Ollama) implements.

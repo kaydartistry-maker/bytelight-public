@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Needle over HTTP: the companions' localhost drop door and the phone's
 // signed-in report door. Real express, real socket on 127.0.0.1, real sqlite;
 // the needle itself runs on fake Spotify and fake push.

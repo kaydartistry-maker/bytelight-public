@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Theater's "next one": the companions end the night and start the next
 // episode, which finds its own subtitles. No network: a stand-in OpenSubtitles
 // answers every outside call and counts them. Titles and lines are made up.

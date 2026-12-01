@@ -1,3 +1,4 @@
+<!-- Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file. -->
 <script lang="ts">
   const GIPHY_API_KEY = 'SzcHtpa5sytHL1yUNlXovym6gGV9mPZU';
   const GIPHY_SEARCH = 'https://api.giphy.com/v1/gifs/search';

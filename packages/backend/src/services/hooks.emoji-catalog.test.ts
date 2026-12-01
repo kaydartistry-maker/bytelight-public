@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Tests for buildEmojiCatalogBlock — the pure helper that renders the connected
 // guilds' custom emojis into the Discord-only orientation block. Verifies the
 // text block builds without any gateway or hook context.

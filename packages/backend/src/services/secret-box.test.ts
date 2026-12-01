@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Keys at rest: a stored secret is ciphertext in the table and plain only
 // through getSecret; older plain rows still read and get sealed at start,
 // once (the boot migration is idempotent); with no key file a sealed row

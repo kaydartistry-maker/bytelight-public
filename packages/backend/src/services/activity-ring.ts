@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Rolling "what was the process doing" buffer for the memory-burst tripwire.
 //
 // RSS detonations (e.g. 384MB -> 1562MB inside one sample) happen with a flat

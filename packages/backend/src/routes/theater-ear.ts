@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Theater — the Ear's door: the browser extension (packages/theater-ear/)
 // talks to the house here. Mounted at /api/theater-ear in routes/api.ts
 // BEFORE the cookie auth boundary, because the extension has no session.

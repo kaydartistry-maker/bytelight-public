@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Memory black-box recorder + auto-trim.
 //
 // (1) Records the process memory breakdown every 15s to a rolling log so any

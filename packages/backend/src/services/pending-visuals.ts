@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Pending visuals — a tiny per-thread queue of images the companion should be
 // shown on its NEXT turn, exactly once.
 //

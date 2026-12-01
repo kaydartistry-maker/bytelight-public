@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Web TTS playback for the live voice-call loop. Call playback rides
 // HTMLAudioElement (new Audio() + .play()) because that is the phone-proven
 // media channel in this app: it is exactly what the read-aloud button in

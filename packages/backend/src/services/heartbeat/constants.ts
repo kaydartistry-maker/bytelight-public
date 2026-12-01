@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Clocks shared by the heartbeat reply window (runtime.ts) and the
 // supervisor's watchdog (supervisor.ts). Both must read the same values, or
 // one clock waits patiently while the other kills the session anyway.

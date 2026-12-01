@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Closet's storage (Slice 6). Her saved looks live on the device in their
 // own localforage entry; a look with a moving wallpaper also keeps its own
 // copy of that file under its id. One device only until the Sync slice.

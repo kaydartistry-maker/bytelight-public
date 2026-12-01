@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Barrel: the exact public surface websocket.svelte.ts always exported.
 export { connect, disconnect, send } from './socket.svelte';
 export type { ToolEvent, ThinkingEvent } from './protocol';

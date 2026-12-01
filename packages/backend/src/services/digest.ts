@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Scribe — periodic thread digest agent
 // Runs on Haiku via Agent SDK, extracts structured daily records from conversation
 import { query } from '@anthropic-ai/claude-agent-sdk';

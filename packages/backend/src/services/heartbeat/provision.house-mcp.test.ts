@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * A Claude CLI lane is handed the servers in the house's .mcp.json, the same
  * file Codex CLI and the API lanes are given, alongside its own brain wire.

@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // history-readers.ts — reading a chat export, one conversation at a time.
 //
 // An export can be hundreds of megabytes, so it is never read whole: the zip

@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Bringing old chats in (backend routes/history-import-routes.ts).
 //
 // Pick an export (or name one already on the house's machine), see what is

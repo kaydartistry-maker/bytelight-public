@@ -1,3 +1,4 @@
+<!-- Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file. -->
 <!-- Ported from reference implementation's RoutingPanel.svelte — adapted for byte-light:
      • apiFetch instead of bare fetch
      • Native <select> replaces reference implementation's MindDropdown (byte-light has no such component)

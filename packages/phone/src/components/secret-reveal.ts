@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Reveal-on-request for a stored key: GET /api/secrets/:name returns
 // { name, value } for one of the few revealable slots that has a value; 404
 // means nothing is stored; read-only slots and every write-only key are

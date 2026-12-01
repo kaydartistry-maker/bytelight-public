@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Theater — her door (authenticated, mounted at /api/theater in
 // routes/api.ts after authMiddleware). She starts a night, loads the
 // subtitles (or the house finds them: services/theater-subs-fetch.ts), runs

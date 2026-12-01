@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The seams where the phone meets main's backend (UI flip, slice U1). Each one
 // was a silent mismatch: the URL matched, the shape or syntax did not.
 import assert from 'node:assert/strict';

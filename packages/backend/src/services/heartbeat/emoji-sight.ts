@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import { join } from 'node:path';
 
 // The operator's custom emojis arrive in the message as shortcode text (":panda_1000089375:").

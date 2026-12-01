@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The home screen's Soundtrack bar (the operator, Nov 7 2026): a slim one-row player,
 // the home screen's sibling of the lock screen's Spotify card. Cover, song and
 // artist, and previous / play-pause / next. It shows only while a song is

@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import React, { useState } from 'react';
 import { WHO_FILTERS, brainPath, normFeelings, normFeelingsWeek, shortDay, whoName, whoQuery, type FeelingRow, type Who } from '../../lib/mind-console';
 import { cn } from '../../lib/utils';

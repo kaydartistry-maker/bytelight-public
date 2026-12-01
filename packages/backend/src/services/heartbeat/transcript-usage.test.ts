@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * Warm-lane context gauge — transcript reader invariants:
  *   • usage sums assistant entries; contextTokens is the LAST turn's window

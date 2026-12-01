@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Archivist catches promises nobody filed: an intention op is filed
 // straight into intentions (no approval), marked as caught; one already filed,
 // one whose time has gone by, or one from a stranger is skipped.

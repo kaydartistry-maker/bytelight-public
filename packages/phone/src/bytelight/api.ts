@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // CSRF-aware fetch + auth. Every authenticated call goes through apiFetch or
 // the api helpers below: they attach the session cookie and the x-csrf-token
 // header, which a raw fetch silently omits.

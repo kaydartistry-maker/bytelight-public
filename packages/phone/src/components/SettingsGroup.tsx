@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // A collapsible group on the Settings > Appearance tab (Slice 2b). The operator:
 // "a little collapsible button for the groups so I can choose one and open it
 // up, because it IS a lot of data." The header is a full-width glass bar;

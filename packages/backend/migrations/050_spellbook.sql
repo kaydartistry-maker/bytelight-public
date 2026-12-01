@@ -1,3 +1,4 @@
+-- Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 -- 050: the Spellbook gets a real home.
 --
 -- spells: one row per scene. `scene` holds the cast as [Character N] tokens,

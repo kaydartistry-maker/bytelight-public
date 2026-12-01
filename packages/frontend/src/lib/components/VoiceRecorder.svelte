@@ -1,3 +1,4 @@
+<!-- Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file. -->
 <script lang="ts">
   import { send, getTranscriptionStatus, getTranscriptionText, getTranscriptionError, getTranscriptionProsody, getTranscriptionRecordingId, clearTranscription } from '$lib/stores/websocket.svelte';
 

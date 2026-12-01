@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Book Club over HTTP: her door, the companions' loopback door, and the
 // turn in between. The lane here is a stand-in that pitches and votes through
 // the real loopback door, the way the companions do, so a round is checked

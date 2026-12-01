@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // history-store.ts — where a house keeps the words of the chats it imports.
 //
 // One shape, two homes, and a house uses exactly one of them:

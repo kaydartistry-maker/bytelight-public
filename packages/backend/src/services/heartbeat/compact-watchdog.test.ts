@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The guard against the real watchdog, with short leashes and a stand-in claude:
 // a squash outlives the short leash, a squash that dies is still killed at the
 // long one, and the dead squash does not buy the next child the long leash.

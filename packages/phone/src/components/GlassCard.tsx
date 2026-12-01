@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Her Glass card (Slice 2): the controls for the one glass every surface in
 // the house is made of. Each control writes theme.glass; lib/glass.ts turns it
 // into the variables index.css paints with. Unset = the Slice 1 look.

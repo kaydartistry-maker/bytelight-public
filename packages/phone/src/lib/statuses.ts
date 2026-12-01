@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Status widget and lock-screen card, apart from how they are drawn: the
 // shape /api/status answers with, the color a mood word paints, and when each
 // "Clear it" choice runs out. Kept free of imports so it can be tested

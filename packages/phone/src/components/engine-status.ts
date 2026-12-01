@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Plain-words status for the two engines on Agent -> Runtime, and the Codex
 // login helpers the Providers card shares. Pure, so it is tested on its own.
 

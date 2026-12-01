@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import React, { useState, useEffect, useCallback } from 'react';
 import { Brain, Search, Database, Activity, Trash2, Edit3, Check, X, RefreshCw, Zap, Shield, Archive, Wrench, Network, ChevronDown, ChevronUp, ScrollText } from 'lucide-react';
 import { AppShell } from './AppShell';

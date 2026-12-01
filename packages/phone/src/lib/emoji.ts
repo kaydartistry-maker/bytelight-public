@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Standard emoji palette used by the chat-input picker and the message
 // reaction picker. Grouped into sections matching native phone keyboards.
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 
 // bytelight Setup Wizard — Interactive first-time configuration
 // Usage: node scripts/setup.mjs

@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Receipts — the memory ledger: one row per memory write or ambient recall,
 // newest first. Port of main's Svelte ReceiptsPanel (read-only: actor,
 // action, detail, time) on main's GET /api/memory/ledger.

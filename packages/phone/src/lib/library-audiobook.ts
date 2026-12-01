@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Audiobook mode's pure helpers (Library slice 5): where the voice goes next,
 // who reads which piece, when the sleep timer stops, how fast they read.
 // The player itself (lib/use-audiobook.ts) holds the one <audio>

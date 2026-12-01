@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The reading room's text handling (UI flip, Library slice 1).
 import assert from 'node:assert/strict';
 import test from 'node:test';

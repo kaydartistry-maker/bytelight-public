@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Browser microphone capture for the live voice-call loop and composer
 // dictation. MediaRecorder streams encoded chunks over the existing
 // WebSocket; an optional local VAD (voice-activity detector) ends a

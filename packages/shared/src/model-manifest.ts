@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * Model manifest — type-only subset ported from Maggie's covenant/main,
  * extended with Codex (ChatGPT OAuth) catalog truth in 6B-C Slice 1 after

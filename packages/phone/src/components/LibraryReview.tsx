@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Her rating and review of a book: stars on the cover, and a small sheet to
 // write them (from the ⋯ menu's "Rate & review", or offered gently when a
 // book moves to Finished). Saved with the book's shelf entry

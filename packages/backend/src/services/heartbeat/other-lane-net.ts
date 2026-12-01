@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * The other-lane net, shared by every warm lane that keeps its own session
  * across turns (the Claude CLI heartbeat lane and the Codex daemon lane).

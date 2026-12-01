@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Book Club — her door (authenticated, mounted at /api/library/book-club
 // in routes/api.ts after authMiddleware). She starts a round, pitches, votes,
 // picks the winner and finishes the round. Starting a round, and asking again,

@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * External binary discovery. Every spawn of a system tool goes through here:
  * env override first (FFMPEG_PATH, GIFSICLE_PATH, FC_LIST_PATH), then a bare

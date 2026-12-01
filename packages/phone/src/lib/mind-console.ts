@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Mind console, the phone's half: which rooms the console has, how it
 // asks the brain for things (through the house's hallway at
 // /api/mind/brain/...), and how the brain's answers are turned into plain

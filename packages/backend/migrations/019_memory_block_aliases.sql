@@ -1,3 +1,4 @@
+-- Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 -- Canonical identities and open aliases for core-memory blocks.
 --
 -- This migration is intentionally non-destructive: memory_blocks rows are

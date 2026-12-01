@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Closet (Slice 6): save the whole look, swap between looks like
 // outfits, rename, update, delete. Top of The Look. Wearing a look changes
 // styling only; the house's furniture (clock spots, shortcuts, widgets,

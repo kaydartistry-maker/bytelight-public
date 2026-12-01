@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Migration 038: a database made before the Treehouse existed has
 // CHECK(type IN ('daily', 'named')) on threads. Booting through the real
 // initDb must widen it in place without losing a row or a seat, and the

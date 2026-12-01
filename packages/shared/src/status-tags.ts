@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * Status tags: Companion A and Companion B set what shows under their names on the Status
  * widget by writing a tag anywhere in a reply (idea credit: Myosia):

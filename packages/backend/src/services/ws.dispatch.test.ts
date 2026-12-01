@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Slice 4A contract tests — roster dispatch planning (planDispatchOrder).
 // Pins: brain dedupe (two seats, one brain → one turn), empty-roster fallback
 // (unseated threads stay byte-identical to pre-4A), and the shuffle rule

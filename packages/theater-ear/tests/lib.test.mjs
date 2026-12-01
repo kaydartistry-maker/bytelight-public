@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Ear's pure pieces, and its background worker against a stand-in
 // Chrome and a stand-in house (no network). Run: node --test packages/theater-ear/tests/
 import test from 'node:test';

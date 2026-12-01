@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Command Center MCP endpoint — JSON-RPC 2.0 protocol for Agent SDK
 // Exposes all command center tools as MCP tools callable by the companion in chat
 import { Router } from 'express';

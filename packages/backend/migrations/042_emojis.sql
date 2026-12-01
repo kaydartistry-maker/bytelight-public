@@ -1,3 +1,4 @@
+-- Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 -- Custom emojis and emoji packs (ported from the full-sweep house, where they
 -- were migrations 004/005). Separate from stickers. Written as one
 -- CREATE IF NOT EXISTS pair with pack_id inline, so it is a no-op on a

@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Stickers at the game tables (RichWords): this house writes :pack_sticker:,
 // and ::pack_sticker:: is read too; both draw.
 import assert from 'node:assert/strict';

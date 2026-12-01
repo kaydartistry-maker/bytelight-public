@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Her uploaded fonts (Slice 4): kept on the device in their own localforage
 // entry (not inside the theme, so the theme stays light) and registered with
 // the browser through the FontFace API every time the app opens. One device

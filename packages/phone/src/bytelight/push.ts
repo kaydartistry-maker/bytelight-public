@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Web push for the phone app on main's /api/push (vapid-public, subscribe,
 // unsubscribe, subscriptions, test) — the flow main's Svelte
 // NotificationsPanel uses, through this app's own worker (public/sw.js,

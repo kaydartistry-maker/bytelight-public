@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Helpers for embedding images directly into the model's input as content
 // blocks instead of surfacing them via path-hints + Read tool. Used for
 // sticker refs in chat and image attachments — so the companions actually SEE

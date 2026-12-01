@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Pure decision logic for /api/auth/check. A server restart (connection
 // refused, a proxy's 502/503/504, an HTML error page) must never read as
 // logged out: only a real answer from the backend can do that.

@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Closet (Slice 6): her looks, saved and swapped like outfits.
 //
 // The operator's rule: how it LOOKS goes in the closet; where things ARE and

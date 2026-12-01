@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Speaker profiles — name / emoji / image per identity (companion-a, companion-b, user,
 // fallback). Set in Settings → Profiles; read by MessageBubble to render each
 // bubble's avatar (photo if set, else emoji) and name. Mirrors the backend

@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Stars — main's starred_messages (routes/starred.ts), shared with the Svelte
 // client. The bubble's star is the human viewer's own star; companions star
 // with their own actor slugs and show up in the Starred sheet, not the bubble.

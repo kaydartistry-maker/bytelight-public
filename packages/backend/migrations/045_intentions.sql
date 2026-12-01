@@ -1,3 +1,4 @@
+-- Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 -- 045: intentions — a promise Companion A or Companion B made her, with a "when", kept
 -- until it's said and she's answered. Idea from Myosia; our own code. The
 -- "when" is an impulse in the triggers table (an `after` time, her status

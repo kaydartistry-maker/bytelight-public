@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Painted frost (Slice 2 A/B): one blurred still of her wallpaper, so bubbles
 // can look frosted without live backdrop blur (the Android grey-mush bug).
 // The picture is drawn the way AppBackground draws the wallpaper (cover-fit

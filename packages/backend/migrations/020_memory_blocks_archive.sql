@@ -1,3 +1,4 @@
+-- Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 -- Lossless cold home for core-memory text moved out of always-carried blocks.
 CREATE TABLE IF NOT EXISTS memory_blocks_archive (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

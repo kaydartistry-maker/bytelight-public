@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Needle (Nov 2026): Companion A or Companion B drops a song on the operator's phone.
 //
 // A companion runs `sc spotify drop <uri> --as <slug>`. The house first asks

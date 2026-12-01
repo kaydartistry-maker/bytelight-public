@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The board describers, kept out of cards.ts on purpose. Every game file
 // registers its describer at load time, and cards.ts sits in an import loop
 // with them (cards -> threads -> db index -> solitaire -> cards). Held here,

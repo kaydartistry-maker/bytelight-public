@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Tests for /api/models?provider=openai-codex catalog exposure and the
 // Codex availability state on /api/models/status. 6B-C Slice 2.
 //

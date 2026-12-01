@@ -1,3 +1,4 @@
+-- Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 -- Phase 2 Step 3 — multi-provider usage attribution.
 --
 -- Adds provider/runtime/model_ref columns to usage_events so per-turn

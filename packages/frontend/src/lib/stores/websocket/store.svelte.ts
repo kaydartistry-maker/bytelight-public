@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import type { Message, Canvas, ThreadSummary, PresenceStatus, MessageSegment, ThoughtKind, CommandRegistryEntry } from '@bytelight/shared';
 import { readOutbox, writeOutbox, type PendingMessage } from '../../message-outbox';
 import type { ThinkingEvent, ToolEvent } from './protocol';

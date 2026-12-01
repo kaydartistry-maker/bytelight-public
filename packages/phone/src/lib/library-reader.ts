@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The reading room's pure helpers (Library slice 2): which read-aloud piece
 // holds a paragraph, and where a margin note's words sit inside a paragraph.
 

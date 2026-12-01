@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Pure parsing/normalization for the TTS stream manifest. Kept free of any
 // DOM/network import so the segment-ordering and fallback-detection logic is
 // unit-testable (playback.ts consumes these; tts-manifest.test.ts pins them).

@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Pins for the KNOW layer's warn-once discipline: a hot meter warns exactly
 // once per (window, tier), escalation at 95 earns exactly one more, a new
 // reset window re-arms, and expired state keys are pruned.

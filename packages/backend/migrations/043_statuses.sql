@@ -1,3 +1,4 @@
+-- Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 -- 043: statuses — what everyone in the house is up to, for the phone's Status
 -- widget and lock-screen card. Shape from Myosia's presence row (status,
 -- activity, mood), kept as one row per person:

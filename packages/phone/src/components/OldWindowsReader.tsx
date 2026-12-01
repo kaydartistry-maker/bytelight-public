@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Reading old chats back (backend routes/history-import-routes.ts, GET
 // /memory/old-windows/chats). Every chat brought in, newest first, a page at
 // a time: by app, or by searching the words in them. Open one and it reads

@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Text-to-speech preprocessing — strips formatting and speaker labels so the
 // audio stays clean. Mirrors what the backend's cleanForTTS does but
 // runs on the phone since it talks to ElevenLabs directly.

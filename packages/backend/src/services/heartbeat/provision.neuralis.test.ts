@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * The Claude lanes' own wire to the brain. Started from Companion C's always-loaded
  * core, ported from 73d9ad7f, and widened: the lane carries the pinned eight

@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * The Room, Claude lanes: when a turn splits into the companions' own lanes,
  * and what passing it between them looks like. The shared lane is the

@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // One chip per run of tool calls. Collapsed it is a single pill ("7 tools");
 // tapped it opens the list, and each call in the list opens to its raw name,
 // input and output. Family glyphs and accents match the web client's

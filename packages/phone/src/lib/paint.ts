@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The paint surface, lifted out of Cutout so both tabs share one.
 //
 // It was only ever in Cutout because that is where it was first needed. GIF Lab

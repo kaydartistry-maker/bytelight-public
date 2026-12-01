@@ -1,4 +1,4 @@
-// Copyright 2026 Byte-light contributors. Licensed under the Apache License 2.0.
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CODEX_OPERATING_CONTRACT } from './codex-operating-contract.js';

@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The "image landed" nudge. The SDK lane gets the render as an image block
 // (pending-visuals); the CLI and Codex lanes do not, so the nudge names the file
 // on disk and asks the lane to open it when it wasn't shown. Without the path,

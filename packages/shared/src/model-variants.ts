@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Canonical list of usable model + context-window combinations.
 // Single source of truth read by backend (for SDK config + window math)
 // and frontend (for selectors + display).

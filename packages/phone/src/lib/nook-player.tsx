@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Reading Nook's audiobook player, lifted to the whole phone (the operator, Nov 9
 // 2026: "leaving the Nook stops the audio"). Mounted once in App.tsx, above
 // every screen, it owns the one <audio> element, the Media Session, the

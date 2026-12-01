@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Thought-semantics rendering contract (reference implementation integration Phase B, Slice 3)
 // at the splitInterleaved boundary — the exact input MessageBubble feeds it
 // (persisted metadata.segments on reload, getStreamingSegments while live).

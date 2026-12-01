@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Codex engine card for Agent -> Runtime: is Codex signed in, on which login,
 // until when, and a way to the Providers card when it is not.
 import React, { useCallback, useEffect, useState } from 'react';

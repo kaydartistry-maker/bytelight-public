@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Spellbook shared bits: the shapes the house sends, prompt helpers, the
 // remembered cast, and the share card (slice 7).
 

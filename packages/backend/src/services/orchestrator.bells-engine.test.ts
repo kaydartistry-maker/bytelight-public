@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * Bells on their own engine: one node-cron timer per bell, owners and names
  * kept in settings, a busy house queues the wake instead of retrying, and a

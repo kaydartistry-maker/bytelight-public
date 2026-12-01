@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Turn leases: a turn that ends lets go of its lease, one a restart cuts off
 // keeps it, and boot retries it at most twice and only within the hour.
 import test from 'node:test';

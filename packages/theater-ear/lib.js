@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Ear's small, pure pieces: which pages it listens on, how a caption's
 // words are tidied, when a caption line is finished, dropping repeats, and
 // batching lines for the house. No DOM and no network here, so it runs the

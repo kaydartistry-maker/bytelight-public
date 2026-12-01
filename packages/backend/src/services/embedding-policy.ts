@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * Automatic local embeddings are opt-in. The ONNX runtime can reserve more
  * than 1GB of native memory on first inference, so ordinary message delivery

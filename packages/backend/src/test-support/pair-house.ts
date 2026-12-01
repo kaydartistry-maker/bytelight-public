@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * Test support: open a temp house (real migrations) seating a two-resident
  * fixture on the default local brain, the shape of an existing pair house.

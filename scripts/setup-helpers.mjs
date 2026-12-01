@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Pure helpers for the setup wizard (scripts/setup.mjs), kept apart so they
 // can be tested without a terminal.
 

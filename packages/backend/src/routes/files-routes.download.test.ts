@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Saving a picture from chat asks the house for the file with ?download=1.
 // A WebView, and a browser link with no download attribute, decide what to do
 // from the response, so without Content-Disposition: attachment the picture is

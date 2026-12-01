@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Keys at rest (Nov 24 2026, the outside re-check: the house's keys sat
 // in the database as plain text). Every stored secret (config rows under
 // `secret:`) is kept encrypted with AES-256-GCM under a key file that lives

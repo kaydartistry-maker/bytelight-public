@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // What syncs, and how (Slice 8). Pure: tested in sync-format.test.ts.
 //
 // The operator's rules: her LOOK and her HOUSE settings travel; furniture

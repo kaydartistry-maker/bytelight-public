@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Ear's popup: pair with a code, see whether a night is on and the last
 // line heard, send a "What do you hear?" probe, or disconnect. Every move
 // goes through the background worker (background.js), which does the talking.

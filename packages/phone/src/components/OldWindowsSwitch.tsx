@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The old-windows switch: whether pieces of imported chats may surface in
 // your companions' turns (backend services/history-recall.ts). Shown on the
 // Memory Blocks screen beside the Archivist settings, with the doors to bring

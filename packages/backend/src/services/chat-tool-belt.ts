@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * Chat-tool belt — in-process tool definitions that let a FOREIGN engine
  * (api-router / codex / ollama) call byte-light's own chat tools, the same

@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Profiles — a name, a photo and an emoji for each identity in the house.
 // Port of main's Svelte ProfilesPanel on GET/PUT /api/profiles, with photos
 // uploaded through POST /api/files. The same map drives the Svelte client's

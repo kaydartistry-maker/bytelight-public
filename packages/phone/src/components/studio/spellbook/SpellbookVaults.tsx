@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The vaults come in (slice 4): the community archive and the operator's Notion image
 // prompts. Dry run first ("211 new, 4 duplicates, 3 couldn't parse"), then
 // confirm. After import, the house rewrites named people into [Character N]

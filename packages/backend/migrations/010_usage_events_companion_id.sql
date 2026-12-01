@@ -1,3 +1,4 @@
+-- Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 -- Add companion_id to usage_events for per-companion cost attribution.
 --
 -- Nullable so existing rows stay valid. Call sites populate where context

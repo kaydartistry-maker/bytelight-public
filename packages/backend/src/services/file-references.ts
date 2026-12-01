@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Which stored files does the house still point at? A file is in use if its id
 // appears anywhere in a live message (metadata or text), a voice-note row, or a
 // setting such as a profile avatar. Matching the id as text, instead of reading

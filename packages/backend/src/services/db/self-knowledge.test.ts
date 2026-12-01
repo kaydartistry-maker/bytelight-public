@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Self-knowledge DB layer — lifecycle, attribution, persistence.
 // House pattern: node:test + assert/strict, RESONANT_HOME tmpdir (see
 // db.reroll.test.ts). Ownership ENFORCEMENT lives at the route layer; here we

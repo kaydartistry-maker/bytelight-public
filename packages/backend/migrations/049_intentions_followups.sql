@@ -1,3 +1,4 @@
+-- Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 -- 049: follow-ups grow up. Two columns on intentions, added one at a time
 -- (init.ts treats "duplicate column" as already done), so rows filed before
 -- this keep working exactly as they were.

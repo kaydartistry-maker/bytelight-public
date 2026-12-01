@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Book Club — the companions' door, localhost only (every route carries
 // requireLocalhost). They read the round, pitch one book each and vote once
 // each during the turn that woke them (services/library-book-club-turns.ts).

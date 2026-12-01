@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Display-layer humanizer for tool-chip names. MCP tools arrive over the WS
 // protocol as `mcp__<server>__<tool>` (e.g.
 // `mcp__claude_ai_Neuralis_Os__mind_orient`); native tools arrive as plain

@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // A house with no password trusts whoever can reach it. That is reasonable
 // only while the only one who can reach it is this machine, so two rules hold
 // for a house with no password:

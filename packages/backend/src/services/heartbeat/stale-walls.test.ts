@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The stale-wall check end to end: a real launch writes the baseline, a block
 // moves, the lane's CLAUDE.md is regenerated to match, and the check still says
 // the wall moved. That last step is the whole point: a baseline that followed

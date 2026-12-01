@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Calendar days for the Command Center, in the phone's own timezone.
 // Never derive a YYYY-MM-DD from toISOString(): that is UTC, and after 8 PM in
 // Eastern time it is already tomorrow — evening logs landed on the wrong day.

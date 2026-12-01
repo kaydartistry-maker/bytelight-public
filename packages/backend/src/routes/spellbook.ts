@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Spellbook routes: the authed door the Studio Spellbook talks to.
 // The reader and its rules: services/spellbook.ts. The book itself (spells,
 // looks): services/spellbook-store.ts. Casting an existing spell:

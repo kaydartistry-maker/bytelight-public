@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Browser-side microphone capture shared by composer dictation and the
 // foreground voice-conversation loop. MediaRecorder sends encoded chunks
 // over the existing WebSocket; optional local VAD ends a conversation turn

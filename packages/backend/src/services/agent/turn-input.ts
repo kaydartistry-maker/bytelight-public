@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * buildAgentTurnInput — Slice 2 extraction of the AgentTurnInput
  * construction seam from agent.ts (formerly inline at lines 1065-1083,

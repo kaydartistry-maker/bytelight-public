@@ -1,6 +1,10 @@
 Byte-Light
 Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson
 
+Porting code from Byte-Light? Each of our files carries a copyright
+line at the top. Keep it, and credit Byte-Light in your own NOTICE
+file for the files you take.
+
 Byte-Light is derived from and includes software from the projects
 below. Their attribution notices are reproduced as required by the
 Apache License 2.0.
@@ -53,6 +57,14 @@ Thornvale
 Thornvale
 Starred messages, Studio image-generation surface, and related
 ports carried in-tree. Licensed under Apache License 2.0.
+
+================================================================
+Jac & Ash
+================================================================
+
+Jac & Ash
+The Gemini lane through the Antigravity CLI (Neon and Argon).
+Licensed under Apache License 2.0.
 
 ================================================================
 Spotify Android SDK (App Remote)

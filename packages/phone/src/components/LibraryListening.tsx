@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Audiobook mode's listening view (Library slice 5): the book's cover, who's
 // reading, and the controls to put the phone down by — ⟲15 / play / ⟳15,
 // chapter skips, speed, and a sleep timer. Opened from the reader's

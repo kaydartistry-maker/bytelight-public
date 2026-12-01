@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Pending canvas references — the BL <<canvas:id:title>> chip system.
 // Canvas app and composer live on different screens on the phone, so the
 // pending set lives here (module state + change event) instead of component

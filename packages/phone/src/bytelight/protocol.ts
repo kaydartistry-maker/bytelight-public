@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Bytelight protocol types — mirrors packages/shared/src/{types,protocol}.ts.
 // Frames are kept in step with main's backend (packages/shared/src/protocol.ts).
 // Copied (not imported) so the phone package stays build-independent of the

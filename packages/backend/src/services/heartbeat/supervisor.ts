@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * Heartbeat supervisor — keeps one warm interactive Claude Code session per
  * companion, in-process: relaunch on exit, watchdog on stale ticks, restart

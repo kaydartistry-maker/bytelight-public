@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // history-index.ts — a local search index over the person's imported chats.
 //
 // Every message of an imported chat export (ChatGPT, Claude and the others the

@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Needle's return line (Nov 2026): the Android app's messaging service
 // reports here, with the WebView's own session cookie, whether a dropped song
 // started on the operator's phone and which road it took. The house logs one line and

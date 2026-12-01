@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Statuses: her status runs out when she said it would, a companion's line
 // and mood each stay until changed, text is cut to fit, and the companions'
 // context line says what her phone shows.

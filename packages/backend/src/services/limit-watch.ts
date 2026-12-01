@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The KNOW layer of the Lane Nervous System (H4-4 / limits canvas layer 2).
 //
 // Watches every subscription meter the house can already read (Claude

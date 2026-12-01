@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Native pocket-call bridge for the Android shell. The web app remains the
 // source of truth for the conversation; Android supplies the long-lived
 // foreground-session notification and conversation Bubble when the owner carries

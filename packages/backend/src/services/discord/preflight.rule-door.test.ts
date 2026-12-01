@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // A trust level the owner set on the Discord tab lets that person through the
 // door, without also adding them to the allowlist (a friend was turned away
 // with "Guild not on allowlist" although their rule said Full).

@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Sticker routes — CRUD for packs and stickers, file upload
 // Ported from reference implementation (reference implementation-Resonant)
 

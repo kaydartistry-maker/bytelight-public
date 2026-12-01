@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Theater over HTTP: her door, the companions' loopback door, and the
 // couch turn in between, with a stand-in lane that records what it was handed.
 // Config boots on defaults in a scratch home, so data/theater is scratch too.

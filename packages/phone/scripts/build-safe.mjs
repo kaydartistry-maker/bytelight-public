@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Build the phone into a staging folder, check it is whole, then swap it in.
 //
 // Why: the house serves packages/phone/dist straight off disk. A plain

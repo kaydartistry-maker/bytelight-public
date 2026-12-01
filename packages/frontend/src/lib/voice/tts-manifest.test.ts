@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // TTS stream-manifest parsing coverage — the ordering and fallback logic that
 // turns a raw /tts/stream body into an ordered per-companion playback list.
 //

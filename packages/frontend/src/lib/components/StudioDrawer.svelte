@@ -1,3 +1,4 @@
+<!-- Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file. -->
 <!-- Adapted for byte-light under Apache 2.0:
      • Drawer shell follows byte-light's StarredDrawer pattern (no shared Drawer.svelte here)
      • apiFetch instead of bare fetch; showToast instead of pushToast

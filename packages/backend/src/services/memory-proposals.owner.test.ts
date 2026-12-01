@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * The owner's window on the Archivist. The Archivist only proposes, and it
  * proposes to the companions. The owner can still file or drop any open row

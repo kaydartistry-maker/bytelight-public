@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * resolveModelForTurn — Slice 1 extraction of the model resolution seam
  * from agent.ts (formerly inline at lines 641-648).

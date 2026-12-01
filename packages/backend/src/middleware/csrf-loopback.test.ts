@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // With a password set, a request on a loopback Host still meets the
 // cross-site check: a page in a browser on this machine can post to
 // localhost with the login cookie attached (outside re-check, Nov 24 2026).

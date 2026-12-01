@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // history-passages.ts — the house's own copy of the person's imported chats.
 //
 // Every message kept from an imported export, word for word, in the order it

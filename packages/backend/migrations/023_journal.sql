@@ -1,3 +1,4 @@
+-- Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 CREATE TABLE IF NOT EXISTS journal_entries (
       id TEXT PRIMARY KEY,
       companion_id TEXT NOT NULL,

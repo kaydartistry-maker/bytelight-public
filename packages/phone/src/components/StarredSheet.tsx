@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Starred — every starred message across threads, by whoever starred it.
 // Behaviour ported from main's Svelte StarredDrawer: actor tabs, newest
 // first, tap to open the message in its thread, unstar in place. Styled as

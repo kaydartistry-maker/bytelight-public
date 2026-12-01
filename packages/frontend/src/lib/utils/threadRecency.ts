@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Rolling window that defines how long a touched thread lingers in the
 // "Active" group of the thread list. Tunable — widen it to keep threads
 // surfaced longer, narrow it to let them settle back into their homes sooner.

@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * Intentions on the orchestrator's tick: a promise that comes due is said by
  * its promiser in its own lane; one waiting on the operator's status fires only

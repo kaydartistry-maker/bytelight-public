@@ -1,3 +1,4 @@
+-- Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 -- Ported from the reference implementation, Apache 2.0 — schema from source services/db/init.ts:282-292.
 -- DB-managed MCP server registry: name/url/api_key + discovered-tools cache.
 -- IF NOT EXISTS guard REQUIRED — byte-light's migration runner re-execs every .sql

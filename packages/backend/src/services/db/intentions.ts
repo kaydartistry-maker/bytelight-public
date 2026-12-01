@@ -1,3 +1,4 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
  * Intentions (migrations/045_intentions.sql, 049): follow-ups kept for the operator
  * until they're said and settled. Two kinds (049):
