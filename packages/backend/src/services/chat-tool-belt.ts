@@ -1010,7 +1010,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'library_note',
       description:
-        'Leave a margin note in their book: it appears underlined on the page beside the words you quote, for them to find while reading. Quote the words exactly as they appear on a page they have already reached.',
+        'Leave a margin note in their book: it appears underlined on the page beside the words you quote, for them to find while reading. Quote the words exactly as they appear on a page they have already reached. On a book they opened to you (openToYou), you may leave one on any page, even ahead of them: it waits there until they read that far, so make it worth finding, never a spoiler they could read out of order.',
       input_schema: {
         type: 'object',
         properties: {

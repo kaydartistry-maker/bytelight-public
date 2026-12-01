@@ -366,7 +366,7 @@ describe('reading along', () => {
       assert.equal(note.quote, 'second Paragraph 2 says the rain');
       assert.equal(addNote({ bookId: book.id, chapter: 0, quote: 'first Paragraph 9', note: 'Earlier.', author: 'companion-b' }, root).paragraph, 9);
 
-      assert.throws(() => addNote({ bookId: book.id, chapter: 1, quote: 'second Paragraph 8', note: 'x', author: 'companion-a' }, root), /not on a page she has reached/);
+      assert.throws(() => addNote({ bookId: book.id, chapter: 1, quote: 'second Paragraph 8', note: 'x', author: 'companion-a' }, root), /not on a page you can read/);
       assert.throws(() => addNote({ bookId: book.id, chapter: 2, quote: 'third Paragraph 0', note: 'x', author: 'companion-a' }, root), /no reading ahead/);
       assert.throws(() => addNote({ bookId: book.id, chapter: 1, quote: 'se', note: 'x', author: 'companion-a' }, root), LibraryError);
       assert.throws(() => addNote({ bookId: book.id, chapter: 1, quote: 'second Paragraph 1', note: ' ', author: 'companion-a' }, root), LibraryError);
@@ -376,6 +376,14 @@ describe('reading along', () => {
       assert.equal(removeNote(book.id, note.id, root), true);
       assert.equal(removeNote(book.id, note.id, root), false);
       assert.equal(readNotes(book.id, root).length, 1);
+
+      // Opened to the companions: a note can wait on a page ahead of her.
+      setShelf(book.id, { openToCompanions: true }, root);
+      const ahead = addNote({ bookId: book.id, chapter: 2, quote: 'third Paragraph 0', note: 'told you.', author: 'companion-a' }, root);
+      assert.equal(ahead.chapter, 2);
+      assert.equal(readNotes(book.id, root).filter((n) => n.chapter === 1).length, 0, 'her current chapter shows none of it');
+      setShelf(book.id, { openToCompanions: false }, root);
+      assert.throws(() => addNote({ bookId: book.id, chapter: 2, quote: 'third Paragraph 1', note: 'x', author: 'companion-a' }, root), /no reading ahead/);
 
       removeBook(book.id, root);
       assert.deepEqual(readNotes(book.id, root), []);

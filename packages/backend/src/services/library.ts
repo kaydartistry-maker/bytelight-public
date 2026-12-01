@@ -974,9 +974,11 @@ function writeNotes(bookId: number, notes: MarginNote[], root: string): void {
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 /**
- * Leave a note in the margin. The quote must be words from a paragraph she
- * has already reached (the same reach as readAlong), so a note can never
- * point ahead of her or at text that isn't there.
+ * Leave a note in the margin. The quote must be words the companion can read
+ * (the same reach as readAlong): on a walled book, a paragraph she has
+ * already reached, so a note can never point ahead of her. On a book she has
+ * opened to the companions, any page: the note waits there, underlined, until she
+ * reads that far (her reader fetches notes chapter by chapter).
  */
 export function addNote(
   input: { bookId: number; chapter: number; quote: string; note: string; author: string },
@@ -990,7 +992,7 @@ export function addNote(
   if (!/^[a-z0-9_-]{1,32}$/.test(author)) throw new LibraryError('Sign the note with your slug (e.g. companion-a, companion-b).');
   const reach = readAlong(input.bookId, input.chapter, root);
   const paragraph = reach.paragraphs.findIndex((p) => squash(p).includes(quote));
-  if (paragraph === -1) throw new LibraryError('Those words are not on a page she has reached in that chapter — quote them exactly.');
+  if (paragraph === -1) throw new LibraryError('Those words are not on a page you can read in that chapter — quote them exactly.');
   const entry: MarginNote = {
     id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
     chapter: reach.chapter,
