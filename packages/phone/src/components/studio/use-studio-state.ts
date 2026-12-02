@@ -1,7 +1,7 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0.
 import { useState, useRef, useEffect, useCallback, type ChangeEvent, type MouseEvent, type TouchEvent } from 'react';
 import { apiFetch } from '../../bytelight';
-import { DRAW_CANVAS_BACKGROUND_BY_THEME, ANTIGRAVITY_DEFAULT_MODEL, clampDimension } from './constants';
+import { DRAW_CANVAS_BACKGROUND_BY_THEME, ANTIGRAVITY_DEFAULT_MODEL, OPENART_MODELS, clampDimension } from './constants';
 import { galleryItemToImage } from './gallery-utils';
 import { saveHref } from '../../lib/download';
 import type { ViewMode, Backend, AspectRatioValue, DrawTool, GeneratedImage, StudioFolder, RefDrawer, UseStudioStateParams } from './types';
@@ -620,7 +620,12 @@ export function useStudioState({
       else if (img.backend === 'openart') {
         // Meta stores the OpenArt model id; the picker keys on media + id.
         // Any catalog id is fine now, not only the July list.
-        setOpenartModel(openartKey(img.mediaType === 'video' ? 'video' : 'image', img.model));
+        // Old records may lack mediaType: fall back to what the July list knew
+        // about that id (pixverseV6 is video-only), else pictures.
+        const media = img.mediaType === 'video' || img.mediaType === 'image'
+          ? img.mediaType
+          : (OPENART_MODELS.find((m) => m.id === img.model)?.media ?? 'image');
+        setOpenartModel(openartKey(media, img.model));
       }
     }
     const replayDrawers = img.referenceDrawers ?? img.references ?? [];

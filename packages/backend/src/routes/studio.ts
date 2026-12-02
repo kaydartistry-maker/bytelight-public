@@ -34,8 +34,11 @@ import {
   REFS_DIR,
   GALLERY_DIR,
   openartCall,
+  collectFormProps,
+  openartRefLimit,
+  parseFirstJson,
 } from '../services/image-gen.js';
-import { getOpenArtCatalog, parseToolJson, type OpenArtMedia } from '../services/openart-catalog.js';
+import { getOpenArtCatalog, type OpenArtMedia } from '../services/openart-catalog.js';
 import { resolveCreateLook } from '../services/spellbook-store.js';
 import { lookLine } from '../services/spellbook.js';
 
@@ -108,7 +111,8 @@ router.put('/studio/settings', (req, res) => {
 // forces a fresh read. Free calls only (model list + account), no credits.
 
 router.get('/studio/openart/catalog', async (req, res) => {
-  const catalog = await getOpenArtCatalog(openartCall, { force: req.query.refresh === '1' });
+  const quickCall = (name: string, args: Record<string, unknown>) => openartCall(name, args, { timeoutMs: 30_000 });
+  const catalog = await getOpenArtCatalog(quickCall, { force: req.query.refresh === '1' });
   res.json(catalog);
 });
 
@@ -123,13 +127,13 @@ router.get('/studio/openart/limits', async (req, res) => {
   const hit = refLimitCache.get(key);
   if (hit) { res.json({ model, mode, ...hit }); return; }
   try {
-    const form = parseToolJson(await openartCall('openart_model_form_get', { model, mode }));
-    const props = ((form?.jsonSchema as Record<string, unknown> | undefined)?.properties ?? {}) as Record<string, Record<string, unknown>>;
-    const vr = props.visualReferences;
-    const max = vr ? Number(vr.maxItems) : NaN;
+    // Same reading as generation: follow $ref / allOf / oneOf branches, so
+    // element2video forms (discriminated unions) report their real limit.
+    const form = parseFirstJson(await openartCall('openart_model_form_get', { model, mode }, { timeoutMs: 30_000 }));
+    const { props } = collectFormProps(form, mode);
     const limits = {
-      maxRefs: vr ? (Number.isFinite(max) && max > 0 ? max : 16) : props.startFrame ? 1 : 0,
-      startFrameOnly: !vr && !!props.startFrame,
+      maxRefs: openartRefLimit(props),
+      startFrameOnly: !props.visualReferences && !!props.startFrame,
     };
     refLimitCache.set(key, limits);
     res.json({ model, mode, ...limits });

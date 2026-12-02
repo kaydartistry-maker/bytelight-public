@@ -1084,7 +1084,11 @@ async function openartAuth(): Promise<{ url: string; token: string }> {
 }
 
 /** One MCP tools/call round-trip; returns the joined text content. */
-export async function openartCall(name: string, args: Record<string, unknown>): Promise<string> {
+export async function openartCall(
+  name: string,
+  args: Record<string, unknown>,
+  opts: { timeoutMs?: number } = {},
+): Promise<string> {
   const { url, token } = await openartAuth();
   const resp = await fetch(url, {
     method: 'POST',
@@ -1094,7 +1098,7 @@ export async function openartCall(name: string, args: Record<string, unknown>): 
       Authorization: `Bearer ${token}`,
     },
     body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
-    signal: AbortSignal.timeout(180_000),
+    signal: AbortSignal.timeout(opts.timeoutMs ?? 180_000),
   });
   if (!resp.ok) throw new ImageGenError(`OpenArt MCP ${name}: HTTP ${resp.status}.`);
   let raw = await resp.text();
@@ -1115,7 +1119,7 @@ export async function openartCall(name: string, args: Record<string, unknown>): 
 }
 
 /** Tool replies mix a JSON payload with prose instructions; dig the JSON out. */
-function parseFirstJson(text: string): Record<string, unknown> | null {
+export function parseFirstJson(text: string): Record<string, unknown> | null {
   try { return JSON.parse(text); } catch { /* fall through to per-line */ }
   for (const line of text.split('\n')) {
     const t = line.trim();
@@ -1127,7 +1131,7 @@ function parseFirstJson(text: string): Record<string, unknown> | null {
 
 /** Flatten a model form's jsonSchema (allOf layers) into properties + required.
  *  Some forms route property schemas through $defs — resolve one $ref level. */
-function collectFormProps(form: Record<string, unknown> | null, mode: string): {
+export function collectFormProps(form: Record<string, unknown> | null, mode: string): {
   props: Record<string, Record<string, unknown>>;
   required: Set<string>;
 } {

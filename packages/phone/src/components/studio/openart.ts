@@ -1,7 +1,7 @@
 // OpenArt live catalog on the phone: types, the fetch hook, and the small
 // pure rules the model sheet and the Generate button share with the house
 // (which mode a render runs in, what it costs).
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../../bytelight';
 import { OPENART_MODELS } from './constants';
 
@@ -110,6 +110,10 @@ export function useOpenArtCatalog(enabled: boolean) {
   const [catalog, setCatalog] = useState<OpenArtCatalog | null>(null);
   const [loading, setLoading] = useState(false);
   const [favorites, setFavoritesState] = useState<string[]>([]);
+  // Stars stay inert until the house's saved list has arrived, so a tap can
+  // never overwrite the saved stars with a one-item list.
+  const [favoritesLoaded, setFavoritesLoaded] = useState(false);
+  const dirty = useRef(false);
 
   const load = useCallback(async (refresh = false): Promise<OpenArtCatalog | null> => {
     setLoading(true);
@@ -126,25 +130,38 @@ export function useOpenArtCatalog(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     void load();
+    if (favoritesLoaded) return;
     apiFetch('/api/studio/openart/favorites')
-      .then((r) => (r.ok ? r.json() : { favorites: [] }))
-      .then((d: { favorites?: string[] }) => setFavoritesState(Array.isArray(d.favorites) ? d.favorites : []))
-      .catch(() => {});
-  }, [enabled, load]);
+      .then((r) => {
+        if (!r.ok) throw new Error(`favorites ${r.status}`);
+        return r.json();
+      })
+      .then((d: { favorites?: string[] }) => {
+        setFavoritesState(Array.isArray(d.favorites) ? d.favorites : []);
+        setFavoritesLoaded(true);
+      })
+      .catch(() => { /* stay unloaded: stars stay inert rather than wipe the saved list */ });
+  }, [enabled, load, favoritesLoaded]);
 
   const toggleFavorite = useCallback((id: string) => {
-    setFavoritesState((current) => {
-      const next = current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
-      void apiFetch('/api/studio/openart/favorites', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ favorites: next }),
-      }).catch(() => {});
-      return next;
-    });
-  }, []);
+    if (!favoritesLoaded) return;
+    dirty.current = true;
+    setFavoritesState((current) => (current.includes(id) ? current.filter((x) => x !== id) : [...current, id]));
+  }, [favoritesLoaded]);
 
-  return { catalog, loading, reload: load, favorites, toggleFavorite };
+  // Save after the state settles (one PUT per change, in order), never from
+  // inside the state updater.
+  useEffect(() => {
+    if (!favoritesLoaded || !dirty.current) return;
+    dirty.current = false;
+    void apiFetch('/api/studio/openart/favorites', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ favorites }),
+    }).catch(() => {});
+  }, [favorites, favoritesLoaded]);
+
+  return { catalog, loading, reload: load, favorites, favoritesLoaded, toggleFavorite };
 }
 
 /** The ref ceiling for one model/mode, read from its OpenArt form (free). */
