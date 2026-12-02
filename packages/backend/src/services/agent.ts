@@ -2333,7 +2333,10 @@ export class AgentService {
     const tagged = extractStatusTags(fullResponse);
     if (tagged.updates.length > 0) {
       fullResponse = tagged.text;
-      applyStatusTagUpdates(tagged.updates);
+      // A guest's turn can't move her Status widget: the tags still come out
+      // of the reply, but only her own turns (and ours) change what shows.
+      if (!guestTurn) applyStatusTagUpdates(tagged.updates);
+      else console.log(`[Agent] ignored ${tagged.updates.length} status tag(s) on a guest turn`);
     }
 
     // Build segments for interleaved tool/thinking display
