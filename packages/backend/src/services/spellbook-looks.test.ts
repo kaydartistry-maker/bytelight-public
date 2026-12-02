@@ -11,9 +11,9 @@ const {
   resetLooksSeededForTests, saveLookImage,
 } = await import('./spellbook-store.js');
 const { STARTER_LOOKS, starterLookId } = await import('./starter-looks.js');
-const { prepareCast } = await import('./spellbook-cast.js');
+const { prepareCast, parseSettings } = await import('./spellbook-cast.js');
 const { styleReferenceBlock, styleReferencePathBlock, STYLE_REFERENCE_INSTRUCTION } = await import('./style-reference.js');
-const { resolveStyleRefs } = await import('./image-gen.js');
+const { resolveStyleRefs, parseSettingPicks, createDrawer } = await import('./image-gen.js');
 
 before(() => { initDb(join(mkdtempSync(join(tmpdir(), 'spellbook-looks-')), 'test.db')); });
 
@@ -95,6 +95,41 @@ describe('Style pictures ride the render', () => {
       await deleteLook(board.id);
       await deleteLook(words.id);
     }
+  });
+});
+
+describe('Settings ride beside the cast, never in a seat', () => {
+  before(() => { for (const name of ['Alpha', 'Beta', 'Gamma']) createDrawer(name); });
+  const spell = { id: 's2', title: 'T', scene: '[Character 1] in a car', originalText: null, tags: [], look: null,
+    origin: 'mine' as const, author: null, credit: null, link: null, source: null, vault: null, engine: null,
+    neutralized: true, createdAt: '', timesCast: 0, lastCastAt: null, castSize: 1 };
+
+  it('parseSettings takes known drawers, drops anyone already cast, caps at 3', () => {
+    const cast = [{ slug: 'alpha', label: 'Alpha' }];
+    assert.deepEqual(parseSettings(undefined), []);
+    assert.deepEqual(parseSettings(JSON.stringify(['beta', 'alpha']), cast).map((m) => m.slug), ['beta']);
+    assert.throws(() => parseSettings(['no-such-drawer']), /no drawer/);
+    assert.throws(() => parseSettings(['beta', 'gamma', 'alpha', 'x'], []), /Up to 3/);
+  });
+
+  it('prepareCast keeps the seats to the cast and adds a setting line', async () => {
+    const p = await prepareCast(spell, [{ slug: 'alpha', label: 'Alpha' }], 'keep', { justRead: true, settings: [{ slug: 'beta', label: 'Beta' }] });
+    assert.deepEqual(p.cast.map((m) => m.slug), ['alpha']);
+    assert.deepEqual(p.settings.map((m) => m.slug), ['beta']);
+    assert.deepEqual(p.lineage.cast, ['alpha']);
+    assert.deepEqual(p.lineage.settings, ['beta']);
+    assert.match(p.enginePrompt, /\n\nSetting: use the setting reference picture \(Beta\) for the place and props; it is not a person\.$/);
+    const plain = await prepareCast(spell, [{ slug: 'alpha', label: 'Alpha' }], 'keep', { justRead: true });
+    assert.doesNotMatch(plain.enginePrompt, /Setting:/);
+    assert.equal(plain.lineage.settings, undefined);
+  });
+
+  it('the generate route reader validates drawers and folds in an old world', () => {
+    assert.deepEqual(parseSettingPicks(undefined, undefined), { picks: [] });
+    assert.deepEqual(parseSettingPicks([{ drawer: 'Beta' }], { oneOffRef: 'up.png' }), { picks: [{ drawer: 'beta' }, { oneOffRef: 'up.png' }] });
+    assert.ok('error' in parseSettingPicks([{ drawer: 'nope-nope' }]));
+    assert.ok('error' in parseSettingPicks([{ oneOffRef: '../etc/passwd' }]));
+    assert.ok('error' in parseSettingPicks({ drawer: 'beta' }));
   });
 });
 

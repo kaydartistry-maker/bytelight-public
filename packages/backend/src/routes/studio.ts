@@ -37,6 +37,7 @@ import {
   collectFormProps,
   openartRefLimit,
   parseFirstJson,
+  parseSettingPicks,
 } from '../services/image-gen.js';
 import { getOpenArtCatalog, type OpenArtMedia } from '../services/openart-catalog.js';
 import { resolveCreateLook } from '../services/spellbook-store.js';
@@ -426,7 +427,7 @@ router.get('/studio/gallery/:filename', (req, res) => {
 
 router.post('/studio/generate', async (req, res) => {
   try {
-    const { prompt: typedPrompt, lookId, subjects, oneOffRefs, size, customWidth, customHeight, threadId, messageId, async: useAsync, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, openartModel, openartMedia, openartMode, galleryRefs, world: rawWorld } = req.body as {
+    const { prompt: typedPrompt, lookId, subjects, oneOffRefs, size, customWidth, customHeight, threadId, messageId, async: useAsync, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, openartModel, openartMedia, openartMode, galleryRefs, world: rawWorld, settings: rawSettings } = req.body as {
       prompt?: string;
       /** A Spellbook look picked in Create: its recipe goes on the end of the
        *  prompt, its style pictures ride along as style references. */
@@ -449,19 +450,21 @@ router.post('/studio/generate', async (req, res) => {
       openartMode?: string;
       galleryRefs?: string[];
       world?: { drawer?: string; oneOffRef?: string };
+      /** Settings / props: drawers or one staged upload, sent as places and
+       *  things, never as people. */
+      settings?: Array<{ drawer?: string; oneOffRef?: string }>;
     };
 
     if (!typedPrompt) {
       res.status(400).json({ error: 'prompt is required' });
       return;
     }
-    const world = rawWorld && typeof rawWorld === 'object'
-      ? {
-          ...(typeof rawWorld.drawer === 'string' && rawWorld.drawer ? { drawer: rawWorld.drawer } : {}),
-          ...(typeof rawWorld.oneOffRef === 'string' && rawWorld.oneOffRef ? { oneOffRef: rawWorld.oneOffRef } : {}),
-        }
-      : undefined;
-    const worldInput = world && (world.drawer || world.oneOffRef) ? world : undefined;
+    const parsedSettings = parseSettingPicks(rawSettings, rawWorld);
+    if ('error' in parsedSettings) {
+      res.status(400).json({ error: parsedSettings.error });
+      return;
+    }
+    const settingsInput = parsedSettings.picks.length ? parsedSettings.picks : undefined;
     const galleryInput = Array.isArray(galleryRefs) ? galleryRefs.filter((x) => typeof x === 'string').slice(0, 2) : undefined;
     const modeInput = typeof openartMode === 'string' && /^[a-z0-9]+$/i.test(openartMode) ? openartMode : undefined;
     const look = resolveCreateLook(lookId);
@@ -477,7 +480,7 @@ router.post('/studio/generate', async (req, res) => {
     if (useAsync !== false) {
       const metadata = { threadId, messageId, prompt, size, customWidth, customHeight, subjects };
       const jobId = startGenerateJob(
-        { prompt, subjects, oneOffRefs, styleRefs, size, customWidth, customHeight, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, openartModel, openartMedia, openartMode: modeInput, galleryRefs: galleryInput, world: worldInput },
+        { prompt, subjects, oneOffRefs, styleRefs, size, customWidth, customHeight, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, openartModel, openartMedia, openartMode: modeInput, galleryRefs: galleryInput, settings: settingsInput },
         async (result) => {
           const { width, height } = galleryDimensions(metadata.size, metadata.customWidth, metadata.customHeight);
           await recordGalleryMeta(result.filename, {
@@ -500,7 +503,7 @@ router.post('/studio/generate', async (req, res) => {
     }
 
     // Sync mode (legacy, for local/LAN use where timeout isn't an issue)
-    const result = await generateImage({ prompt, subjects, oneOffRefs, styleRefs, size, customWidth, customHeight, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, openartModel, openartMedia, openartMode: modeInput, galleryRefs: galleryInput, world: worldInput });
+    const result = await generateImage({ prompt, subjects, oneOffRefs, styleRefs, size, customWidth, customHeight, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, openartModel, openartMedia, openartMode: modeInput, galleryRefs: galleryInput, settings: settingsInput });
     const { width, height } = galleryDimensions(size, customWidth, customHeight);
 
     // Always record gallery meta with prompt

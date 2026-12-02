@@ -17,7 +17,7 @@ import {
   setDefaultLook, setLookFavorite, deleteLook, saveLookImage, lookImagePath, MAX_LOOK_IMAGES,
   type Spell, type SpellFilter, type Look, type SpellRender,
 } from '../services/spellbook-store.js';
-import { castSeats, parseCast, prepareCast, startStudioCast, sourceUrl, SIZES } from '../services/spellbook-cast.js';
+import { castSeats, parseCast, parseSettings, prepareCast, startStudioCast, sourceUrl, SIZES } from '../services/spellbook-cast.js';
 import {
   parseCommunityArchive, parseNotionExport, pullNotionLive, previewImport, commitImport, neutralizeStatus,
   startNeutralizePass, NOTION_EXPORT_FILE, COMMUNITY_ARCHIVE_FILE,
@@ -128,6 +128,7 @@ router.post('/studio/spellbook/cast', upload.single('file'), async (req, res) =>
     if (!file) throw new SpellbookError('Drop a picture first.');
     if (!sourceExtFor(file.mimetype)) throw new SpellbookError('That file is not a picture the reader can open (JPG, PNG, WebP, GIF or HEIC).');
     const cast = parseCast(req.body?.cast);
+    const settings = parseSettings(req.body?.settings, cast);
     const look = resolveLook(req.body?.look);
     const size = SIZES.has(req.body?.size) ? req.body.size as string : 'portrait';
 
@@ -141,7 +142,7 @@ router.post('/studio/spellbook/cast', upload.single('file'), async (req, res) =>
       credit: cleanText(req.body?.credit, 120) ?? null, link: cleanText(req.body?.link, 500) ?? null,
     });
     if (!spell) throw new Error('spell insert was ignored');
-    const prepared = await prepareCast(spell, cast, look.id, { justRead: true });
+    const prepared = await prepareCast(spell, cast, look.id, { justRead: true, settings });
     const jobId = startStudioCast(prepared, size);
     res.json({ jobId, spell: { ...spellOut(spell), ...prepared.lineage, sourceUrl: sourceUrl(source) }, prompt: prepared.prompt, promptNoNames: prepared.promptNoNames });
   } catch (error) {
@@ -154,12 +155,13 @@ router.post('/studio/spellbook/cast', upload.single('file'), async (req, res) =>
 router.post('/studio/spellbook/run', async (req, res) => {
   try {
     await ensureSpellbookReady();
-    const body = req.body as { spellId?: string; cast?: unknown; look?: string; size?: string };
+    const body = req.body as { spellId?: string; cast?: unknown; settings?: unknown; look?: string; size?: string };
     const spell = typeof body.spellId === 'string' ? getSpell(body.spellId) : null;
     if (!spell) throw new SpellbookError('That spell is not in the book.');
     const cast = parseCast(body.cast);
+    const settings = parseSettings(body.settings, cast);
     const size = SIZES.has(body.size ?? '') ? body.size : 'portrait';
-    const prepared = await prepareCast(spell, cast, body.look);
+    const prepared = await prepareCast(spell, cast, body.look, { settings });
     const jobId = startStudioCast(prepared, size);
     res.json({ jobId, spell: { ...spellOut(spell), ...prepared.lineage, sourceUrl: sourceUrl(spell.source) }, prompt: prepared.prompt, promptNoNames: prepared.promptNoNames, rewritten: prepared.rewritten });
   } catch (error) {
@@ -171,12 +173,13 @@ router.post('/studio/spellbook/run', async (req, res) => {
 router.post('/studio/spellbook/recast', async (req, res) => {
   try {
     await ensureSpellbookReady();
-    const body = req.body as { spell?: { id?: string }; cast?: unknown; look?: string; size?: string };
+    const body = req.body as { spell?: { id?: string }; cast?: unknown; settings?: unknown; look?: string; size?: string };
     const spell = body.spell?.id ? getSpell(body.spell.id) : null;
     if (!spell) throw new SpellbookError('That spell is not in the book.');
     const cast = parseCast(body.cast);
+    const settings = parseSettings(body.settings, cast);
     const size = SIZES.has(body.size ?? '') ? body.size : 'portrait';
-    const prepared = await prepareCast(spell, cast, body.look);
+    const prepared = await prepareCast(spell, cast, body.look, { settings });
     const jobId = startStudioCast(prepared, size);
     res.json({ jobId, spell: { ...spellOut(spell), ...prepared.lineage, sourceUrl: sourceUrl(spell.source) }, prompt: prepared.prompt, promptNoNames: prepared.promptNoNames });
   } catch (error) {

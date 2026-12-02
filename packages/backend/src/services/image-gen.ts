@@ -332,6 +332,8 @@ export interface SpellLineage {
   /** True when the scene was fitted to this exact cast (parts and wardrobe),
    *  so the same cast can reuse it without asking Codex again. */
   fitted?: boolean;
+  /** Setting / prop drawers sent beside the cast (not seats). */
+  settings?: string[];
 }
 
 /** Pixel size a requested picture size maps to. Shared by the Studio tab
@@ -536,9 +538,20 @@ export interface GenerateInput {
    *  picture becomes the start frame). */
   galleryRefs?: string[];
   /** A world / background picture: one reference drawer (its first picture)
-   *  or one staged one-off upload. Sent as its own labelled reference. */
-  world?: { drawer?: string; oneOffRef?: string };
+   *  or one staged one-off upload. Sent as its own labelled reference.
+   *  Older phones send this; newer ones send `settings`. */
+  world?: SettingPick;
+  /** Settings and props (a place, a car, a room): each one reference drawer
+   *  (its first picture) or one staged upload. Sent labelled as settings,
+   *  never as people. Capped at MAX_SETTINGS. */
+  settings?: SettingPick[];
 }
+
+/** One setting / prop picture: a reference drawer or a staged upload. */
+export interface SettingPick { drawer?: string; oneOffRef?: string }
+
+/** Most settings / props one render carries. */
+export const MAX_SETTINGS = 3;
 
 export interface GenerateResult {
   filename: string;
@@ -576,6 +589,9 @@ export interface LabeledRef {
   path: string;
   label: string;
   role: 'start' | 'subject' | 'extra' | 'world';
+  /** For a person: which of their pictures this is (0 = their first). Under a
+   *  model's limit each person keeps their first picture before any setting. */
+  seq?: number;
 }
 
 function findDrawer(raw: string) {
@@ -596,7 +612,7 @@ async function resolveSubjectRefs(
     const match = findDrawer(raw);
     if (!match) continue;
     const paths = (await referencePaths(match.slug)).slice(0, maxPerSubject);
-    paths.forEach((path, i) => out.push({ path, label: i === 0 ? match.label : `${match.label} (${i + 1})`, role: 'subject' }));
+    paths.forEach((path, i) => out.push({ path, label: i === 0 ? match.label : `${match.label} (${i + 1})`, role: 'subject', seq: i }));
   }
   return out;
 }
@@ -609,25 +625,81 @@ function resolveGalleryRefs(names: string[] | undefined): LabeledRef[] {
     .map((path, i) => ({ path, label: i === 0 ? 'start frame' : 'reference picture', role: 'start' as const }));
 }
 
-/** The world / background picture, if one was picked and still exists. */
-export async function resolveWorldRef(world: GenerateInput['world']): Promise<LabeledRef | null> {
-  if (!world) return null;
-  if (world.oneOffRef) {
-    const p = join(STUDIO_UPLOADS_DIR, basename(String(world.oneOffRef)));
-    if (existsSync(p)) return { path: p, label: 'background setting', role: 'world' };
+/** The words a setting picture is sent under: setting, never a person. */
+export function settingLabel(index: number, count: number): string {
+  return count > 1 ? `background setting or prop ${index + 1}` : 'background setting or prop';
+}
+
+/** Every setting pick for a render, in order: the new `settings` list, then
+ *  an old single `world`, de-duplicated and capped at MAX_SETTINGS. */
+export function settingPicks(input: Pick<GenerateInput, 'settings' | 'world'>): SettingPick[] {
+  const out: SettingPick[] = [];
+  const seen = new Set<string>();
+  for (const pick of [...(input.settings ?? []), ...(input.world ? [input.world] : [])]) {
+    if (!pick || typeof pick !== 'object') continue;
+    const key = pick.oneOffRef ? `u:${pick.oneOffRef}` : pick.drawer ? `d:${pick.drawer}` : '';
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(pick);
   }
-  if (world.drawer) {
-    const match = findDrawer(world.drawer);
-    if (match) {
-      const first = (await referencePaths(match.slug))[0];
-      if (first) return { path: first, label: 'background setting', role: 'world' };
+  return out.slice(0, MAX_SETTINGS);
+}
+
+/** Read the generate route's `settings` list (and an old single `world`)
+ *  into clean picks: drawers must exist, uploads must be bare staged names,
+ *  at most MAX_SETTINGS. An unknown drawer is an error, not a silent drop. */
+export function parseSettingPicks(rawSettings: unknown, rawWorld?: unknown): { picks: SettingPick[] } | { error: string } {
+  const list: unknown[] = [];
+  if (rawSettings !== undefined && rawSettings !== null) {
+    if (!Array.isArray(rawSettings)) return { error: 'settings must be a list' };
+    list.push(...rawSettings);
+  }
+  if (rawWorld && typeof rawWorld === 'object') list.push(rawWorld);
+  const picks: SettingPick[] = [];
+  for (const raw of list) {
+    if (!raw || typeof raw !== 'object') continue;
+    const { drawer, oneOffRef } = raw as { drawer?: unknown; oneOffRef?: unknown };
+    if (typeof oneOffRef === 'string' && oneOffRef) {
+      if (oneOffRef.length > 200 || basename(oneOffRef) !== oneOffRef) return { error: 'That setting picture is not a staged upload.' };
+      picks.push({ oneOffRef });
+    } else if (typeof drawer === 'string' && drawer) {
+      const match = findDrawer(drawer);
+      if (!match) return { error: `There is no drawer called "${drawer.slice(0, 60)}".` };
+      picks.push({ drawer: match.slug });
     }
+  }
+  return { picks: settingPicks({ settings: picks }) };
+}
+
+async function settingPath(pick: SettingPick): Promise<string | null> {
+  if (pick.oneOffRef) {
+    const p = join(STUDIO_UPLOADS_DIR, basename(String(pick.oneOffRef)));
+    if (existsSync(p)) return p;
+  }
+  if (pick.drawer) {
+    const match = findDrawer(pick.drawer);
+    if (match) return (await referencePaths(match.slug))[0] ?? null;
   }
   return null;
 }
 
+/** The setting / prop pictures that were picked and still exist, labelled. */
+export async function resolveSettingRefs(input: Pick<GenerateInput, 'settings' | 'world'>): Promise<LabeledRef[]> {
+  const paths: string[] = [];
+  for (const pick of settingPicks(input)) {
+    const p = await settingPath(pick);
+    if (p && !paths.includes(p)) paths.push(p);
+  }
+  return paths.map((path, i) => ({ path, label: settingLabel(i, paths.length), role: 'world' as const }));
+}
+
+/** The first setting picture, if any (kept for older callers). */
+export async function resolveWorldRef(world: GenerateInput['world']): Promise<LabeledRef | null> {
+  return (await resolveSettingRefs({ world }))[0] ?? null;
+}
+
 /** Every reference for a render, labelled: start pictures, the cast, extra
- *  and one-off pictures (capped at 8), then the world picture last. */
+ *  and one-off pictures (capped at 8), then the setting pictures last. */
 export async function resolveLabeledRefs(input: GenerateInput, maxPerSubject = MAX_REFS_PER_SUBJECT): Promise<LabeledRef[]> {
   const start = resolveGalleryRefs(input.galleryRefs);
   const subjectRefs = await resolveSubjectRefs(input.subjects, maxPerSubject);
@@ -637,28 +709,30 @@ export async function resolveLabeledRefs(input: GenerateInput, maxPerSubject = M
     .map((name) => join(STUDIO_UPLOADS_DIR, basename(name))).filter(existsSync)
     .map((path) => ({ path, label: 'reference', role: 'extra' }));
   const out = [...start, ...subjectRefs, ...extra, ...staged].slice(0, 8);
-  const world = await resolveWorldRef(input.world);
-  if (world) out.push(world);
+  out.push(...await resolveSettingRefs(input));
   return out;
 }
 
-/** Fit references under a model's limit. The start picture (Animate this)
- *  is kept first, then the world picture; cast and extra pictures are dropped
- *  from the end. Order is preserved: start first, world last. */
+/** Fit references under a model's limit, keeping in this order of need:
+ *  the start picture (Animate this), each person's first picture, the
+ *  settings, then each person's second picture and the extra pictures.
+ *  Whatever is kept stays in its original order (start first, settings last). */
 export function trimRefsForModel(refs: LabeledRef[], max: number | undefined): { refs: LabeledRef[]; dropped: number } {
   if (max === undefined || !Number.isFinite(max) || max < 0 || refs.length <= max) return { refs, dropped: 0 };
-  const starts = refs.filter((r) => r.role === 'start');
-  const world = refs.find((r) => r.role === 'world');
-  const protectedRefs = [...starts, ...(world ? [world] : [])].slice(0, max);
-  const room = max - protectedRefs.length;
-  const rest = refs.filter((r) => r.role !== 'start' && r !== world).slice(0, Math.max(0, room));
-  const keep = new Set([...protectedRefs, ...rest]);
+  const rank = (r: LabeledRef): number => {
+    if (r.role === 'start') return 0;
+    if (r.role === 'subject' && !r.seq) return 1;
+    if (r.role === 'world') return 2;
+    return 3;
+  };
+  const byNeed = refs.map((r, i) => ({ r, i })).sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i);
+  const keep = new Set(byNeed.slice(0, Math.max(0, max)).map((x) => x.r));
   const out = refs.filter((r) => keep.has(r));
   return { refs: out, dropped: refs.length - out.length };
 }
 
 async function resolveAllRefs(input: GenerateInput, maxPerSubject = MAX_REFS_PER_SUBJECT): Promise<string[]> {
-  const labeled = await resolveLabeledRefs({ ...input, world: undefined }, maxPerSubject);
+  const labeled = await resolveLabeledRefs({ ...input, world: undefined, settings: undefined }, maxPerSubject);
   return labeled.map((r) => r.path);
 }
 
@@ -739,9 +813,12 @@ async function findNewestAntigravityImage(since: number): Promise<string | null>
   return best?.path ?? null;
 }
 
-/** Codex's line for the world / background picture (1-based position). */
-export function codexWorldLine(position: number): string {
-  return `Attached image ${position} is the WORLD / BACKGROUND reference: use it only for the setting (the place, environment, architecture, light and mood the scene happens in). It is not a person and not a style reference.`;
+/** Codex's line for the setting / prop pictures (1-based position of the
+ *  first, and how many there are). */
+export function codexWorldLine(position: number, count = 1): string {
+  const which = count > 1 ? `Attached images ${position} to ${position + count - 1} are SETTING / PROP references` : `Attached image ${position} is the SETTING / BACKGROUND reference`;
+  const them = count > 1 ? 'them' : 'it';
+  return `${which}: use ${them} only for the setting and props (the place, environment, architecture, vehicles or objects, light and mood the scene happens in). ${count > 1 ? 'They are not people' : 'It is not a person'} and not a style reference.`;
 }
 
 async function generateViaCodex(input: GenerateInput): Promise<GenerateResult> {
@@ -755,8 +832,8 @@ async function generateViaCodex(input: GenerateInput): Promise<GenerateResult> {
   const styleBlock = styleReferenceBlock(refs.length, styleRefs.length);
   // The world picture rides last, after likeness and style pictures, so the
   // style block's numbering stays true; it gets its own line naming it.
-  const world = await resolveWorldRef(input.world);
-  const worldLine = world ? codexWorldLine(refs.length + styleRefs.length + 1) : '';
+  const settings = await resolveSettingRefs(input);
+  const worldLine = settings.length ? codexWorldLine(refs.length + styleRefs.length + 1, settings.length) : '';
 
   const hasExtraRefs = (input.extraRefs?.length ?? 0) > 0 || (input.oneOffRefs?.length ?? 0) > 0;
   const refLine = refs.length === 0
@@ -788,7 +865,7 @@ async function generateViaCodex(input: GenerateInput): Promise<GenerateResult> {
     '-c', `model="${codexModel}"`,
     ...refs.flatMap((r) => ['-i', r]),
     ...styleRefs.flatMap((r) => ['-i', r]),
-    ...(world ? ['-i', world.path] : []),
+    ...settings.flatMap((s) => ['-i', s.path]),
     '-',
   ];
 
@@ -1265,7 +1342,8 @@ async function generateViaOpenArt(input: GenerateInput): Promise<GenerateResult>
       // Animate-this picture) beats the world picture for that seat.
       if (!props.visualReferences && props.startFrame && labeled.some((r) => r.role !== 'world')) {
         if (labeled.some((r) => r.role === 'world')) {
-          notes.push('This model starts from one picture, so the world / background picture was left out.');
+          const n = labeled.filter((r) => r.role === 'world').length;
+          notes.push(`This model starts from one picture, so the setting picture${n === 1 ? ' was' : 's were'} left out.`);
         }
         labeled = labeled.filter((r) => r.role !== 'world');
       }
@@ -1294,7 +1372,7 @@ async function generateViaOpenArt(input: GenerateInput): Promise<GenerateResult>
     });
     if (!put.ok) throw new ImageGenError(`OpenArt reference upload failed (${put.status}).`);
     // Labels are words the model reads: the drawer's name for a person
-    // ("Companion A"), "background setting" for the world picture.
+    // ("Companion A"), "background setting or prop" for a setting picture.
     let visualReference: Record<string, unknown> = {
       type: 'image', id: sign.uploadId, url: sign.accessURL,
       label: ref.label,
@@ -1546,9 +1624,9 @@ export async function generateImage(input: GenerateInput): Promise<GenerateResul
     return await generateViaCodex(input);
   } catch (error) {
     if (!(error instanceof ImageGenError) || !error.message.startsWith('SAFETY_REFUSED:')) throw error;
-    if ((input.subjects?.length ?? 0) || (input.extraRefs?.length ?? 0) || (input.oneOffRefs?.length ?? 0) || (input.styleRefs?.length ?? 0) || (input.galleryRefs?.length ?? 0) || input.world) {
+    if ((input.subjects?.length ?? 0) || (input.extraRefs?.length ?? 0) || (input.oneOffRefs?.length ?? 0) || (input.styleRefs?.length ?? 0) || (input.galleryRefs?.length ?? 0) || input.world || (input.settings?.length ?? 0)) {
       console.warn('[image-gen] safety-refused with refs — retrying once without reference images');
-      try { return await generateViaCodex({ ...input, subjects: undefined, extraRefs: undefined, oneOffRefs: undefined, styleRefs: undefined, galleryRefs: undefined, world: undefined }); }
+      try { return await generateViaCodex({ ...input, subjects: undefined, extraRefs: undefined, oneOffRefs: undefined, styleRefs: undefined, galleryRefs: undefined, world: undefined, settings: undefined }); }
       catch (retryError) { throw stripSafetyPrefix(retryError); }
     }
     throw stripSafetyPrefix(error);

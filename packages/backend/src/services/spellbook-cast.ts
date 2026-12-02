@@ -13,7 +13,7 @@
  */
 
 import {
-  listDrawers, isKnownDrawer, startGenerateJob, recordGalleryMeta, galleryDimensions, referencePaths, spellRenders,
+  MAX_SETTINGS, listDrawers, isKnownDrawer, startGenerateJob, recordGalleryMeta, galleryDimensions, referencePaths, spellRenders,
   type SpellLineage,
 } from './image-gen.js';
 import {
@@ -41,6 +41,35 @@ export function parseCast(raw: unknown): CastMember[] {
   });
 }
 
+/** Settings / props for a cast (drawer slugs): places and things, never
+ *  people, so they never take a [Character N] seat. Anyone already in the
+ *  cast is left out of the settings. */
+export function parseSettings(raw: unknown, cast: CastMember[] = []): CastMember[] {
+  if (raw === undefined || raw === null || raw === '') return [];
+  let slugs: unknown = raw;
+  if (typeof raw === 'string') {
+    try { slugs = JSON.parse(raw); } catch { slugs = raw.split(','); }
+  }
+  if (!Array.isArray(slugs)) throw new SpellbookError('Settings must be a list of drawers.');
+  const inCast = new Set(cast.map((m) => m.slug));
+  const clean = [...new Set(slugs.filter((s): s is string => typeof s === 'string').map((s) => s.trim().toLowerCase()).filter(Boolean))]
+    .filter((slug) => !inCast.has(slug));
+  if (clean.length > MAX_SETTINGS) throw new SpellbookError(`Up to ${MAX_SETTINGS} settings per spell.`);
+  const drawers = listDrawers();
+  return clean.map((slug) => {
+    if (!isKnownDrawer(slug)) throw new SpellbookError(`There is no drawer called "${slug}".`);
+    const d = drawers.find((x) => x.slug === slug);
+    return { slug, label: d?.label ?? slug };
+  });
+}
+
+/** The engine's line for setting pictures. */
+export function settingsEngineLine(settings: CastMember[]): string {
+  if (!settings.length) return '';
+  const names = settings.map((m) => m.label).join(', ');
+  return `\n\nSetting: use the setting reference picture${settings.length > 1 ? 's' : ''} (${names}) for the place and props; ${settings.length > 1 ? 'they are not people' : 'it is not a person'}.`;
+}
+
 export interface PreparedCast {
   lineage: SpellLineage;
   look: ResolvedLook;
@@ -55,6 +84,8 @@ export interface PreparedCast {
   rewritten: boolean;
   /** The look's style pictures, sent beside the cast's likeness pictures. */
   styleRefs: string[];
+  /** Settings / props, sent as labelled setting pictures, not seats. */
+  settings: CastMember[];
 }
 
 /** Each cast member with one reference picture, so the fitter can see who is
@@ -84,7 +115,8 @@ async function fittedBefore(spellId: string, cast: CastMember[]): Promise<SpellL
  *    picture again with the cast in view.
  *  - Otherwise (vault prompts, or the picture is gone) → fit the words.
  */
-export async function prepareCast(spell: Spell, cast: CastMember[], lookId?: unknown, opts: { justRead?: boolean } = {}): Promise<PreparedCast> {
+export async function prepareCast(spell: Spell, cast: CastMember[], lookId?: unknown, opts: { justRead?: boolean; settings?: CastMember[] } = {}): Promise<PreparedCast> {
+  const settings = (opts.settings ?? []).filter((m) => !cast.some((c) => c.slug === m.slug)).slice(0, MAX_SETTINGS);
   const look = resolveLook(lookId ?? spell.look);
   let scene = spell.scene;
   let title = spell.title;
@@ -116,13 +148,14 @@ export async function prepareCast(spell: Spell, cast: CastMember[], lookId?: unk
     credit: spell.credit ?? undefined,
     link: spell.link ?? undefined,
     fitted: true,
+    ...(settings.length ? { settings: settings.map((m) => m.slug) } : {}),
   };
   return {
-    lineage, look, cast, rewritten,
+    lineage, look, cast, rewritten, settings,
     styleRefs: look.keepPicture ? [] : (look.styleImages ?? []),
     prompt: fullPrompt(scene, cast, look),
     promptNoNames: fullPromptNoNames(scene, look),
-    enginePrompt: engineSpellPrompt(scene, cast, look),
+    enginePrompt: engineSpellPrompt(scene, cast, look) + settingsEngineLine(settings),
   };
 }
 
@@ -130,7 +163,10 @@ export async function prepareCast(spell: Spell, cast: CastMember[], lookId?: unk
  *  with its lineage. The spell counts as made once the picture exists. */
 export function startStudioCast(p: PreparedCast, size: string | undefined): string {
   return startGenerateJob(
-    { prompt: p.enginePrompt, subjects: p.cast.map((m) => m.slug), size, styleRefs: p.styleRefs.length ? p.styleRefs : undefined },
+    {
+      prompt: p.enginePrompt, subjects: p.cast.map((m) => m.slug), size, styleRefs: p.styleRefs.length ? p.styleRefs : undefined,
+      settings: p.settings.length ? p.settings.map((m) => ({ drawer: m.slug })) : undefined,
+    },
     async (result) => {
       const { width, height } = galleryDimensions(size);
       const now = new Date().toISOString();
