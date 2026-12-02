@@ -26,6 +26,7 @@ import { registry } from '../services/registry.js';
 import { deleteFile } from '../services/files.js';
 import { embed, cosineSimilarity, bufferToVector } from '../services/embeddings.js';
 import { allCompanionsExist } from '../services/db/rooms.js';
+import { describeRoomPacking, writeRoomHook } from '../services/room-packing.js';
 
 export function createChatRoutes(): Router {
   const router = Router();
@@ -335,6 +336,25 @@ export function createChatRoutes(): Router {
     } catch (error) {
       console.error('Error pinning thread:', error);
       res.status(500).json({ error: 'Failed to pin thread' });
+    }
+  });
+
+  // Packing for this room — what this thread brings in (room-packing.ts).
+  router.get('/threads/:id/packing', (req, res) => {
+    if (!getThread(req.params.id)) { res.status(404).json({ error: 'Thread not found' }); return; }
+    res.json(describeRoomPacking(req.params.id));
+  });
+
+  // One hook for one room: { packing: false } leaves it home, { packing: true } brings it back.
+  router.put('/threads/:id/packing/hooks/:label', (req, res) => {
+    if (!getThread(req.params.id)) { res.status(404).json({ error: 'Thread not found' }); return; }
+    const packing = (req.body as { packing?: unknown } | undefined)?.packing;
+    if (typeof packing !== 'boolean') { res.status(400).json({ error: 'Say packing: true or false.' }); return; }
+    try {
+      writeRoomHook(req.params.id, req.params.label, packing ? null : 'home');
+      res.json(describeRoomPacking(req.params.id));
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'That could not be changed.' });
     }
   });
 

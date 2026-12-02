@@ -150,4 +150,6 @@ The hook system is extensible via the Agent SDK. The key file is `packages/backe
 - `notification` — runs on SDK notifications
 - `stop` — runs when generation stops
 
-To add a custom context source, edit the `buildOrientationContext()` function in hooks.ts and add your fetch/read logic to the `parts` array. Everything in `parts` gets joined with newlines and prepended to the user's message.
+To add a custom context source, edit the `buildOrientationParts()` function in hooks.ts and add your fetch/read logic to the `parts` array. Everything in `parts` gets joined with newlines and prepended to the user's message.
+
+**Packing for this room.** Before the parts leave `buildOrientationParts()`, the thread's own packing list takes out what that room left at home (`services/room-packing.ts`, set from the thread's ⋮ menu). Only the parts named in `PACKABLE_HOOKS` can be left home; a new part is always packed until it is added there.

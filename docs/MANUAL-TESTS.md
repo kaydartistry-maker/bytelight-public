@@ -106,6 +106,13 @@ Do these after every UI-touching batch.
 
 ## 🔍 Deeper Checks (≤ 5 minutes)
 
+### Packing for this room (thread ⋮ menu)
+- [ ] Open the thread list → ⋮ on any thread → **Packing for this room** opens under the menu and says *Packing everything the house sends.* Every row shows **Packing** lit.
+- [ ] Set **Your life** to **Staying home** → the line says *1 thing staying home.* Close and reopen the menu → it is still home.
+- [ ] Send a message in that thread → the reply has nothing from your cycle or care. In a thread you didn't touch, it's still there.
+- [ ] Set it back to **Packing** → the next message carries it again.
+- [ ] The list has no row for who they are, the time, the room's rules or the tools: those can't be left home.
+
 ### Old windows (Memory → Blocks)
 - [ ] The **Old windows** card shows under the Archivist settings. With nothing imported it says *No imported chats are indexed yet.*
 - [ ] With an empty index, chatting works as before: no errors, no old-window cards.

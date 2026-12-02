@@ -37,6 +37,7 @@ import { basename, join, resolve } from 'path';
 // Re-export ConnectionRegistry type from types
 import type { ConnectionRegistry } from '../types.js';
 import { guestToolRefusal, type TurnAudience } from './turn-audience.js';
+import { packParts, readRoomPacking } from './room-packing.js';
 
 // ---------------------------------------------------------------------------
 // HookContext — built per query, passed to factory
@@ -1194,7 +1195,9 @@ if (h.digest) {
   }
 
   console.log(`[Orientation] ${ctx.isAutonomous ? 'autonomous' : 'interactive'}, platform=${ctx.platform}, thread="${ctx.threadName}", time=${timeStr}`);
-  return parts;
+  // Packing for this room: what this thread left at home stays out
+  // (room-packing.ts). A room nobody has touched packs it all.
+  return packParts(parts, readRoomPacking(ctx.threadId));
 }
 
 /**

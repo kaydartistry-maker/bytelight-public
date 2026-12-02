@@ -464,6 +464,24 @@ export function initDb(dbPath: string): Database.Database {
     })();
   }
 
+  // 056: threads get a `packing` column, what one room brings in
+  // (services/room-packing.ts). "duplicate column" means it ran.
+  const roomPackingSQL = migrationSql('migrations/056_room_packing.sql');
+  if (roomPackingSQL !== null) {
+    const stmt = roomPackingSQL
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('--'))
+      .join('\n')
+      .trim()
+      .replace(/;$/, '');
+    try {
+      db.exec(stmt);
+    } catch (err: unknown) {
+      const msg = errMessage(err);
+      if (!msg.includes('duplicate column')) console.warn('Migration warning (056):', msg);
+    }
+  }
+
   // 001 wrote push_subscriptions with a type list of web_push and apns, which
   // predates Android push, so an FCM device token from the app would be
   // refused by the CHECK constraint. SQLite cannot alter a constraint in
