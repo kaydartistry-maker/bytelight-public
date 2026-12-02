@@ -3,7 +3,7 @@ import type { ChangeEvent, MouseEvent, MutableRefObject, RefObject, TouchEvent }
 import type { ThemeColors, ThemeConfig } from '../../lib/theme';
 import type { OneOffRef } from './one-off-refs';
 import type { OpenArtCatalog } from './openart';
-import type { AnimateStart, WorldPick } from './use-studio-state';
+import type { AnimateStart } from './use-studio-state';
 
 export type ThemeMode = 'light' | 'dark';
 export type ViewMode = 'generate' | 'edit' | 'draw' | 'refs' | 'settings';
@@ -89,7 +89,12 @@ export interface GenerationControlsProps extends StudioPanelProps {
   setCustomHeight: (h: number) => void;
   drawers: RefDrawer[];
   selectedSubjects: string[];
-  toggleSubject: (slug: string) => void;
+  /** Drawers picked as the setting or props (not people). */
+  selectedSettings: string[];
+  /** One tap on a drawer chip: off -> person -> setting/prop -> off. */
+  cycleReference: (slug: string) => void;
+  /** Take a drawer out of either role. */
+  removeReference: (slug: string) => void;
   oneOffRefs: OneOffRef[];
   setOneOffRefs: (refs: OneOffRef[]) => void;
   addOneOffRefs: (files: File[]) => void;
@@ -117,9 +122,10 @@ export interface GenerationControlsProps extends StudioPanelProps {
     favorites: string[];
     toggleFavorite: (id: string) => void;
   };
-  world: WorldPick;
-  setWorld: (w: WorldPick) => void;
-  uploadWorldPicture: (file: File) => Promise<void>;
+  /** One setting picture uploaded just for this render. */
+  settingUpload: OneOffRef | null;
+  setSettingUpload: (r: OneOffRef | null) => void;
+  uploadSettingPicture: (file: File) => Promise<void>;
   animateStart: AnimateStart | null;
   setAnimateStart: (a: AnimateStart | null) => void;
   /** A plain note from the last finished render (e.g. pictures left out). */

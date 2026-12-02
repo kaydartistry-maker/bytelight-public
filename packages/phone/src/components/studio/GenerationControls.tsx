@@ -13,15 +13,18 @@ import {
   hasSound, isNewModel, parseOpenArtKey, pickMode, priceLine, useOpenArtRefLimit, usesFaces,
 } from './openart';
 import { thumbSrc } from '../../lib/thumb';
+import { RefPickChip, refRoleTitle } from './RefPickChip';
+import { MAX_SETTINGS, refRole } from './ref-picks';
 
 /** How many pictures a render would send, as the house counts them: up to
- *  two per subject for pictures (one for video), one-offs, start, world. */
+ *  two per subject for pictures (one for video), one-offs, start, then the
+ *  settings / props (up to three) on top. */
 export function countRenderRefs(opts: {
-  subjectRefCounts: number[]; oneOffs: number; world: boolean; start: boolean; media: 'image' | 'video';
+  subjectRefCounts: number[]; oneOffs: number; settings: number; start: boolean; media: 'image' | 'video';
 }): number {
   const perSubject = opts.media === 'video' ? 1 : 2;
   const cast = opts.subjectRefCounts.reduce((n, c) => n + Math.min(perSubject, c), 0);
-  return Math.min(8, (opts.start ? 1 : 0) + cast + opts.oneOffs) + (opts.world ? 1 : 0);
+  return Math.min(8, (opts.start ? 1 : 0) + cast + opts.oneOffs) + Math.min(MAX_SETTINGS, Math.max(0, opts.settings));
 }
 
 const BACKEND_BUTTONS: ReadonlyArray<{ key: Backend; label: string }> = [
@@ -116,7 +119,7 @@ export function GenerationControls({
   size, setSize,
   customWidth, setCustomWidth,
   customHeight, setCustomHeight,
-  drawers, selectedSubjects, toggleSubject, oneOffRefs, setOneOffRefs, addOneOffRefs, showSubjects, setShowSubjects,
+  drawers, selectedSubjects, selectedSettings, cycleReference, removeReference, oneOffRefs, setOneOffRefs, addOneOffRefs, showSubjects, setShowSubjects,
   prompt, setPrompt,
   selectedStyle, setSelectedStyle,
   onNewLook,
@@ -124,7 +127,7 @@ export function GenerationControls({
   generating, handleGenerate,
   enhancing, handleEnhance,
   error,
-  openart, world, setWorld, uploadWorldPicture, animateStart, setAnimateStart, notice,
+  openart, settingUpload, setSettingUpload, uploadSettingPicture, animateStart, setAnimateStart, notice,
 }: GenerationControlsProps) {
   const [showModelSheet, setShowModelSheet] = useState(false);
   const pickedKey = parseOpenArtKey(openartModel);
@@ -135,7 +138,7 @@ export function GenerationControls({
   const refCount = countRenderRefs({
     subjectRefCounts: selectedSubjects.map((slug) => drawers.find((d) => d.slug === slug)?.refs.length ?? 0),
     oneOffs: oneOffRefs.length,
-    world: !!world,
+    settings: selectedSettings.length + (settingUpload ? 1 : 0),
     start: animating,
     media,
   });
@@ -143,17 +146,17 @@ export function GenerationControls({
   const refLimit = useOpenArtRefLimit(backend === 'openart' ? pickedModel?.id ?? null : null, mode?.mode ?? null);
   const cost = backend === 'openart' && mode ? mode.credits : null;
   const balance = catalog?.balance ?? null;
-  const worldName = world?.kind === 'drawer'
-    ? drawers.find((d) => d.slug === world.slug)?.label ?? world.slug
-    : world?.kind === 'upload' ? world.ref.name : null;
+  const settingCount = selectedSettings.length + (settingUpload ? 1 : 0);
+  const hasSetting = settingCount > 0;
+  const picks = { people: selectedSubjects, settings: selectedSettings };
   let refNote: string | null = null;
   if (backend === 'openart' && pickedModel && mode) {
     if (refCount > 0 && mode.mode.startsWith('text2')) {
       refNote = `${pickedModel.name} doesn't take pictures for ${media === 'video' ? 'video' : 'this'}, so your references will be left out.`;
-    } else if (refLimit && refLimit.startFrameOnly && world && refCount > 1) {
-      refNote = `${pickedModel.name} starts from one picture, so the world picture will be left out.`;
+    } else if (refLimit && refLimit.startFrameOnly && hasSetting && refCount > settingCount) {
+      refNote = `${pickedModel.name} starts from one picture, so the setting picture${settingCount === 1 ? '' : 's'} will be left out.`;
     } else if (refLimit && refCount > refLimit.maxRefs) {
-      refNote = `${pickedModel.name} takes up to ${refLimit.maxRefs} picture${refLimit.maxRefs === 1 ? '' : 's'}; ${refCount - refLimit.maxRefs} will be left out${world ? ' (the world picture stays)' : ''}.`;
+      refNote = `${pickedModel.name} takes up to ${refLimit.maxRefs} picture${refLimit.maxRefs === 1 ? '' : 's'}; ${refCount - refLimit.maxRefs} will be left out${hasSetting ? ' (people go first, then settings)' : ''}.`;
     }
   }
   const needsPicture = backend === 'openart' && pickedModel && !mode;
@@ -316,7 +319,8 @@ export function GenerationControls({
         )}
       </div>
 
-      {/* Reference Subjects (Codex/Antigravity/OpenArt) */}
+      {/* Reference Subjects (Codex/Antigravity/OpenArt): one list of drawers. Each tap
+          cycles a chip: off -> person -> setting/prop (mountain) -> off. */}
       {(backend === 'codex' || backend === 'antigravity' || backend === 'openart') && drawers.length > 0 && (
         <div>
           <div className="flex items-center justify-between mb-1.5">
@@ -329,73 +333,79 @@ export function GenerationControls({
             {showSubjects && (
               <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
                 <div className="flex gap-1.5 flex-wrap py-2">
-                  {drawers.map(d => (
-                    <button
-                      key={d.slug}
-                      onClick={() => toggleSubject(d.slug)}
-                      className={cn("px-2 py-1 rounded-full text-xs border transition-colors flex items-center gap-1", selectedSubjects.includes(d.slug) ? "border-current" : cn(colors.panelBorder, colors.textMuted))}
-                      style={selectedSubjects.includes(d.slug) ? { borderColor: colors.accent, color: colors.accent } : undefined}
-                    >
-                      {d.emoji && <span>{d.emoji}</span>}
-                      {d.label}
-                      {d.refs.length > 0 && <span className="opacity-50">({d.refs.length})</span>}
-                    </button>
-                  ))}
+                  {drawers.map(d => {
+                    const role = refRole(d.slug, picks);
+                    return (
+                      <RefPickChip
+                        key={d.slug}
+                        role={role}
+                        onClick={() => cycleReference(d.slug)}
+                        accent={colors.accent}
+                        offClassName={cn(colors.panelBorder, colors.textMuted)}
+                        className="px-2 py-1 rounded-full text-xs"
+                      >
+                        <span title={refRoleTitle(role, d.label)} className="flex items-center gap-1">
+                          {d.emoji && <span>{d.emoji}</span>}
+                          {d.label}
+                          {d.refs.length > 0 && <span className="opacity-50">({d.refs.length})</span>}
+                        </span>
+                      </RefPickChip>
+                    );
+                  })}
+                  <label
+                    className={cn('flex cursor-pointer items-center gap-1 rounded-full border border-dashed px-2 py-1 text-xs', settingUpload ? 'font-semibold' : cn(colors.panelBorder, colors.textMuted))}
+                    style={settingUpload ? { borderColor: colors.accent, color: colors.accent } : undefined}
+                    title="A picture of the place or a prop, just for this render"
+                  >
+                    {settingUpload ? <Mountain className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
+                    {settingUpload ? settingUpload.name : 'Setting picture'}
+                    <input type="file" accept="image/*" className="sr-only"
+                      onChange={(event) => { const f = event.target.files?.[0]; if (f) void uploadSettingPicture(f); event.target.value = ''; }} />
+                  </label>
                 </div>
+                <p className={cn('pb-1 text-[11px]', colors.textMuted)}>Tap once for a person, again for the setting or a prop, again to take it out.</p>
               </motion.div>
             )}
           </AnimatePresence>
-          {selectedSubjects.length > 0 && !showSubjects && (
+          {(selectedSubjects.length > 0 || hasSetting) && !showSubjects && (
             <div className="flex gap-1 flex-wrap">
-              {selectedSubjects.map(slug => {
+              {[...selectedSubjects, ...selectedSettings].map(slug => {
                 const d = drawers.find(x => x.slug === slug);
+                const setting = selectedSettings.includes(slug);
                 return d ? (
                   <button
                     key={slug}
-                    onClick={() => toggleSubject(slug)}
-                    className="px-2 py-0.5 rounded-full text-xs flex items-center gap-1"
-                    style={{ backgroundColor: colors.accent + '20', color: colors.accent }}
-                    title={`Remove ${d.label} reference`}
+                    onClick={() => removeReference(slug)}
+                    className={cn("px-2 py-0.5 rounded-full text-xs flex items-center gap-1", setting && 'border border-dashed')}
+                    style={setting ? { borderColor: colors.accent, color: colors.accent } : { backgroundColor: colors.accent + '20', color: colors.accent }}
+                    title={`Remove ${d.label}${setting ? ' (setting)' : ''}`}
                   >
+                    {setting && <Mountain className="w-3 h-3" />}
                     {d.label}
                     <X className="w-3 h-3" />
                   </button>
                 ) : null;
               })}
+              {settingUpload && (
+                <button
+                  onClick={() => setSettingUpload(null)}
+                  className="px-2 py-0.5 rounded-full text-xs flex items-center gap-1 border border-dashed"
+                  style={{ borderColor: colors.accent, color: colors.accent }}
+                  title="Remove the setting picture"
+                >
+                  <Mountain className="w-3 h-3" />
+                  {settingUpload.name}
+                  <X className="w-3 h-3" />
+                </button>
+              )}
             </div>
           )}
+          {settingUpload && showSubjects && (
+            <button type="button" onClick={() => setSettingUpload(null)} className={cn('mt-1 text-[11px] underline', colors.textMuted)}>Remove the setting picture</button>
+          )}
+          {hasSetting && <p className={cn('mt-1 text-[11px]', colors.textMuted)}>Sent as the setting the scene happens in, not as a person.</p>}
         </div>
       )}
-
-      {/* World / background: any drawer (places, cars, anything) or a one-off upload */}
-      <div>
-        <div className="flex items-center justify-between mb-1.5">
-          <label className={cn('flex items-center gap-1 text-xs font-medium uppercase tracking-wide', colors.textMuted)}><Mountain className="h-3.5 w-3.5" /> World / background</label>
-          {worldName && <span className={cn('text-[10px]', colors.textMuted)}>{worldName}</span>}
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <button type="button" onClick={() => setWorld(null)}
-            className={cn('rounded-full border px-2 py-1 text-xs', !world ? 'border-current' : cn(colors.panelBorder, colors.textMuted))}
-            style={!world ? { borderColor: colors.accent, color: colors.accent } : undefined}>None</button>
-          {drawers.filter((d) => d.refs.length > 0).map((d) => {
-            const on = world?.kind === 'drawer' && world.slug === d.slug;
-            return (
-              <button key={d.slug} type="button" onClick={() => setWorld(on ? null : { kind: 'drawer', slug: d.slug })}
-                className={cn('rounded-full border px-2 py-1 text-xs', on ? 'border-current' : cn(colors.panelBorder, colors.textMuted))}
-                style={on ? { borderColor: colors.accent, color: colors.accent } : undefined}>
-                {d.emoji && <span className="mr-0.5">{d.emoji}</span>}{d.label}
-              </button>
-            );
-          })}
-          <label className={cn('flex cursor-pointer items-center gap-1 rounded-full border px-2 py-1 text-xs', world?.kind === 'upload' ? 'border-current' : cn(colors.panelBorder, colors.textMuted))}
-            style={world?.kind === 'upload' ? { borderColor: colors.accent, color: colors.accent } : undefined}>
-            <Plus className="h-3 w-3" /> {world?.kind === 'upload' ? world.ref.name : 'Upload one'}
-            <input type="file" accept="image/*" className="sr-only"
-              onChange={(event) => { const f = event.target.files?.[0]; if (f) void uploadWorldPicture(f); event.target.value = ''; }} />
-          </label>
-        </div>
-        {world && <p className={cn('mt-1 text-[11px]', colors.textMuted)}>Sent as the setting the scene happens in, not as a person.</p>}
-      </div>
 
       <div>
         <div className="flex items-center justify-between mb-1.5">

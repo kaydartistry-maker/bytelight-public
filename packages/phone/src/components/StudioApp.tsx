@@ -45,7 +45,7 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
     codexModel, setCodexModel,
     agyModel, setAgyModel,
     openartModel, setOpenartModel,
-    world, setWorld, uploadWorldPicture,
+    selectedSettings, settingUpload, setSettingUpload, uploadSettingPicture,
     animateStart, setAnimateStart,
     notice,
     size, setSize,
@@ -80,7 +80,7 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
     newDrawerName, setNewDrawerName,
     creatingDrawer,
     refInputRefs,
-    toggleSubject,
+    cycleReference, removeReference,
     loadDrawers,
     deleteRefImage,
     createDrawer,
@@ -355,7 +355,9 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
             setCustomHeight={setCustomHeight}
             drawers={drawers}
             selectedSubjects={selectedSubjects}
-            toggleSubject={toggleSubject}
+            selectedSettings={selectedSettings}
+            cycleReference={cycleReference}
+            removeReference={removeReference}
             oneOffRefs={oneOffRefs}
             setOneOffRefs={setOneOffRefs}
             addOneOffRefs={addOneOffRefs}
@@ -374,9 +376,9 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
             handleEnhance={handleEnhance}
             error={error}
             openart={openart}
-            world={world}
-            setWorld={setWorld}
-            uploadWorldPicture={uploadWorldPicture}
+            settingUpload={settingUpload}
+            setSettingUpload={setSettingUpload}
+            uploadSettingPicture={uploadSettingPicture}
             animateStart={animateStart}
             setAnimateStart={setAnimateStart}
             notice={notice}

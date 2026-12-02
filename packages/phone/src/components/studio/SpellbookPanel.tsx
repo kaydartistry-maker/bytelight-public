@@ -31,8 +31,10 @@ import {
 } from './spellbook/shared';
 import { SpellbookLooks } from './spellbook/SpellbookLooks';
 import { SpellbookVaults } from './spellbook/SpellbookVaults';
+import { RefPickChip, refRoleTitle } from './RefPickChip';
+import { cycleRefPick, refRole } from './ref-picks';
 
-interface Result { spell: Spell; prompt: string; promptNoNames: string; cast: string[]; jobId: string }
+interface Result { spell: Spell; prompt: string; promptNoNames: string; cast: string[]; settings: string[]; jobId: string }
 type Stage = 'idle' | 'reading' | 'casting' | 'done' | 'failed';
 type View = 'wall' | 'cast' | 'spell' | 'looks' | 'vaults';
 interface Job { id: string; status: string }
@@ -75,6 +77,8 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState('');
   const [cast, setCast] = useState<string[]>(readLastCast);
+  // Settings / props: drawers sent as the place or things, never a seat.
+  const [settings, setSettings] = useState<string[]>([]);
   const [look, setLook] = useState('');
   const [size, setSize] = useState('portrait');
   const [credit, setCredit] = useState('');
@@ -107,6 +111,7 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
       const ds: RefDrawer[] = (await r.json()).drawers ?? [];
       setDrawers(ds);
       setCast((c) => c.filter((s) => ds.some((d) => d.slug === s)));
+      setSettings((c) => c.filter((s) => ds.some((d) => d.slug === s)));
     }
     if (l?.ok) setLooks((await l.json()).looks ?? []);
   }, []);
@@ -154,7 +159,11 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
   };
 
   // ─── Casting ──────────────────────────────────────────────────
-  const toggleCast = (slug: string) => setCast((c) => (c.includes(slug) ? c.filter((s) => s !== slug) : c.length >= MAX_CAST ? c : [...c, slug]));
+  // One tap: off -> in the cast -> the setting/prop -> off.
+  const cycleCast = (d: RefDrawer) => {
+    const next = cycleRefPick({ people: cast, settings }, d.slug, { canBeSetting: (d.refs?.length ?? 0) > 0, maxPeople: MAX_CAST });
+    setCast(next.people); setSettings(next.settings);
+  };
 
   const resetCast = () => { setStage('idle'); setResult(null); setResultUrl(''); setFailure(''); watching.current = null; };
 
@@ -193,9 +202,9 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
     }
   };
 
-  const landed = (d: any, withCast: string[]) => {
+  const landed = (d: any, withCast: string[], withSettings: string[]) => {
     rememberCast(withCast);
-    setResult({ spell: d.spell, prompt: d.prompt, promptNoNames: d.promptNoNames, cast: [...withCast], jobId: d.jobId });
+    setResult({ spell: d.spell, prompt: d.prompt, promptNoNames: d.promptNoNames, cast: [...withCast], settings: [...withSettings], jobId: d.jobId });
     setStale(true);
     void watchJob(d.jobId);
   };
@@ -206,18 +215,19 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
     const fd = new FormData();
     fd.append('file', file, file.name);
     fd.append('cast', JSON.stringify(cast));
+    if (settings.length) fd.append('settings', JSON.stringify(settings));
     fd.append('look', look || defaultLookId);
     fd.append('size', size);
     if (credit.trim()) fd.append('credit', credit.trim());
     if (link.trim()) fd.append('link', link.trim());
     try {
       const d = await jsonOrError(await apiFetch('/api/studio/spellbook/cast', { method: 'POST', body: fd }));
-      landed(d, cast);
+      landed(d, cast, settings);
       setCastSpell(d.spell); setFile(null);
     } catch (e) { setStage('failed'); setFailure(e instanceof Error ? e.message : 'The spell fizzled.'); }
   };
 
-  const runSpell = async (s: Spell, withCast: string[], withLook: string) => {
+  const runSpell = async (s: Spell, withCast: string[], withLook: string, withSettings: string[] = []) => {
     if (!withCast.length || busy) return;
     resetCast();
     // The house fits the scene to who's in it (parts, wardrobe) before it renders.
@@ -225,9 +235,9 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
     try {
       const d = await jsonOrError(await apiFetch('/api/studio/spellbook/run', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ spellId: s.id, cast: withCast, look: withLook, size }),
+        body: JSON.stringify({ spellId: s.id, cast: withCast, look: withLook, size, ...(withSettings.length ? { settings: withSettings } : {}) }),
       }));
-      landed(d, withCast);
+      landed(d, withCast, withSettings);
       setNote(queue.length ? `In the line · ${queue.length + 1} rendering` : 'Casting');
     } catch (e) { setStage('failed'); setFailure(e instanceof Error ? e.message : 'The spell fizzled.'); }
   };
@@ -472,7 +482,7 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
   // ─── The cast screen ──────────────────────────────────────────
   const running = !!castSpell;
   const canGo = running ? cast.length > 0 : !!file && cast.length > 0;
-  const go = () => (running && castSpell ? runSpell(castSpell, cast, look || defaultLookId) : castDropped());
+  const go = () => (running && castSpell ? runSpell(castSpell, cast, look || defaultLookId, settings) : castDropped());
   const castFrame = preview
     ? <img src={preview.startsWith('/api/studio/gallery/') ? thumbSrc(preview, 480) : preview} alt="" className="h-full w-full object-cover" />
     : running
@@ -496,11 +506,16 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
             <span className={label}>Who's in it</span>
             <div className="flex flex-wrap gap-1.5">
               {drawers.map((d) => {
-                const on = cast.includes(d.slug);
+                const role = refRole(d.slug, { people: cast, settings });
+                const on = role === 'person';
                 return (
-                  <button key={d.slug} type="button" disabled={busy} onClick={() => toggleCast(d.slug)} className={chip(on)} style={chipStyle(on)}>
-                    {marker(d)} {d.label}{on && cast.length > 1 ? <sup className="ml-0.5">{cast.indexOf(d.slug) + 1}</sup> : null}
-                  </button>
+                  <RefPickChip key={d.slug} role={role} disabled={busy} onClick={() => cycleCast(d)} accent={colors.accent}
+                    offClassName={cn(colors.panelBorder, colors.textMain)}
+                    className="shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-sm disabled:opacity-40">
+                    <span title={refRoleTitle(role, d.label)}>
+                      {marker(d)} {d.label}{on && cast.length > 1 ? <sup className="ml-0.5">{cast.indexOf(d.slug) + 1}</sup> : null}
+                    </span>
+                  </RefPickChip>
                 );
               })}
             </div>
@@ -508,6 +523,11 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
               {running && castSpell && castSpell.castSize > 0 && castSpell.castSize !== cast.length && cast.length
                 ? `Written for ${castSpell.castSize}. We'll rewrite it for ${cast.length}.`
                 : 'Parts and wardrobe go to whoever suits them.'}
+            </p>
+            <p className={cn('mt-1 text-[11px]', colors.textMuted)}>
+              {settings.length
+                ? `Setting: ${settings.map(nameFor).join(', ')}. Sent as the place or props, not as a person.`
+                : 'Tap a name again to make it the setting or a prop.'}
             </p>
           </div>
         </div>
@@ -575,7 +595,7 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
             </div>
             {stage === 'done' && (
               <div className="mb-2 grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => runSpell(result.spell, result.cast, look || defaultLookId)} className={soft}>Again</button>
+                <button type="button" onClick={() => runSpell(result.spell, result.cast, look || defaultLookId, result.settings)} className={soft}>Again</button>
                 <button type="button" onClick={() => castRef.current?.scrollIntoView({ behavior: 'smooth' })} className={soft}>Swap cast</button>
                 <button type="button" onClick={() => lookRef.current?.scrollIntoView({ behavior: 'smooth' })} className={soft}>Try a look</button>
                 <button type="button" onClick={() => share(resultUrl, result.spell.title, result.promptNoNames, result.spell.credit)} className={soft}><Share2 className="h-4 w-4" /> Share card</button>

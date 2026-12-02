@@ -90,10 +90,11 @@ describe('Animate this preselect', () => {
 });
 
 describe('countRenderRefs', () => {
-  it('counts like the house: two per subject for pictures, one for video, world on top of the 8 cap', () => {
-    assert.equal(countRenderRefs({ subjectRefCounts: [3, 1], oneOffs: 1, world: true, start: false, media: 'image' }), 5);
-    assert.equal(countRenderRefs({ subjectRefCounts: [3, 3], oneOffs: 0, world: false, start: true, media: 'video' }), 3);
-    assert.equal(countRenderRefs({ subjectRefCounts: [2, 2, 2, 2, 2], oneOffs: 4, world: true, start: false, media: 'image' }), 9);
+  it('counts like the house: two per subject for pictures, one for video, settings on top of the 8 cap', () => {
+    assert.equal(countRenderRefs({ subjectRefCounts: [3, 1], oneOffs: 1, settings: 1, start: false, media: 'image' }), 5);
+    assert.equal(countRenderRefs({ subjectRefCounts: [3, 3], oneOffs: 0, settings: 0, start: true, media: 'video' }), 3);
+    assert.equal(countRenderRefs({ subjectRefCounts: [2, 2, 2, 2, 2], oneOffs: 4, settings: 1, start: false, media: 'image' }), 9);
+    assert.equal(countRenderRefs({ subjectRefCounts: [2], oneOffs: 0, settings: 5, start: false, media: 'image' }), 5, 'settings cap at 3');
   });
 });
 

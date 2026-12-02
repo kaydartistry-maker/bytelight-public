@@ -7,10 +7,7 @@ import { saveHref } from '../../lib/download';
 import type { ViewMode, Backend, AspectRatioValue, DrawTool, GeneratedImage, StudioFolder, RefDrawer, UseStudioStateParams } from './types';
 import { MAX_ONE_OFF_REFS, oneOffUploadError, parseOneOffRef, type OneOffRef } from './one-off-refs';
 import { openartKey, parseOpenArtKey } from './openart';
-
-/** The world / background picture for a render: one reference drawer, or
- *  one picture uploaded just for this render. */
-export type WorldPick = { kind: 'drawer'; slug: string } | { kind: 'upload'; ref: OneOffRef } | null;
+import { MAX_SETTINGS, cycleRefPick, removeRefPick } from './ref-picks';
 /** A gallery picture Create was opened with by "Animate this". */
 export interface AnimateStart { filename: string; src: string }
 
@@ -54,7 +51,10 @@ export function useStudioState({
       return parsed ? openartKey(parsed.media, parsed.id) : fallback;
     } catch { return fallback; }
   });
-  const [world, setWorld] = useState<WorldPick>(null);
+  // Settings / props: drawers sent as the place or things in the scene, never
+  // as people (picked on the same chips as people), plus one uploaded picture.
+  const [selectedSettings, setSelectedSettings] = useState<string[]>([]);
+  const [settingUpload, setSettingUpload] = useState<OneOffRef | null>(null);
   const [animateStart, setAnimateStart] = useState<AnimateStart | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   // Backend state persistence
@@ -280,6 +280,22 @@ export function useStudioState({
     );
   };
 
+  // One tap on a drawer chip: off -> person -> setting/prop -> off.
+  const cycleReference = (slug: string) => {
+    const drawer = drawers.find((d) => d.slug === slug);
+    const next = cycleRefPick({ people: selectedSubjects, settings: selectedSettings }, slug, {
+      canBeSetting: (drawer?.refs.length ?? 0) > 0,
+      settingsTaken: settingUpload ? 1 : 0,
+    });
+    setSelectedSubjects(next.people);
+    setSelectedSettings(next.settings);
+  };
+  const removeReference = (slug: string) => {
+    const next = removeRefPick({ people: selectedSubjects, settings: selectedSettings }, slug);
+    setSelectedSubjects(next.people);
+    setSelectedSettings(next.settings);
+  };
+
   // Each file uploads on its own: one the server refuses is reported and the
   // rest of the batch still goes, as the desktop Studio does it.
   const addOneOffRefs = (files: File[]) => {
@@ -307,9 +323,13 @@ export function useStudioState({
       if (failures.length) setError(failures.join(' · '));
     });
   };
-  // The world picture can be a one-off upload: same staging route as the
+  // A setting picture can be a one-off upload: same staging route as the
   // one-off references, held in its own slot.
-  const uploadWorldPicture = async (file: File) => {
+  const uploadSettingPicture = async (file: File) => {
+    if (selectedSettings.length >= MAX_SETTINGS) {
+      setError(`Up to ${MAX_SETTINGS} settings: take one out first.`);
+      return;
+    }
     try {
       const form = new FormData();
       form.append('file', file);
@@ -318,9 +338,9 @@ export function useStudioState({
       if (!response.ok) throw new Error(oneOffUploadError(data));
       const reference = parseOneOffRef(file.name, data);
       if (!reference) throw new Error('Upload returned no token');
-      setWorld({ kind: 'upload', ref: reference });
+      setSettingUpload(reference);
     } catch (cause) {
-      setError(`${file.name}: ${cause instanceof Error ? cause.message : 'World picture upload failed.'}`);
+      setError(`${file.name}: ${cause instanceof Error ? cause.message : 'Setting picture upload failed.'}`);
     }
   };
 
@@ -339,6 +359,7 @@ export function useStudioState({
           setDrawers(data.drawers);
           const live = new Set<string>(data.drawers.map((drawer: RefDrawer) => drawer.slug));
           setSelectedSubjects((current) => current.filter((slug) => live.has(slug)));
+          setSelectedSettings((current) => current.filter((slug) => live.has(slug)));
         }
       } else {
         const data = await r.json().catch(() => ({}));
@@ -449,6 +470,7 @@ export function useStudioState({
       });
       if (r.ok) {
         setSelectedSubjects((current) => current.filter((subject) => subject !== slug));
+        setSelectedSettings((current) => current.filter((subject) => subject !== slug));
         await loadDrawers();
       } else {
         const data = await r.json().catch(() => ({}));
@@ -547,8 +569,11 @@ export function useStudioState({
             ? { openartModel: currentOpenartModel.id, openartMedia: currentOpenartModel.media }
             : {}),
           ...(animating ? { galleryRefs: [animateStart.filename], openartMode: 'image2video' } : {}),
-          ...(world
-            ? { world: world.kind === 'drawer' ? { drawer: world.slug } : { oneOffRef: world.ref.token } }
+          ...(selectedSettings.length || settingUpload
+            ? { settings: [
+                ...selectedSettings.map((slug) => ({ drawer: slug })),
+                ...(settingUpload ? [{ oneOffRef: settingUpload.token }] : []),
+              ] }
             : {}),
           ...(size === 'custom' ? { customWidth: clampDimension(customWidth), customHeight: clampDimension(customHeight) } : {}),
         }),
@@ -816,6 +841,7 @@ export function useStudioState({
       }
       await loadDrawers();
       setSelectedSubjects((current) => current.includes(target.slug) ? current : [...current, target.slug]);
+      setSelectedSettings((current) => current.filter((slug) => slug !== target.slug));
       setViewMode('generate');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Sketch could not be added as a reference');
@@ -888,7 +914,7 @@ export function useStudioState({
     codexModel, setCodexModel,
     agyModel, setAgyModel,
     openartModel, setOpenartModel,
-    world, setWorld, uploadWorldPicture,
+    selectedSettings, setSelectedSettings, settingUpload, setSettingUpload, uploadSettingPicture,
     animateStart, setAnimateStart,
     notice, setNotice,
     size, setSize,
@@ -935,6 +961,8 @@ export function useStudioState({
     creatingDrawer, setCreatingDrawer,
     refInputRefs,
     toggleSubject,
+    cycleReference,
+    removeReference,
     loadDrawers,
     uploadRefImage,
     deleteRefImage,
