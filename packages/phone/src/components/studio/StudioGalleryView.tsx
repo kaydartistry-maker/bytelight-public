@@ -2,8 +2,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Check, ChevronDown, Copy, Download, Folder, FolderPlus, Images,
-  Loader2, MessageSquare, MoreHorizontal, Tag, Trash2, X,
+  Film, Loader2, MessageSquare, MoreHorizontal, Play, Tag, Trash2, X,
 } from 'lucide-react';
+import { videoPosterSrc } from './openart';
 import { apiFetch } from '../../bytelight';
 import { cn } from '../../lib/utils';
 import { runPerItem } from '../../lib/per-item';
@@ -31,6 +32,8 @@ interface StudioGalleryViewProps {
   onGalleryChanged: () => void;
   /** Leave Studio for the chat message an item was posted in. */
   onJumpToMessage?: (threadId: string, messageId: string) => void;
+  /** Open Create on OpenArt video with this picture as the first frame. */
+  onAnimate?: (image: GeneratedImage) => void;
 }
 
 // Thirty a page because the grid is three wide and thirty is ten clean rows.
@@ -38,7 +41,15 @@ const PAGE_SIZE = 30;
 
 function mediaPreview(image: GeneratedImage, className: string) {
   if (image.mediaType === 'video') {
-    return <video src={image.src} className={className} muted playsInline preload="metadata" />;
+    // #t=0.1 makes Android WebView paint a real first frame instead of black.
+    return (
+      <>
+        <video src={videoPosterSrc(image.src)} className={className} muted playsInline preload="metadata" />
+        <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <span className="rounded-full bg-black/55 p-2 text-white shadow-lg"><Play className="h-4 w-4" fill="currentColor" /></span>
+        </span>
+      </>
+    );
   }
   return <img src={thumbSrc(image.src, 480)} alt={image.prompt} className={className} loading="lazy" />;
 }
@@ -55,6 +66,7 @@ export function StudioGalleryView({
   onDownload,
   onGalleryChanged,
   onJumpToMessage,
+  onAnimate,
 }: StudioGalleryViewProps) {
   // GET /api/studio/gallery takes no query and returns every item, newest first.
   // The gallery is fetched once and the folder and subject views are cut from it
@@ -465,6 +477,17 @@ export function StudioGalleryView({
             <div className="flex gap-2 overflow-x-auto">
               <button type="button" onClick={() => onUsePrompt(viewing)} disabled={!viewing.prompt} className="shrink-0 rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-40" style={{ backgroundColor: colors.accent, color: ACCENT_TEXT_COLOR_BY_THEME[themeMode] }}>Use prompt</button>
               <button type="button" onClick={() => onReuseSetup(viewing)} disabled={!viewing.prompt} className="shrink-0 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold disabled:opacity-40">Reuse setup</button>
+              {onAnimate && viewing.mediaType !== 'video' && (
+                <button
+                  type="button"
+                  onClick={() => { const image = viewing; setViewing(null); onAnimate(image); }}
+                  className="flex shrink-0 items-center gap-1 rounded-xl px-3 py-2 text-xs font-semibold"
+                  style={{ backgroundColor: 'rgba(255,122,198,.18)', color: '#ff9ad6' }}
+                  title="Turn this picture into a short clip on OpenArt"
+                >
+                  <Film className="h-3.5 w-3.5" /> Animate this
+                </button>
+              )}
               <button type="button" onClick={() => void copyPrompt(viewing)} disabled={!viewing.prompt} className="shrink-0 rounded-xl bg-white/10 p-2.5 disabled:opacity-40" title="Copy prompt and settings"><Copy className="h-4 w-4" /></button>
               {onJumpToMessage && viewing.threadId && viewing.messageId && (
                 <button

@@ -2,6 +2,8 @@
 import type { ChangeEvent, MouseEvent, MutableRefObject, RefObject, TouchEvent } from 'react';
 import type { ThemeColors, ThemeConfig } from '../../lib/theme';
 import type { OneOffRef } from './one-off-refs';
+import type { OpenArtCatalog } from './openart';
+import type { AnimateStart, WorldPick } from './use-studio-state';
 
 export type ThemeMode = 'light' | 'dark';
 export type ViewMode = 'generate' | 'edit' | 'draw' | 'refs' | 'settings';
@@ -107,6 +109,21 @@ export interface GenerationControlsProps extends StudioPanelProps {
   enhancing: boolean;
   handleEnhance: () => void;
   error: string | null;
+  /** OpenArt's live catalog and the owner's starred models. */
+  openart: {
+    catalog: OpenArtCatalog | null;
+    loading: boolean;
+    reload: (refresh?: boolean) => Promise<OpenArtCatalog | null>;
+    favorites: string[];
+    toggleFavorite: (id: string) => void;
+  };
+  world: WorldPick;
+  setWorld: (w: WorldPick) => void;
+  uploadWorldPicture: (file: File) => Promise<void>;
+  animateStart: AnimateStart | null;
+  setAnimateStart: (a: AnimateStart | null) => void;
+  /** A plain note from the last finished render (e.g. pictures left out). */
+  notice: string | null;
 }
 
 export interface GenerationResultsProps extends StudioPanelProps {

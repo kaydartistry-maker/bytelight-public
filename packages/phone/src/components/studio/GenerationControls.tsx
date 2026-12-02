@@ -2,12 +2,27 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Sparkles, Loader2, Plus, X, User, Palette, Wand2, Star } from 'lucide-react';
+import { Sparkles, Loader2, Plus, X, User, Palette, Wand2, Star, ChevronRight, Film, Mountain } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { apiFetch } from '../../bytelight';
 import type { Look } from './spellbook/shared';
 import type { Backend, GenerationControlsProps } from './types';
-import { ACCENT_TEXT_COLOR_BY_THEME, CODEX_MODELS, ANTIGRAVITY_MODELS, OPENART_MODELS, SIZE_PRESETS, MIN_DIMENSION, MAX_DIMENSION, clampDimension } from './constants';
+import { ACCENT_TEXT_COLOR_BY_THEME, CODEX_MODELS, ANTIGRAVITY_MODELS, SIZE_PRESETS, MIN_DIMENSION, MAX_DIMENSION, clampDimension } from './constants';
+import { OpenArtModelSheet } from './OpenArtModelSheet';
+import {
+  hasSound, isNewModel, parseOpenArtKey, pickMode, priceLine, useOpenArtRefLimit, usesFaces,
+} from './openart';
+import { thumbSrc } from '../../lib/thumb';
+
+/** How many pictures a render would send, as the house counts them: up to
+ *  two per subject for pictures (one for video), one-offs, start, world. */
+export function countRenderRefs(opts: {
+  subjectRefCounts: number[]; oneOffs: number; world: boolean; start: boolean; media: 'image' | 'video';
+}): number {
+  const perSubject = opts.media === 'video' ? 1 : 2;
+  const cast = opts.subjectRefCounts.reduce((n, c) => n + Math.min(perSubject, c), 0);
+  return Math.min(8, (opts.start ? 1 : 0) + cast + opts.oneOffs) + (opts.world ? 1 : 0);
+}
 
 const BACKEND_BUTTONS: ReadonlyArray<{ key: Backend; label: string }> = [
   { key: 'codex', label: 'Codex' },
@@ -109,7 +124,39 @@ export function GenerationControls({
   generating, handleGenerate,
   enhancing, handleEnhance,
   error,
+  openart, world, setWorld, uploadWorldPicture, animateStart, setAnimateStart, notice,
 }: GenerationControlsProps) {
+  const [showModelSheet, setShowModelSheet] = useState(false);
+  const pickedKey = parseOpenArtKey(openartModel);
+  const catalog = openart.catalog;
+  const pickedModel = pickedKey ? catalog?.models.find((m) => m.id === pickedKey.id) ?? null : null;
+  const media = pickedKey?.media ?? 'image';
+  const animating = !!animateStart && media === 'video';
+  const refCount = countRenderRefs({
+    subjectRefCounts: selectedSubjects.map((slug) => drawers.find((d) => d.slug === slug)?.refs.length ?? 0),
+    oneOffs: oneOffRefs.length,
+    world: !!world,
+    start: animating,
+    media,
+  });
+  const mode = pickedModel ? pickMode(pickedModel, media, refCount > 0, animating ? 'image2video' : undefined) : null;
+  const refLimit = useOpenArtRefLimit(backend === 'openart' ? pickedModel?.id ?? null : null, mode?.mode ?? null);
+  const cost = backend === 'openart' && mode ? mode.credits : null;
+  const balance = catalog?.balance ?? null;
+  const worldName = world?.kind === 'drawer'
+    ? drawers.find((d) => d.slug === world.slug)?.label ?? world.slug
+    : world?.kind === 'upload' ? world.ref.name : null;
+  let refNote: string | null = null;
+  if (backend === 'openart' && pickedModel && mode) {
+    if (refCount > 0 && mode.mode.startsWith('text2')) {
+      refNote = `${pickedModel.name} doesn't take pictures for ${media === 'video' ? 'video' : 'this'}, so your references will be left out.`;
+    } else if (refLimit && refLimit.startFrameOnly && world && refCount > 1) {
+      refNote = `${pickedModel.name} starts from one picture, so the world picture will be left out.`;
+    } else if (refLimit && refCount > refLimit.maxRefs) {
+      refNote = `${pickedModel.name} takes up to ${refLimit.maxRefs} picture${refLimit.maxRefs === 1 ? '' : 's'}; ${refCount - refLimit.maxRefs} will be left out${world ? ' (the world picture stays)' : ''}.`;
+    }
+  }
+  const needsPicture = backend === 'openart' && pickedModel && !mode;
   // Refetch each time the picker opens, so a look made a moment ago shows up.
   const looks = useCreateLooks(showStylePicker);
   const favorites = useMemo(() => looks.filter((l) => l.favorite), [looks]);
@@ -184,27 +231,52 @@ export function GenerationControls({
         </div>
       )}
 
-      {/* Model Picker (OpenArt — images and video) */}
+      {/* OpenArt: credits + model sheet */}
       {backend === 'openart' && (
-        <div>
-          <label className={cn("block text-xs font-medium mb-1.5 uppercase tracking-wide", colors.textMuted)}>OpenArt Model</label>
-          <select
-            value={openartModel}
-            onChange={(e) => setOpenartModel(e.target.value)}
-            className={cn("w-full px-3 py-2 rounded-lg border text-sm", colors.panelBg, colors.panelBorder, colors.textMain, "focus:outline-none focus:ring-2")}
-            style={{ '--tw-ring-color': colors.accent } as CSSProperties}
-          >
-            <optgroup label="Images">
-              {OPENART_MODELS.filter(m => m.media === 'image').map(m => (
-                <option key={m.key} value={m.key}>{m.name} — {m.desc}</option>
-              ))}
-            </optgroup>
-            <optgroup label="Video">
-              {OPENART_MODELS.filter(m => m.media === 'video').map(m => (
-                <option key={m.key} value={m.key}>{m.name} — {m.desc}</option>
-              ))}
-            </optgroup>
-          </select>
+        <div className="space-y-2">
+          <div className={cn('flex items-center justify-between rounded-xl border px-3 py-2 text-sm', colors.panelBorder)}>
+            <span className={colors.textMuted}>Your credits</span>
+            <span className="font-semibold" style={{ color: '#f5c96a' }}>
+              {balance !== null ? `${balance.toLocaleString()} ✦` : catalog?.stale ? 'unknown' : '…'}
+              {catalog?.plan ? <span className={cn('ml-1 font-normal', colors.textMuted)}>{catalog.plan}</span> : null}
+            </span>
+          </div>
+          <div>
+            <label className={cn("block text-xs font-medium mb-1.5 uppercase tracking-wide", colors.textMuted)}>OpenArt Model</label>
+            <button type="button" onClick={() => setShowModelSheet(true)}
+              className={cn('flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left')}
+              style={{ borderColor: colors.accent }}>
+              <span className="min-w-0 flex-1">
+                <span className={cn('block text-sm font-semibold', colors.textMain)}>
+                  {pickedModel?.name ?? pickedKey?.id ?? 'Pick a model'}
+                  {pickedModel && isNewModel(pickedModel.id) && <span className="ml-1 rounded-md px-1.5 py-px align-middle text-[9px] font-bold uppercase" style={{ background: 'rgba(255,122,198,.9)', color: '#2a0d1f' }}>New</span>}
+                </span>
+                <span className={cn('block truncate text-xs', colors.textMuted)}>
+                  {media === 'video' ? 'Video' : 'Pictures'}
+                  {pickedModel ? ` · ${pickedModel.description}` : ''}
+                  {pickedModel && media === 'video' && hasSound(pickedModel) ? ' · sound' : ''}
+                  {pickedModel && usesFaces(pickedModel, media) ? '' : pickedModel ? ' · no faces' : ''}
+                </span>
+              </span>
+              {pickedModel && (
+                <span className="shrink-0 text-right text-xs font-semibold" style={{ color: '#f5c96a' }}>
+                  {priceLine(pickedModel, media).base ?? '–'} ✦
+                  {priceLine(pickedModel, media).withRefs !== null && <span className={cn('block text-[10px] font-normal', colors.textMuted)}>{priceLine(pickedModel, media).withRefs} w/ refs</span>}
+                </span>
+              )}
+              <ChevronRight className={cn('h-4 w-4 shrink-0', colors.textMuted)} />
+            </button>
+          </div>
+          {animateStart && (
+            <div className={cn('flex items-center gap-2 rounded-xl border p-2', colors.panelBorder)}>
+              <img src={thumbSrc(animateStart.src, 256)} alt="" className="h-12 w-12 rounded-lg object-cover" />
+              <div className="min-w-0 flex-1 text-xs">
+                <div className={cn('flex items-center gap-1 font-semibold', colors.textMain)}><Film className="h-3.5 w-3.5" /> Animate this picture</div>
+                <div className={colors.textMuted}>{media === 'video' ? 'It becomes the first frame of the clip.' : 'Pick a Video model to animate it.'}</div>
+              </div>
+              <button type="button" onClick={() => setAnimateStart(null)} className={cn('rounded-full p-1.5', colors.textMuted)} title="Stop animating this picture"><X className="h-4 w-4" /></button>
+            </div>
+          )}
         </div>
       )}
 
@@ -294,6 +366,36 @@ export function GenerationControls({
           )}
         </div>
       )}
+
+      {/* World / background: any drawer (places, cars, anything) or a one-off upload */}
+      <div>
+        <div className="flex items-center justify-between mb-1.5">
+          <label className={cn('flex items-center gap-1 text-xs font-medium uppercase tracking-wide', colors.textMuted)}><Mountain className="h-3.5 w-3.5" /> World / background</label>
+          {worldName && <span className={cn('text-[10px]', colors.textMuted)}>{worldName}</span>}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" onClick={() => setWorld(null)}
+            className={cn('rounded-full border px-2 py-1 text-xs', !world ? 'border-current' : cn(colors.panelBorder, colors.textMuted))}
+            style={!world ? { borderColor: colors.accent, color: colors.accent } : undefined}>None</button>
+          {drawers.filter((d) => d.refs.length > 0).map((d) => {
+            const on = world?.kind === 'drawer' && world.slug === d.slug;
+            return (
+              <button key={d.slug} type="button" onClick={() => setWorld(on ? null : { kind: 'drawer', slug: d.slug })}
+                className={cn('rounded-full border px-2 py-1 text-xs', on ? 'border-current' : cn(colors.panelBorder, colors.textMuted))}
+                style={on ? { borderColor: colors.accent, color: colors.accent } : undefined}>
+                {d.emoji && <span className="mr-0.5">{d.emoji}</span>}{d.label}
+              </button>
+            );
+          })}
+          <label className={cn('flex cursor-pointer items-center gap-1 rounded-full border px-2 py-1 text-xs', world?.kind === 'upload' ? 'border-current' : cn(colors.panelBorder, colors.textMuted))}
+            style={world?.kind === 'upload' ? { borderColor: colors.accent, color: colors.accent } : undefined}>
+            <Plus className="h-3 w-3" /> {world?.kind === 'upload' ? world.ref.name : 'Upload one'}
+            <input type="file" accept="image/*" className="sr-only"
+              onChange={(event) => { const f = event.target.files?.[0]; if (f) void uploadWorldPicture(f); event.target.value = ''; }} />
+          </label>
+        </div>
+        {world && <p className={cn('mt-1 text-[11px]', colors.textMuted)}>Sent as the setting the scene happens in, not as a person.</p>}
+      </div>
 
       <div>
         <div className="flex items-center justify-between mb-1.5">
@@ -405,10 +507,36 @@ export function GenerationControls({
         className={cn("w-full py-3 rounded-xl font-semibold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2")}
         style={{ backgroundColor: colors.accent, color: ACCENT_TEXT_COLOR_BY_THEME[themeMode] }}
       >
-        {generating ? <><Loader2 className="w-4 h-4 animate-spin" />Queue another</> : <><Sparkles className="w-4 h-4" />Generate</>}
+        {generating ? <><Loader2 className="w-4 h-4 animate-spin" />Queue another</> : <><Sparkles className="w-4 h-4" />{animating ? 'Animate' : media === 'video' && backend === 'openart' ? 'Make the clip' : 'Generate'}</>}
       </button>
+      {backend === 'openart' && (cost !== null || needsPicture) && (
+        <p className={cn('-mt-2 text-center text-[11px]', colors.textMuted)}>
+          {needsPicture
+            ? `${pickedModel?.name} needs a picture to start from: pick a reference subject or add one.`
+            : `Costs ${cost} ✦${refCount > 0 && !mode?.mode.startsWith('text2') ? ' with references' : ''}${balance !== null && cost !== null ? ` · you'll have ${(balance - cost).toLocaleString()} left` : ''}${mode?.affordable === false ? ' · not enough credits' : ''}`}
+        </p>
+      )}
+      {refNote && <p className="-mt-1 text-center text-[11px]" style={{ color: '#f5c96a' }}>{refNote}</p>}
+      {notice && <p className={cn('text-center text-[11px]', colors.textMuted)}>{notice}</p>}
 
       {error && <div className="text-sm text-center py-2 px-3 rounded-lg" style={{ color: '#ff6b6b' }}>{error}</div>}
+
+      <AnimatePresence>
+        {showModelSheet && (
+          <OpenArtModelSheet
+            colors={colors}
+            catalog={catalog}
+            loading={openart.loading}
+            favorites={openart.favorites}
+            toggleFavorite={openart.toggleFavorite}
+            selected={pickedKey}
+            initialMedia={media}
+            onPick={(m, id) => setOpenartModel(`${m}:${id}`)}
+            onClose={() => setShowModelSheet(false)}
+            onRefresh={() => { void openart.reload(true); }}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

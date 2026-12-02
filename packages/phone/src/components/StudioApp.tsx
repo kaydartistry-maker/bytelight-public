@@ -30,6 +30,7 @@ import { RecentGalleryRail } from './studio/RecentGalleryRail';
 import { StudioGalleryView } from './studio/StudioGalleryView';
 import { StudioSettingsPanel } from './studio/StudioSettingsPanel';
 import { ZoomableImage } from './ZoomableImage';
+import { openartKey, pickAnimateModel, useOpenArtCatalog } from './studio/openart';
 
 export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: StudioAppProps) {
   const colors = themeConfig[themeMode];
@@ -44,6 +45,9 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
     codexModel, setCodexModel,
     agyModel, setAgyModel,
     openartModel, setOpenartModel,
+    world, setWorld, uploadWorldPicture,
+    animateStart, setAnimateStart,
+    notice,
     size, setSize,
     customWidth, setCustomWidth,
     customHeight, setCustomHeight,
@@ -105,6 +109,26 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
     openartModels: OPENART_MODELS,
     sizePresets: SIZE_PRESETS,
   });
+
+  // The live catalog loads when OpenArt is the engine, or when the gallery
+  // could ask for it (Animate this).
+  const openart = useOpenArtCatalog(backend === 'openart' || section === 'gallery');
+
+  /** Gallery "Animate this": Create opens on OpenArt video with the picture
+   *  as the first frame. The model is the owner's starred video model that can start
+   *  from a picture, else the first such model in OpenArt's order (never
+   *  picked by price). */
+  const animateThis = useCallback(async (image: GeneratedImage) => {
+    const catalog = openart.catalog ?? await openart.reload();
+    const model = catalog ? pickAnimateModel(catalog.models, openart.favorites) : null;
+    setBackend('openart');
+    setOpenartModel(openartKey('video', model?.id ?? 'pixverseV6'));
+    setAnimateStart({ filename: image.id, src: image.src });
+    setPrompt(image.sourcePrompt ?? image.prompt ?? '');
+    setViewMode('generate');
+    setSection('create');
+    window.setTimeout(() => document.getElementById('bytelight-studio-prompt')?.focus(), 80);
+  }, [openart, setBackend, setOpenartModel, setAnimateStart, setPrompt, setViewMode]);
 
   const focusPrompt = () => {
     window.setTimeout(() => document.getElementById('bytelight-studio-prompt')?.focus(), 80);
@@ -349,6 +373,13 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
             enhancing={enhancing}
             handleEnhance={handleEnhance}
             error={error}
+            openart={openart}
+            world={world}
+            setWorld={setWorld}
+            uploadWorldPicture={uploadWorldPicture}
+            animateStart={animateStart}
+            setAnimateStart={setAnimateStart}
+            notice={notice}
           />
           <GenerationResults
             colors={colors}
@@ -428,6 +459,7 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
           onDownload={handleDownload}
           onGalleryChanged={() => { void reloadRecent().catch(() => undefined); }}
           onJumpToMessage={onJumpToMessage}
+          onAnimate={(image) => { void animateThis(image); }}
         />
       )}
 

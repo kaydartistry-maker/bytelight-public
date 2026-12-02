@@ -6,6 +6,13 @@ import { galleryItemToImage } from './gallery-utils';
 import { saveHref } from '../../lib/download';
 import type { ViewMode, Backend, AspectRatioValue, DrawTool, GeneratedImage, StudioFolder, RefDrawer, UseStudioStateParams } from './types';
 import { MAX_ONE_OFF_REFS, oneOffUploadError, parseOneOffRef, type OneOffRef } from './one-off-refs';
+import { openartKey, parseOpenArtKey } from './openart';
+
+/** The world / background picture for a render: one reference drawer, or
+ *  one picture uploaded just for this render. */
+export type WorldPick = { kind: 'drawer'; slug: string } | { kind: 'upload'; ref: OneOffRef } | null;
+/** A gallery picture Create was opened with by "Animate this". */
+export interface AnimateStart { filename: string; src: string }
 
 export function useStudioState({
   themeMode,
@@ -38,10 +45,18 @@ export function useStudioState({
       return saved && antigravityModels.some(m => m.id === saved) ? saved : fallback;
     } catch { return fallback; }
   });
-  // OpenArt model state — holds the picker key (kling appears once per media)
+  // OpenArt model state — "media:id" (kling-3-omni makes both). A key saved
+  // by the old hand-typed picker is read through parseOpenArtKey.
   const [openartModel, setOpenartModel] = useState(() => {
-    try { return localStorage.getItem('bytelight-studio-openart-model') || openartModels[0].key; } catch { return openartModels[0].key; }
+    const fallback = openartKey(openartModels[0].media, openartModels[0].id);
+    try {
+      const parsed = parseOpenArtKey(localStorage.getItem('bytelight-studio-openart-model'));
+      return parsed ? openartKey(parsed.media, parsed.id) : fallback;
+    } catch { return fallback; }
   });
+  const [world, setWorld] = useState<WorldPick>(null);
+  const [animateStart, setAnimateStart] = useState<AnimateStart | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   // Backend state persistence
   const [backend, setBackendState] = useState<Backend>(() => {
     try { return (localStorage.getItem('bytelight-studio-backend') as Backend) || 'codex'; } catch { return 'codex'; }
@@ -106,7 +121,7 @@ export function useStudioState({
   const [creatingDrawer, setCreatingDrawer] = useState(false);
   const refInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
-  const currentOpenartModel = openartModels.find(m => m.key === openartModel);
+  const currentOpenartModel = parseOpenArtKey(openartModel);
 
   const reloadRecent = useCallback(async () => {
     const response = await apiFetch('/api/studio/gallery');
@@ -179,6 +194,7 @@ export function useStudioState({
               aspectRatio: job.aspectRatio || undefined,
               mediaType: job.mediaType || 'image',
             };
+            if (Array.isArray(job.notes) && job.notes.length) setNotice(job.notes.join(' '));
             setHistory(prev => {
               // Don't add if already in history (by id/filename)
               if (prev.some(img => img.id === newImage.id)) return prev;
@@ -291,6 +307,23 @@ export function useStudioState({
       if (failures.length) setError(failures.join(' · '));
     });
   };
+  // The world picture can be a one-off upload: same staging route as the
+  // one-off references, held in its own slot.
+  const uploadWorldPicture = async (file: File) => {
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const response = await apiFetch('/api/studio/one-off-refs', { method: 'POST', body: form });
+      const data: unknown = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(oneOffUploadError(data));
+      const reference = parseOneOffRef(file.name, data);
+      if (!reference) throw new Error('Upload returned no token');
+      setWorld({ kind: 'upload', ref: reference });
+    } catch (cause) {
+      setError(`${file.name}: ${cause instanceof Error ? cause.message : 'World picture upload failed.'}`);
+    }
+  };
+
   const replaceOneOffRefs = (refs: OneOffRef[]) => {
     oneOffRefsRef.current = refs.slice(0, MAX_ONE_OFF_REFS);
     setOneOffRefs(oneOffRefsRef.current);
@@ -490,6 +523,8 @@ export function useStudioState({
   const handleGenerate = async () => {
     if (!prompt.trim()) return;
     setError(null);
+    setNotice(null);
+    const animating = backend === 'openart' && animateStart && currentOpenartModel?.media === 'video';
 
     try {
       // Every backend runs through our async job pipeline. Submit and return
@@ -510,6 +545,10 @@ export function useStudioState({
           ...(backend === 'antigravity' ? { agyModel } : {}),
           ...(backend === 'openart' && currentOpenartModel
             ? { openartModel: currentOpenartModel.id, openartMedia: currentOpenartModel.media }
+            : {}),
+          ...(animating ? { galleryRefs: [animateStart.filename], openartMode: 'image2video' } : {}),
+          ...(world
+            ? { world: world.kind === 'drawer' ? { drawer: world.slug } : { oneOffRef: world.ref.token } }
             : {}),
           ...(size === 'custom' ? { customWidth: clampDimension(customWidth), customHeight: clampDimension(customHeight) } : {}),
         }),
@@ -579,9 +618,9 @@ export function useStudioState({
       if (img.backend === 'codex') setCodexModel(img.model);
       else if (img.backend === 'antigravity') setAgyModel(img.model);
       else if (img.backend === 'openart') {
-        // Meta stores the OpenArt model id; the picker keys on id + media
-        const match = openartModels.find(m => m.id === img.model && (!img.mediaType || m.media === img.mediaType));
-        if (match) setOpenartModel(match.key);
+        // Meta stores the OpenArt model id; the picker keys on media + id.
+        // Any catalog id is fine now, not only the July list.
+        setOpenartModel(openartKey(img.mediaType === 'video' ? 'video' : 'image', img.model));
       }
     }
     const replayDrawers = img.referenceDrawers ?? img.references ?? [];
@@ -844,6 +883,9 @@ export function useStudioState({
     codexModel, setCodexModel,
     agyModel, setAgyModel,
     openartModel, setOpenartModel,
+    world, setWorld, uploadWorldPicture,
+    animateStart, setAnimateStart,
+    notice, setNotice,
     size, setSize,
     customWidth, setCustomWidth,
     customHeight, setCustomHeight,
