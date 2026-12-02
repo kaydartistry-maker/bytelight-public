@@ -84,13 +84,21 @@ export function cancelTrigger(id: string): boolean {
   return result.changes > 0;
 }
 
-export function listTriggers(kind?: 'impulse' | 'watcher'): Trigger[] {
+/** A one-time trigger (impulse) that fired leaves the list a week later.
+ *  It is hidden, not deleted: promises still point at their trigger by id.
+ *  Watchers are recurring and always stay. */
+export const FIRED_IMPULSE_KEEP_DAYS = 7;
+
+export function listTriggers(kind?: 'impulse' | 'watcher', now: Date = new Date()): Trigger[] {
+  const cutoff = new Date(now.getTime() - FIRED_IMPULSE_KEEP_DAYS * 86_400_000).toISOString();
+  const visible = `status != 'cancelled'
+    AND NOT (kind = 'impulse' AND status = 'fired' AND COALESCE(fired_at, last_fired_at, created_at) < ?)`;
   if (kind) {
-    const stmt = getDb().prepare("SELECT * FROM triggers WHERE kind = ? AND status != 'cancelled' ORDER BY created_at DESC");
-    return stmt.all(kind) as unknown as Trigger[];
+    const stmt = getDb().prepare(`SELECT * FROM triggers WHERE kind = ? AND ${visible} ORDER BY created_at DESC`);
+    return stmt.all(kind, cutoff) as unknown as Trigger[];
   }
-  const stmt = getDb().prepare("SELECT * FROM triggers WHERE status != 'cancelled' ORDER BY created_at DESC");
-  return stmt.all() as unknown as Trigger[];
+  const stmt = getDb().prepare(`SELECT * FROM triggers WHERE ${visible} ORDER BY created_at DESC`);
+  return stmt.all(cutoff) as unknown as Trigger[];
 }
 
 /** Rewrite a trigger's conditions (status_clears arming itself). */
