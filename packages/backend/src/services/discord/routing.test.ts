@@ -27,3 +27,11 @@ test('a room thread is named for its server and room, a DM for the person', () =
   assert.equal(roomThreadName({ channelId: 'c', guildId: 'g', channelName: 'general' }), '#general');
   assert.equal(roomThreadName({ channelId: 'd', guildId: null, dmName: 'Wren' }), 'DM · Wren');
 });
+
+test("a friend's DM gets its own room in every mode; the operator's own DM follows the mode", () => {
+  for (const mode of ['home', 'one', 'per-room'] as const) {
+    assert.equal(routeKind(mode, 'd1', [], true), 'room', mode);
+  }
+  assert.equal(routeKind('one', 'd1', [], false), 'one');
+  assert.equal(routeKind('home', 'd1', [], false), 'home');
+});

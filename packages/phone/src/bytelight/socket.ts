@@ -267,7 +267,16 @@ function handleMessage(event: MessageEvent): void {
     case 'message_edited':
       setState((st) => ({
         messages: st.messages.map((m) =>
-          m.id === msg.messageId ? { ...m, content: msg.newContent, edited_at: msg.editedAt } : m,
+          m.id === msg.messageId
+            ? {
+                ...m,
+                content: msg.newContent,
+                edited_at: msg.editedAt,
+                // A house-side tidy rewrites the reply's stored segments too, and
+                // the bubble draws from those when it has them.
+                ...(Array.isArray(msg.segments) ? { metadata: { ...(m.metadata ?? {}), segments: msg.segments } } : {}),
+              }
+            : m,
         ),
       }));
       break;

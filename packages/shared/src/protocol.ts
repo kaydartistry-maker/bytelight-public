@@ -54,7 +54,7 @@ export type ClientMessage =
 export type ServerMessage =
   | { type: 'message'; message: Message }
   | { type: 'message_ack'; clientId: string; messageId: string; threadId: string; status: 'accepted' | 'duplicate' }
-  | { type: 'message_edited'; messageId: string; newContent: string; editedAt: string }
+  | { type: 'message_edited'; messageId: string; newContent: string; editedAt: string; segments?: unknown[] }
   | { type: 'message_deleted'; messageId: string }
   // companionId/turnId (Slice 4A): identify which companion's turn a stream
   // belongs to and which dispatch turn produced it, so multiple companions

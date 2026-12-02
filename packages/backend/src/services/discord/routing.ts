@@ -6,6 +6,9 @@
 //   per-room  — Each room its own thread; a DM gets its own too.
 //
 // Rooms on the keep-their-own list get their own thread whatever the mode.
+// So does a DM from anyone but the operator: a private conversation with a
+// friend never sits mixed in with the server talk. The operator's own DM
+// follows the mode.
 // Threads this makes are remembered by id in config, so renaming one in the
 // app keeps it; an archived or deleted one is simply made again.
 
@@ -45,10 +48,18 @@ export interface DiscordPlace {
   guildName?: string;
   /** For a DM: the person on the other side. */
   dmName?: string;
+  /** Whether the operator sent it. */
+  fromOwner?: boolean;
 }
 
 /** Pure: which kind of thread a message from this place goes to. */
-export function routeKind(mode: DiscordRouting, channelId: string, ownRooms: readonly string[]): 'home' | 'one' | 'room' {
+export function routeKind(
+  mode: DiscordRouting,
+  channelId: string,
+  ownRooms: readonly string[],
+  friendDm = false,
+): 'home' | 'one' | 'room' {
+  if (friendDm) return 'room';
   if (ownRooms.includes(channelId)) return 'room';
   if (mode === 'per-room') return 'room';
   if (mode === 'one') return 'one';
@@ -88,7 +99,8 @@ function makeThread(name: string, key: string, registry?: Broadcaster): Thread {
 
 /** The thread a Discord message lands in, made if it doesn't exist yet. */
 export function discordThreadFor(place: DiscordPlace, registry?: Broadcaster): Thread {
-  const kind = routeKind(getDiscordRouting(), place.channelId, getOwnThreadChannels());
+  const friendDm = !place.guildId && !place.fromOwner;
+  const kind = routeKind(getDiscordRouting(), place.channelId, getOwnThreadChannels(), friendDm);
   if (kind === 'room') {
     return liveThread(getConfig(roomKey(place.channelId))) ?? makeThread(roomThreadName(place), roomKey(place.channelId), registry);
   }

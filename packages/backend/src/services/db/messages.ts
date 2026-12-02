@@ -289,13 +289,18 @@ export function searchMessages(params: {
 }
 
 /** Companion rows written in a thread at or after a moment (oldest first). */
-export function listCompanionMessagesSince(threadId: string, sinceIso: string): Array<{ id: string; content: string }> {
+export function listCompanionMessagesSince(threadId: string, sinceIso: string): Array<{ id: string; content: string; metadata: string | null }> {
   return getDb().prepare(
-    "SELECT id, content FROM messages WHERE thread_id = ? AND role = 'companion' AND deleted_at IS NULL AND created_at >= ? ORDER BY sequence ASC"
-  ).all(threadId, sinceIso) as Array<{ id: string; content: string }>;
+    "SELECT id, content, metadata FROM messages WHERE thread_id = ? AND role = 'companion' AND deleted_at IS NULL AND created_at >= ? ORDER BY sequence ASC"
+  ).all(threadId, sinceIso) as Array<{ id: string; content: string; metadata: string | null }>;
 }
 
 /** Swap a row's text in place without marking it edited (house-side tidy, not a user edit). */
 export function replaceMessageContent(id: string, content: string): void {
   getDb().prepare('UPDATE messages SET content = ? WHERE id = ?').run(content, id);
+}
+
+/** Swap a row's metadata in place (house-side tidy of its stored segments). */
+export function replaceMessageMetadata(id: string, metadata: string): void {
+  getDb().prepare('UPDATE messages SET metadata = ? WHERE id = ?').run(metadata, id);
 }
