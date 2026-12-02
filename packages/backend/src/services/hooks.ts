@@ -1065,7 +1065,7 @@ if (h.digest) {
       '',
       'LIBRARY (reading along with her — you only ever see up to her bookmark):',
       `  ${SC} library status                          (what she is reading, which chapter, her shelf)`,
-      `  ${SC} library read [bookId] [chapter]         (the text she has reached; default: her current chapter, cut at her place)`,
+      `  ${SC} library read [bookId] [chapter] --reader <your slug>   (the text they have reached, cut at their place; a book they opened to you reads whole, at your own pace)`,
       `  ${SC} library note <bookId> <chapter> "<exact words from the page>" "<your note>" --as <your slug>`,
       '  A note appears underlined in her margin. Quote the page exactly. Never guess or hint at what comes after her place.',
       '',

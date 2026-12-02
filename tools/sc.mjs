@@ -492,9 +492,13 @@ switch (cmd) {
     if (sub === 'status') {
       await post('library', { action: 'status' });
     } else if (sub === 'read') {
+      // --reader <slug> keeps your own place (it shows on the owner's shelf card).
       const body = { action: 'read' };
-      if (args[1]) body.bookId = Number(args[1]);
-      if (args[2]) body.chapter = Number(args[2]);
+      const pos = args.slice(1).filter((v, i, a) => !v.startsWith('--') && !(i > 0 && a[i - 1].startsWith('--')));
+      if (pos[0]) body.bookId = Number(pos[0]);
+      if (pos[1]) body.chapter = Number(pos[1]);
+      const reader = flagValue(args, '--reader');
+      if (reader) body.reader = reader;
       await post('library', body);
     } else if (sub === 'note') {
       if (!args[1] || !args[2] || !args[3] || !args[4]) {
@@ -506,7 +510,7 @@ switch (cmd) {
         quote: args[3], note: args[4], author: flagValue(args, '--as') || '',
       });
     } else {
-      console.log('Usage: sc library status | read [bookId] [chapter] | note <bookId> <chapter> "<quote>" "<note>" --as <slug>');
+      console.log('Usage: sc library status | read [bookId] [chapter] [--reader <slug>] | note <bookId> <chapter> "<quote>" "<note>" --as <slug>');
     }
     break;
   }
