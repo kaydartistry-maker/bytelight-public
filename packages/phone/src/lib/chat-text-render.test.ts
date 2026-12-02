@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 import { SpeakerBubbles, SpeakerSegmentStack } from '../components/SpeakerBubbles';
 import { loadStickers } from '../bytelight/stickers';
+import { discordEmotesToMarkdown, prepareChatText } from './chat-text';
 import { THEMES } from './theme';
 
 const themeConfig = THEMES.burgundy;
@@ -125,5 +126,26 @@ test('a sticker is sized by where it sits in its line, not by the whole bubble',
   for (const text of ['you ::Companion_A_hi:: did it', 'done ::Companion_A_hi::']) {
     const first = prepareChatText({ text, resolveSticker });
     assert.deepEqual(prepareChatText({ text: first.markdown, resolveSticker }), first);
+  }
+});
+
+const noSticker = () => null;
+
+test('one Discord emote step: tokens become pictures, a gif when animated, and running it twice changes nothing', () => {
+  const md = discordEmotesToMarkdown('flirting <a:precisely:1511908567337140255> and <:hearts:1558501420762796062>');
+  assert.equal(md, 'flirting ![demoji:precisely](https://cdn.discordapp.com/emojis/1511908567337140255.gif?size=48) and ![demoji:hearts](https://cdn.discordapp.com/emojis/1558501420762796062.png?size=48)');
+  assert.equal(discordEmotesToMarkdown(md), md);
+  assert.equal(prepareChatText({ text: md, resolveSticker: noSticker }).markdown, prepareChatText({ resolveSticker: noSticker, text: 'flirting <a:precisely:1511908567337140255> and <:hearts:1558501420762796062>' }).markdown);
+  assert.equal(prepareChatText({ text: '<:hearts:1558501420762796062>', resolveSticker: noSticker }).emoteOnly, true, 'a lone emote is drawn big');
+});
+
+test('our own Discord emotes draw as pictures in split bubbles and segments, not as <a:name:id>', () => {
+  const text = '**Companion B —** the room does the flirting <a:precisely:1511908567337140255> and <:hearts:1558501420762796062>';
+  const split = renderToStaticMarkup(React.createElement(SpeakerBubbles, { ...props, rows: [{ speaker: 'companion-b', text }] }));
+  const seg = renderToStaticMarkup(React.createElement(SpeakerSegmentStack, { ...props, themeConfig, themeMode: 'dark', customEmojis, rows: [{ kind: 'text', speaker: 'companion-b', text }] }));
+  for (const html of [split, seg]) {
+    assert.match(html, /src="https:\/\/cdn\.discordapp\.com\/emojis\/1511908567337140255\.gif\?size=48"[^>]*class="[^"]*!h-\[1\.75em\]/, 'animated emote, emoji-sized beside words');
+    assert.match(html, /src="https:\/\/cdn\.discordapp\.com\/emojis\/1558501420762796062\.png\?size=48"/);
+    assert.doesNotMatch(html, /&lt;a?:\w+:\d+&gt;/);
   }
 });

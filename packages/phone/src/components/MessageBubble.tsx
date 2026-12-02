@@ -23,7 +23,7 @@ import { STANDARD_EMOJIS as EXTRA_EMOJIS } from '../lib/emoji';
 import type { VoiceCompanion } from '../lib/voices';
 import { saveToDevice } from '../lib/download';
 import { thumbSrc } from '../lib/thumb';
-import { prepareChatText, stickerSizeClass, stickerSrc } from '../lib/chat-text';
+import { discordEmotesToMarkdown, prepareChatText, stickerSizeClass, stickerSrc } from '../lib/chat-text';
 
 /**
  * A link in a message that points at something this house is serving. Nothing
@@ -295,11 +295,11 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
   // otherwise; the demoji: branch of the img renderer sizes them like
   // emotes). New ingests also resolve mentions server-side via cleanContent.
   // Our own replies in a Discord room are tidied server-side into the same
-  // <a:name:id> tokens (discord tidyStoredReplies), so draw those too.
+  // <a:name:id> tokens (discord tidyStoredReplies), so draw those too. The
+  // emote step is the shared one in lib/chat-text, which the split bubbles
+  // and segments also run.
   if ((message.via || /<a?:\w+:\d{17,20}>/.test(textContent)) && textContent.includes('<')) {
-    textContent = textContent
-      .replace(/<(a?):(\w+):(\d+)>/g, (_m, anim, name, id) =>
-        `![demoji:${name}](https://cdn.discordapp.com/emojis/${id}.${anim ? 'gif' : 'png'}?size=48)`)
+    textContent = discordEmotesToMarkdown(textContent)
       // Bridged Discord stickers — the gateway appends <dsticker:name:id.ext>
       // tokens (stickers aren't message content on Discord's side); unfold
       // them into the same sticker: img form house stickers use.

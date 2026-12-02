@@ -11,7 +11,7 @@ import type { MessageSegment } from '../bytelight';
 import { resolveStickerRef } from '../bytelight';
 import { coalesceThinkingSegments, isAuthoredThinking, plainThinkingText, thinkingTitle } from '../lib/thinking';
 import { CodeBlock } from './CodeBlock';
-import { prepareChatText, stickerSizeClass, stickerSrc } from '../lib/chat-text';
+import { discordEmoteName, prepareChatText, stickerSizeClass, stickerSrc } from '../lib/chat-text';
 import { groupToolRuns, isHiddenTool } from '../lib/tool-runs';
 import { ToolRun } from './ToolRun';
 
@@ -103,6 +103,19 @@ export function MessageSegments({ segments, themeConfig, themeMode, customEmojis
                             '!inline-block !w-auto object-contain',
                             stickerSizeClass(src),
                           )}
+                          referrerPolicy="no-referrer"
+                        />
+                      );
+                    }
+                    // A Discord emote (lib/chat-text discordEmotesToMarkdown), emoji-sized.
+                    const emote = discordEmoteName(alt);
+                    if (emote && src) {
+                      return (
+                        <img
+                          src={src}
+                          alt={`:${emote}:`}
+                          title={`:${emote}:`}
+                          className={cn('!inline-block !w-auto !my-0 mx-0.5 align-text-bottom rounded-sm object-contain', emoteSizeClass)}
                           referrerPolicy="no-referrer"
                         />
                       );

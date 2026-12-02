@@ -11,7 +11,7 @@ import { MessageSegments } from './MessageSegments';
 import type { MessageSegment } from '../bytelight';
 import type { CustomEmoji } from '../types';
 import { resolveStickerRef } from '../bytelight/stickers';
-import { prepareChatText, stickerSizeClass, stickerSrc } from '../lib/chat-text';
+import { discordEmoteName, prepareChatText, stickerSizeClass, stickerSrc } from '../lib/chat-text';
 
 // Per-speaker bubble stack — the visual carried over from the Svelte house
 // (MessageBubble.svelte speaker bubbles).
@@ -143,6 +143,14 @@ export function SpeakerBubbles({ rows, roster, colors, textColorClass, isLightTe
                     return <img src={stickerSrc(src)} alt={alt.slice('sticker:'.length)} referrerPolicy="no-referrer" className={cn(
                       '!inline-block !w-auto object-contain',
                       stickerSizeClass(src),
+                    )} />;
+                  }
+                  // A Discord emote (lib/chat-text discordEmotesToMarkdown), emoji-sized.
+                  const emote = discordEmoteName(alt);
+                  if (emote && src) {
+                    return <img src={src} alt={`:${emote}:`} title={`:${emote}:`} referrerPolicy="no-referrer" className={cn(
+                      '!inline-block !w-auto !my-0 mx-0.5 align-text-bottom rounded-sm object-contain',
+                      emoteOnly ? '!h-12' : '!h-[1.75em]',
                     )} />;
                   }
                   const code = alt?.startsWith('emoji:') ? alt.slice('emoji:'.length) : undefined;
