@@ -7,6 +7,7 @@ import {
   normalizeOpenArtCatalog,
   pickOpenArtMode,
   resetOpenArtCatalogCache,
+  isSignedOutError,
   shortDescription,
   staticOpenArtCatalog,
 } from './openart-catalog.js';
@@ -119,6 +120,17 @@ describe('getOpenArtCatalog', () => {
     assert.ok(c.models.some((m) => m.id === 'nano-banana-2-lite'));
     const kling = c.models.find((m) => m.id === 'kling-3-omni')!;
     assert.deepEqual(kling.media, ['image', 'video'], 'kling appears once with both media');
+  });
+
+  it('says plainly when the house has no OpenArt sign-in', async () => {
+    const c = await getOpenArtCatalog(async () => { throw new Error('OpenArt is not logged in — run `codex mcp login openart` first.'); });
+    assert.equal(c.stale, true);
+    assert.equal(c.signedOut, true);
+  });
+
+  it('a passing outage is not a sign-in problem', () => {
+    assert.equal(isSignedOutError('OpenArt MCP openart_model_list: HTTP 503.'), false);
+    assert.equal(isSignedOutError('OpenArt token refresh failed (400) — re-run `codex mcp login openart`.'), true);
   });
 
   it('keeps the last good live answer when a later read fails', async () => {

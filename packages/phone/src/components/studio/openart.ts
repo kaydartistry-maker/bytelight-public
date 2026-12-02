@@ -21,6 +21,8 @@ export interface OpenArtCatalog {
   plan: string | null;
   models: CatalogModel[];
   stale: boolean;
+  /** The house has no OpenArt sign-in; renders will fail until it's done. */
+  signedOut?: boolean;
   fetchedAt: number;
   upgradeUrl?: string;
   error?: string;

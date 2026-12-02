@@ -43,6 +43,8 @@ export interface OpenArtCatalog {
   models: CatalogModel[];
   /** True when this is the hand-typed fallback, not OpenArt's live answer. */
   stale: boolean;
+  /** True when the house has no OpenArt sign-in at all (not a hiccup). */
+  signedOut?: boolean;
   fetchedAt: number;
   upgradeUrl?: string;
   error?: string;
@@ -148,7 +150,11 @@ export function staticOpenArtCatalog(error?: string, now = Date.now()): OpenArtC
     for (const mode of modeNames) entry.modes.push({ media: s.media, mode, credits: s.credits, affordable: true });
     byId.set(s.id, entry);
   }
-  return { balance: null, plan: null, models: [...byId.values()], stale: true, fetchedAt: now, ...(error ? { error } : {}) };
+  return {
+    balance: null, plan: null, models: [...byId.values()], stale: true, fetchedAt: now,
+    ...(error ? { error } : {}),
+    ...(error && isSignedOutError(error) ? { signedOut: true } : {}),
+  };
 }
 
 export type OpenArtToolCaller = (name: string, args: Record<string, unknown>) => Promise<string>;
@@ -162,6 +168,12 @@ export function parseToolJson(text: string): Record<string, unknown> | null {
     try { return JSON.parse(t); } catch { /* keep looking */ }
   }
   return null;
+}
+
+/** The login errors image-gen raises when OpenArt has never been signed in
+ *  on this house (or the refresh token died), as opposed to a passing hiccup. */
+export function isSignedOutError(message: string): boolean {
+  return /not logged in|token refresh failed/i.test(message);
 }
 
 export const CATALOG_TTL_MS = 10 * 60 * 1000;

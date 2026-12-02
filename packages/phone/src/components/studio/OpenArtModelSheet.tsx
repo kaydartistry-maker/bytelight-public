@@ -104,7 +104,9 @@ export function OpenArtModelSheet({
           <div>
             <h2 className={cn('text-base font-semibold', colors.textMain)}>OpenArt models</h2>
             <p className={cn('text-[11px]', colors.textMuted)}>
-              {catalog?.stale
+              {catalog?.signedOut
+                ? 'OpenArt isn\'t signed in on the house yet, so renders here will fail. This is the older saved list until it is.'
+                : catalog?.stale
                 ? 'OpenArt didn\'t answer, so this is the older saved list. Prices may be out of date.'
                 : 'Live from OpenArt. New models show up on their own.'}
             </p>

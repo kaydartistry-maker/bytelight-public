@@ -237,7 +237,7 @@ export function GenerationControls({
           <div className={cn('flex items-center justify-between rounded-xl border px-3 py-2 text-sm', colors.panelBorder)}>
             <span className={colors.textMuted}>Your credits</span>
             <span className="font-semibold" style={{ color: '#f5c96a' }}>
-              {balance !== null ? `${balance.toLocaleString()} ✦` : catalog?.stale ? 'unknown' : '…'}
+              {balance !== null ? `${balance.toLocaleString()} ✦` : catalog?.signedOut ? 'not signed in' : catalog?.stale ? 'unknown' : '…'}
               {catalog?.plan ? <span className={cn('ml-1 font-normal', colors.textMuted)}>{catalog.plan}</span> : null}
             </span>
           </div>
