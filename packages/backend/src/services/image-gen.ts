@@ -30,6 +30,7 @@ import { residents } from './residents.js';
 import { getConfig, setConfig, getConfigBool, getConfigNumber, getDb } from './db.js';
 import { errMessage } from '../util/errors.js';
 import { MAX_STYLE_REFS, styleReferenceBlock, styleReferencePathBlock } from './style-reference.js';
+import { catalogModes, getOpenArtCatalog, pickOpenArtMode } from './openart-catalog.js';
 
 /** Engine tag recorded on usage_events for image generations. */
 export const IMAGE_GEN_ENGINE = 'image-gen';
@@ -528,6 +529,15 @@ export interface GenerateInput {
   agyModel?: string;
   openartModel?: string;
   openartMedia?: 'image' | 'video';
+  /** An explicit OpenArt mode ask (Animate this = image2video). Used when the
+   *  model offers it; otherwise the mode is picked from what it offers. */
+  openartMode?: string;
+  /** Gallery filenames used as references, first in line (Animate this: the
+   *  picture becomes the start frame). */
+  galleryRefs?: string[];
+  /** A world / background picture: one reference drawer (its first picture)
+   *  or one staged one-off upload. Sent as its own labelled reference. */
+  world?: { drawer?: string; oneOffRef?: string };
 }
 
 export interface GenerateResult {
@@ -538,6 +548,8 @@ export interface GenerateResult {
   mediaType?: 'image' | 'video';
   durationMs: number;
   costUsd: number;
+  /** Plain-words notes about what was adjusted (references trimmed, etc.). */
+  notes?: string[];
 }
 
 export class ImageGenError extends Error {}
@@ -559,30 +571,95 @@ function resolveSize(input: GenerateInput): { guidance: string; apiSize: string 
 
 const MAX_REFS_PER_SUBJECT = 2;
 
+/** A reference picture plus the words it is sent under. */
+export interface LabeledRef {
+  path: string;
+  label: string;
+  role: 'start' | 'subject' | 'extra' | 'world';
+}
+
+function findDrawer(raw: string) {
+  const name = String(raw).toLowerCase().trim();
+  const slug = sanitizeSlug(name);
+  return listDrawers().find(
+    (d) => d.slug === slug || d.label.toLowerCase() === name || slugifyDrawer(d.label) === slug,
+  );
+}
+
 async function resolveSubjectRefs(
   subjects: string[] | undefined,
   maxPerSubject = MAX_REFS_PER_SUBJECT,
-): Promise<string[]> {
+): Promise<LabeledRef[]> {
   if (!subjects || subjects.length === 0) return [];
-  const drawers = listDrawers();
-  const out: string[] = [];
+  const out: LabeledRef[] = [];
   for (const raw of subjects) {
-    const name = String(raw).toLowerCase().trim();
-    const slug = sanitizeSlug(name);
-    const match = drawers.find(
-      (d) => d.slug === slug || d.label.toLowerCase() === name || slugifyDrawer(d.label) === slug,
-    );
+    const match = findDrawer(raw);
     if (!match) continue;
-    out.push(...(await referencePaths(match.slug)).slice(0, maxPerSubject));
+    const paths = (await referencePaths(match.slug)).slice(0, maxPerSubject);
+    paths.forEach((path, i) => out.push({ path, label: i === 0 ? match.label : `${match.label} (${i + 1})`, role: 'subject' }));
   }
   return out;
 }
 
-async function resolveAllRefs(input: GenerateInput, maxPerSubject = MAX_REFS_PER_SUBJECT): Promise<string[]> {
+/** Gallery pictures named as references (images only), in order. */
+function resolveGalleryRefs(names: string[] | undefined): LabeledRef[] {
+  return (names ?? []).slice(0, 2)
+    .map((name) => join(GALLERY_DIR, basename(String(name))))
+    .filter((p) => IMAGE_EXTS.has(extname(p).toLowerCase()) && existsSync(p))
+    .map((path, i) => ({ path, label: i === 0 ? 'start frame' : 'reference picture', role: 'start' as const }));
+}
+
+/** The world / background picture, if one was picked and still exists. */
+export async function resolveWorldRef(world: GenerateInput['world']): Promise<LabeledRef | null> {
+  if (!world) return null;
+  if (world.oneOffRef) {
+    const p = join(STUDIO_UPLOADS_DIR, basename(String(world.oneOffRef)));
+    if (existsSync(p)) return { path: p, label: 'background setting', role: 'world' };
+  }
+  if (world.drawer) {
+    const match = findDrawer(world.drawer);
+    if (match) {
+      const first = (await referencePaths(match.slug))[0];
+      if (first) return { path: first, label: 'background setting', role: 'world' };
+    }
+  }
+  return null;
+}
+
+/** Every reference for a render, labelled: start pictures, the cast, extra
+ *  and one-off pictures (capped at 8), then the world picture last. */
+export async function resolveLabeledRefs(input: GenerateInput, maxPerSubject = MAX_REFS_PER_SUBJECT): Promise<LabeledRef[]> {
+  const start = resolveGalleryRefs(input.galleryRefs);
   const subjectRefs = await resolveSubjectRefs(input.subjects, maxPerSubject);
-  const extra = (input.extraRefs ?? []).filter((p) => p && existsSync(p));
-  const staged = (input.oneOffRefs ?? []).slice(0, 4).map((name) => join(STUDIO_UPLOADS_DIR, basename(name))).filter(existsSync);
-  return [...subjectRefs, ...extra, ...staged].slice(0, 8);
+  const extra: LabeledRef[] = (input.extraRefs ?? []).filter((p) => p && existsSync(p))
+    .map((path) => ({ path, label: 'reference', role: 'extra' }));
+  const staged: LabeledRef[] = (input.oneOffRefs ?? []).slice(0, 4)
+    .map((name) => join(STUDIO_UPLOADS_DIR, basename(name))).filter(existsSync)
+    .map((path) => ({ path, label: 'reference', role: 'extra' }));
+  const out = [...start, ...subjectRefs, ...extra, ...staged].slice(0, 8);
+  const world = await resolveWorldRef(input.world);
+  if (world) out.push(world);
+  return out;
+}
+
+/** Fit references under a model's limit. The start picture (Animate this)
+ *  is kept first, then the world picture; cast and extra pictures are dropped
+ *  from the end. Order is preserved: start first, world last. */
+export function trimRefsForModel(refs: LabeledRef[], max: number | undefined): { refs: LabeledRef[]; dropped: number } {
+  if (max === undefined || !Number.isFinite(max) || max < 0 || refs.length <= max) return { refs, dropped: 0 };
+  const starts = refs.filter((r) => r.role === 'start');
+  const world = refs.find((r) => r.role === 'world');
+  const protectedRefs = [...starts, ...(world ? [world] : [])].slice(0, max);
+  const room = max - protectedRefs.length;
+  const rest = refs.filter((r) => r.role !== 'start' && r !== world).slice(0, Math.max(0, room));
+  const keep = new Set([...protectedRefs, ...rest]);
+  const out = refs.filter((r) => keep.has(r));
+  return { refs: out, dropped: refs.length - out.length };
+}
+
+async function resolveAllRefs(input: GenerateInput, maxPerSubject = MAX_REFS_PER_SUBJECT): Promise<string[]> {
+  const labeled = await resolveLabeledRefs({ ...input, world: undefined }, maxPerSubject);
+  return labeled.map((r) => r.path);
 }
 
 /** A look's style pictures that still exist on disk, capped. */
@@ -662,6 +739,11 @@ async function findNewestAntigravityImage(since: number): Promise<string | null>
   return best?.path ?? null;
 }
 
+/** Codex's line for the world / background picture (1-based position). */
+export function codexWorldLine(position: number): string {
+  return `Attached image ${position} is the WORLD / BACKGROUND reference: use it only for the setting (the place, environment, architecture, light and mood the scene happens in). It is not a person and not a style reference.`;
+}
+
 async function generateViaCodex(input: GenerateInput): Promise<GenerateResult> {
   const start = Date.now();
   const { guidance: sizeDesc } = resolveSize(input);
@@ -671,6 +753,10 @@ async function generateViaCodex(input: GenerateInput): Promise<GenerateResult> {
   const refs = await resolveAllRefs(input);
   const styleRefs = resolveStyleRefs(input);
   const styleBlock = styleReferenceBlock(refs.length, styleRefs.length);
+  // The world picture rides last, after likeness and style pictures, so the
+  // style block's numbering stays true; it gets its own line naming it.
+  const world = await resolveWorldRef(input.world);
+  const worldLine = world ? codexWorldLine(refs.length + styleRefs.length + 1) : '';
 
   const hasExtraRefs = (input.extraRefs?.length ?? 0) > 0 || (input.oneOffRefs?.length ?? 0) > 0;
   const refLine = refs.length === 0
@@ -683,6 +769,7 @@ async function generateViaCodex(input: GenerateInput): Promise<GenerateResult> {
     `Generate ONE image with your built-in image_gen tool.${sizeGuidance ? ' ' + sizeGuidance : ''}${qualityLine ? ' ' + qualityLine : ''}\n` +
     `${refLine}\n` +
     (styleBlock ? `${styleBlock}\n\n` : '') +
+    (worldLine ? `${worldLine}\n\n` : '') +
     `Use ONLY the built-in image_gen tool. Do NOT use any CLI, API, or OPENAI_API_KEY path.\n\n` +
     `--- PROMPT ---\n${input.prompt}\n--- END PROMPT ---\n\n` +
     `After it is saved, output as the final line exactly: RESULT_PATH=<absolute path>`;
@@ -701,6 +788,7 @@ async function generateViaCodex(input: GenerateInput): Promise<GenerateResult> {
     '-c', `model="${codexModel}"`,
     ...refs.flatMap((r) => ['-i', r]),
     ...styleRefs.flatMap((r) => ['-i', r]),
+    ...(world ? ['-i', world.path] : []),
     '-',
   ];
 
@@ -935,7 +1023,8 @@ const OPENART_I2V_ONLY = new Set(['grok-imagine-1-5']);
 /** Models without element2video — fall back to image2video when refs exist. */
 const OPENART_NO_ELEMENT = new Set(['pixverseV6', 'grok-imagine-1-5']);
 
-function openartMode(media: 'image' | 'video', model: string, hasRefs: boolean): string {
+/** Old hint sets, used only when the live catalog doesn't know the model. */
+function openartModeFromHints(media: 'image' | 'video', model: string, hasRefs: boolean): string {
   if (media === 'image') return hasRefs ? 'image2image' : 'text2image';
   if (OPENART_I2V_ONLY.has(model)) return 'image2video';
   if (!hasRefs) return 'text2video';
@@ -995,7 +1084,7 @@ async function openartAuth(): Promise<{ url: string; token: string }> {
 }
 
 /** One MCP tools/call round-trip; returns the joined text content. */
-async function openartCall(name: string, args: Record<string, unknown>): Promise<string> {
+export async function openartCall(name: string, args: Record<string, unknown>): Promise<string> {
   const { url, token } = await openartAuth();
   const resp = await fetch(url, {
     method: 'POST',
@@ -1112,29 +1201,83 @@ function closestAspect(options: unknown, apiSize: string): string {
   return best;
 }
 
+/** OpenArt's ref limit for a form: visualReferences.maxItems, or 1 when the
+ *  form only takes a single startFrame, or 0 when it takes no pictures. */
+export function openartRefLimit(props: Record<string, Record<string, unknown>>): number {
+  const vr = props.visualReferences;
+  if (vr) {
+    const max = Number(vr.maxItems);
+    return Number.isFinite(max) && max > 0 ? max : 16;
+  }
+  return props.startFrame ? 1 : 0;
+}
+
 async function generateViaOpenArt(input: GenerateInput): Promise<GenerateResult> {
   const start = Date.now();
   const settings = getImageGenSettings();
   const model = input.openartModel || settings.openartModel;
-  const media: 'image' | 'video' =
-    input.openartMedia || (OPENART_VIDEO_ONLY.has(model) ? 'video' : 'image');
+  const notes: string[] = [];
+  // The live catalog decides what a model can do; the old hint sets are only
+  // for when OpenArt's list can't be read. Any model id OpenArt offers is
+  // accepted, not just the ones typed in July.
+  const catalog = await getOpenArtCatalog(openartCall).catch(() => null);
+  const live = catalog && !catalog.stale ? catalog.models.find((m) => m.id === model) : undefined;
+  const media: 'image' | 'video' = input.openartMedia
+    || (live ? (live.media.includes('image') ? 'image' : 'video') : (OPENART_VIDEO_ONLY.has(model) ? 'video' : 'image'));
   // A video model needs one distinct element per selected subject, not two
   // alternate portraits of the same subject. Sending both drawer images made
   // Seedance treat one person as two visual elements (and sometimes reject
   // visualRef outright); it also let I2V models choose the weaker likeness as
   // their opening frame.
-  const refs = await resolveAllRefs(input, media === 'video' ? 1 : MAX_REFS_PER_SUBJECT);
-  if (OPENART_I2V_ONLY.has(model) && refs.length === 0) {
-    throw new ImageGenError(`${model} is image-to-video only — select at least one reference subject.`);
+  let labeled = await resolveLabeledRefs(input, media === 'video' ? 1 : MAX_REFS_PER_SUBJECT);
+  const available = catalogModes(catalog, model, media);
+  let mode: string;
+  if (available) {
+    if (!available.size) throw new ImageGenError(`${live?.name ?? model} doesn't make ${media === 'video' ? 'video' : 'pictures'}.`);
+    const picked = pickOpenArtMode(available, media, labeled.length > 0, input.openartMode);
+    if (!picked) {
+      throw new ImageGenError(`${live?.name ?? model} needs a picture to start from — pick a reference subject or add one.`);
+    }
+    mode = picked;
+  } else {
+    if (OPENART_I2V_ONLY.has(model) && labeled.length === 0) {
+      throw new ImageGenError(`${model} is image-to-video only — select at least one reference subject.`);
+    }
+    mode = input.openartMode && labeled.length > 0 ? input.openartMode : openartModeFromHints(media, model, labeled.length > 0);
   }
-  const mode = openartMode(media, model, refs.length > 0);
   const { apiSize } = resolveSize(input);
+
+  // Ask the form what this model/mode takes before uploading anything, so
+  // pictures past the model's limit are never sent.
+  const form = parseFirstJson(await openartCall('openart_model_form_get', { model, mode }));
+  const { props, required } = collectFormProps(form, mode);
+  if (labeled.length) {
+    const limit = openartRefLimit(props);
+    if (limit === 0) {
+      notes.push(`${live?.name ?? model} doesn't take reference pictures in this mode, so they were left out.`);
+      labeled = [];
+    } else {
+      // A start-frame-only form animates one picture: a person (or the
+      // Animate-this picture) beats the world picture for that seat.
+      if (!props.visualReferences && props.startFrame && labeled.some((r) => r.role !== 'world')) {
+        if (labeled.some((r) => r.role === 'world')) {
+          notes.push('This model starts from one picture, so the world / background picture was left out.');
+        }
+        labeled = labeled.filter((r) => r.role !== 'world');
+      }
+      const trimmed = trimRefsForModel(labeled, limit);
+      if (trimmed.dropped > 0) {
+        notes.push(`${live?.name ?? model} takes up to ${limit} picture${limit === 1 ? '' : 's'}; ${trimmed.dropped} ${trimmed.dropped === 1 ? 'was' : 'were'} left out.`);
+      }
+      labeled = trimmed.refs;
+    }
+  }
 
   // Upload each reference ourselves: sign, PUT the bytes, keep the handle.
   const visualReferences: Array<Record<string, unknown>> = [];
-  for (const ref of refs) {
-    const bytes = await fs.readFile(ref);
-    const ct = contentTypeFor(ref);
+  for (const ref of labeled) {
+    const bytes = await fs.readFile(ref.path);
+    const ct = contentTypeFor(ref.path);
     const sign = parseFirstJson(await openartCall('openart_upload_sign', {
       mediaType: 'image', size: bytes.length, contentType: ct, purpose: `create-${media}`,
     })) as { uploadId?: string; signURL?: string; accessURL?: string } | null;
@@ -1146,9 +1289,11 @@ async function generateViaOpenArt(input: GenerateInput): Promise<GenerateResult>
       signal: AbortSignal.timeout(300_000),
     });
     if (!put.ok) throw new ImageGenError(`OpenArt reference upload failed (${put.status}).`);
+    // Labels are words the model reads: the drawer's name for a person
+    // ("Companion A"), "background setting" for the world picture.
     let visualReference: Record<string, unknown> = {
       type: 'image', id: sign.uploadId, url: sign.accessURL,
-      label: basename(ref),
+      label: ref.label,
     };
     // Element-video adapters (notably Seedance and Kling) validate the source
     // dimensions and file size even though some published schemas do not mark
@@ -1162,7 +1307,7 @@ async function generateViaOpenArt(input: GenerateInput): Promise<GenerateResult>
         try {
           const metadata = parseFirstJson(await openartCall('openart_upload_metadata_get', {
             mediaType: 'image', mediaUrl: sign.accessURL,
-            uploadId: sign.uploadId, label: basename(ref),
+            uploadId: sign.uploadId, label: ref.label,
           }));
           const candidate = metadata?.visualReference;
           if (candidate && typeof candidate === 'object') probed = candidate as Record<string, unknown>;
@@ -1174,11 +1319,10 @@ async function generateViaOpenArt(input: GenerateInput): Promise<GenerateResult>
     visualReferences.push(visualReference);
   }
 
-  // Ask the form what this model/mode takes and fill it deterministically.
-  const form = parseFirstJson(await openartCall('openart_model_form_get', { model, mode }));
-  const { props, required } = collectFormProps(form, mode);
+  // Fill the form deterministically.
   const params: Record<string, unknown> = { prompt: input.prompt };
   if (props.imageCount) params.imageCount = 1;
+  if (props.videoCount) params.videoCount = 1;
   if (props.aspectRatio) params.aspectRatio = closestAspect(props.aspectRatio.enum, apiSize);
   if (props.visualReferences) {
     if (visualReferences.length) params.visualReferences = visualReferences;
@@ -1250,6 +1394,7 @@ async function generateViaOpenArt(input: GenerateInput): Promise<GenerateResult>
     mediaType: media,
     durationMs: Date.now() - start,
     costUsd: 0,
+    ...(notes.length ? { notes } : {}),
   };
 }
 
@@ -1397,9 +1542,9 @@ export async function generateImage(input: GenerateInput): Promise<GenerateResul
     return await generateViaCodex(input);
   } catch (error) {
     if (!(error instanceof ImageGenError) || !error.message.startsWith('SAFETY_REFUSED:')) throw error;
-    if ((input.subjects?.length ?? 0) || (input.extraRefs?.length ?? 0) || (input.oneOffRefs?.length ?? 0) || (input.styleRefs?.length ?? 0)) {
+    if ((input.subjects?.length ?? 0) || (input.extraRefs?.length ?? 0) || (input.oneOffRefs?.length ?? 0) || (input.styleRefs?.length ?? 0) || (input.galleryRefs?.length ?? 0) || input.world) {
       console.warn('[image-gen] safety-refused with refs — retrying once without reference images');
-      try { return await generateViaCodex({ ...input, subjects: undefined, extraRefs: undefined, oneOffRefs: undefined, styleRefs: undefined }); }
+      try { return await generateViaCodex({ ...input, subjects: undefined, extraRefs: undefined, oneOffRefs: undefined, styleRefs: undefined, galleryRefs: undefined, world: undefined }); }
       catch (retryError) { throw stripSafetyPrefix(retryError); }
     }
     throw stripSafetyPrefix(error);
