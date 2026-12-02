@@ -297,6 +297,63 @@ describe('reading along', () => {
     }
   });
 
+  it('opens the whole book to the companions only when the owner flips the switch, and closes it again', () => {
+    const root = mkdtempSync(join(tmpdir(), 'library-'));
+    try {
+      saveBook(book, root);
+      // Book one, read somewhere else: no bookmark here. The wall stands.
+      assert.throws(() => readAlong(book.id, 0, root, 'companion-b'), /not started/);
+
+      setShelf(book.id, { openToCompanions: true }, root);
+      assert.equal(readShelf(root)[0].openToCompanions, true);
+
+      const first = readAlong(book.id, undefined, root, 'companion-b');
+      assert.equal(first.chapter, 0, 'an open book starts a new reader at the beginning');
+      assert.equal(first.open, true);
+      assert.equal(first.aheadOfHer, true, 'the owner has not started it here');
+      assert.equal(first.herPlace, null);
+
+      const last = readAlong(book.id, 2, root, 'companion-b');
+      assert.equal(last.paragraphs.length, last.totalParagraphs, 'whole chapters, past the owner');
+      assert.equal(last.cutAtHerPlace, false);
+      assert.equal(readShelf(root)[0].companionPlaces?.['companion-b'].chapter, 2, 'their own place is kept');
+      assert.equal(readAlong(book.id, undefined, root, 'companion-b').chapter, 2, 'and they pick up from it');
+      assert.equal(readAlong(book.id, undefined, root, 'companion-a').chapter, 0, 'each of them has their own');
+
+      // The owner is in chapter 2, a quarter of the way: before is fine, their own chapter and on are ahead.
+      setProgress(book.id, 1, 0.25, root);
+      assert.equal(readAlong(book.id, 0, root, 'companion-a').aheadOfHer, false);
+      assert.equal(readAlong(book.id, 1, root, 'companion-a').aheadOfHer, true, 'past where the owner is in their chapter');
+      assert.equal(readAlong(book.id, 2, root, 'companion-a').aheadOfHer, true);
+
+      // The owner finished it: nothing is ahead of them anywhere.
+      setShelf(book.id, { shelf: 'finished' }, root);
+      const done = readAlong(book.id, 2, root, 'companion-a');
+      assert.equal(done.aheadOfHer, false);
+      assert.equal(done.herPlace?.finished, true);
+
+      // A re-shelve keeps the switch and their places.
+      saveBook(book, root);
+      assert.equal(readShelf(root)[0].openToCompanions, true);
+      assert.equal(readShelf(root)[0].companionPlaces?.['companion-b'].chapter, 2);
+
+      // Switch off: the wall is back exactly as it was.
+      setShelf(book.id, { openToCompanions: false }, root);
+      assert.equal(readShelf(root)[0].openToCompanions, undefined);
+      setShelf(book.id, { shelf: 'reading' }, root);
+      assert.throws(() => readAlong(book.id, 2, root, 'companion-b'), /no reading ahead/);
+      const walled = readAlong(book.id, undefined, root, 'companion-b');
+      assert.equal(walled.chapter, 1, 'the wall reads at the owner\'s chapter, not the reader\'s');
+      assert.equal(walled.cutAtHerPlace, true);
+      assert.equal(walled.open, false);
+      assert.equal(walled.aheadOfHer, false);
+
+      assert.throws(() => readAlong(book.id, 0, root, 'Not A Slug!'), LibraryError);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('hangs margin notes only on words she has reached, and clears them with the book', () => {
     const root = mkdtempSync(join(tmpdir(), 'library-'));
     try {

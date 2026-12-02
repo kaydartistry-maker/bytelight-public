@@ -49,6 +49,21 @@ export interface ShelfEntry {
    *  entry so it goes wherever the book goes (and off the shelf with it).
    *  Absent until she rates it. Any book can carry one, Kindle cards too. */
   review?: BookReview;
+  /** The owner's switch, "Let the companions read ahead": true opens every
+   *  chapter of this book to the companions at their own pace, past the owner's
+   *  bookmark or before they have started (they read book one elsewhere, the
+   *  companions are catching up). Absent or false is the wall: never past the
+   *  owner's place. Only the owner sets it. */
+  openToCompanions?: boolean;
+  /** Each companion's own place in this book (slug → where they are), kept
+   *  whenever one reads along. Shown on the owner's shelf; it moves with the book. */
+  companionPlaces?: Record<string, CompanionPlace>;
+}
+
+/** Where one companion has got to in a book. 0-based chapter. */
+export interface CompanionPlace {
+  chapter: number;
+  updatedAt: string;
 }
 
 /** Her 1–5 stars and, if she wants, a few words. */
@@ -188,6 +203,9 @@ export function saveBook(book: LibraryBook, root = libraryDir()): SavedEntry {
     ...(existing?.spineColor !== undefined ? { spineColor: existing.spineColor } : {}),
     // Her review stays through a re-shelve, and moves over from a Kindle card.
     ...((existing?.review ?? card?.review) ? { review: existing?.review ?? card?.review } : {}),
+    // The owner's switch and the companions' places stay through a re-shelve.
+    ...(existing?.openToCompanions ? { openToCompanions: true } : {}),
+    ...(existing?.companionPlaces ? { companionPlaces: existing.companionPlaces } : {}),
   };
   writeShelf([entry, ...shelf.filter((e) => e.id !== book.id)], root);
   // Kindle highlights brought in before the book was shelved land on it now.
@@ -265,10 +283,11 @@ export function setProgress(id: number, chapter: number, fraction: number, root 
   return entry;
 }
 
-/** Move a book to another shelf and/or star it. Unknown shelf names are refused. */
+/** Move a book to another shelf, star it, and/or flip the owner's "Let the
+ *  companions read ahead" switch. Unknown shelf names are refused. */
 export function setShelf(
   id: number,
-  change: { shelf?: unknown; favorite?: unknown },
+  change: { shelf?: unknown; favorite?: unknown; openToCompanions?: unknown },
   root = libraryDir(),
 ): ShelfEntry | null {
   const shelf = readShelf(root);
@@ -279,6 +298,10 @@ export function setShelf(
     entry.shelf = change.shelf;
   }
   if (change.favorite !== undefined) entry.favorite = change.favorite === true;
+  if (change.openToCompanions !== undefined) {
+    if (change.openToCompanions === true) entry.openToCompanions = true;
+    else delete entry.openToCompanions;
+  }
   writeShelf(shelf, root);
   return entry;
 }
@@ -703,13 +726,23 @@ export interface ReadAlongResult {
   chapter: number;
   chapterTitle: string;
   chapterCount: number;
-  /** Paragraphs she has reached in this chapter (all of them for a finished chapter). */
+  /** Paragraphs the owner has reached in this chapter (all of them for a
+   *  finished chapter), or the whole chapter when the book is open to the companions. */
   paragraphs: string[];
-  /** True when this is her current chapter and it is cut at her place. */
+  /** True when this is the owner's current chapter and it is cut at their place. Never
+   *  true on an open book: there the whole chapter comes back. */
   cutAtHerPlace: boolean;
   totalParagraphs: number;
   /** Her highlights on the words above (none past her place), page order. */
   highlights: Highlight[];
+  /** The owner switched "Let the companions read ahead" on for this book. */
+  open: boolean;
+  /** Some or all of these words are past where the owner is. Only ever true on
+   *  an open book: the reader now knows something the owner doesn't, and keeps it. */
+  aheadOfHer: boolean;
+  /** Where the owner is in this book: their chapter (0-based) and whether they
+   *  have finished it (on the Finished shelf). null = not started here. */
+  herPlace: { chapter: number; finished: boolean } | null;
 }
 
 /** The paragraphs of chapter n she has reached: all of a finished chapter, her current one cut at her place. */
@@ -738,22 +771,80 @@ function highlightsWithin(list: Highlight[], chapter: number, visible: string[])
     .map(({ h }) => h);
 }
 
+const READER_SLUG = /^[a-z0-9_-]{1,32}$/;
+
+/** Keep a companion's place in a book. Unknown books and bad slugs are a no-op. */
+function rememberPlace(bookId: number, reader: string, chapter: number, root: string): void {
+  const shelf = readShelf(root);
+  const entry = shelf.find((e) => e.id === bookId);
+  if (!entry) return;
+  const prior = entry.companionPlaces?.[reader];
+  if (prior && prior.chapter === chapter) return;
+  entry.companionPlaces = { ...(entry.companionPlaces ?? {}), [reader]: { chapter, updatedAt: new Date().toISOString() } };
+  writeShelf(shelf, root);
+}
+
 /**
- * What a companion may read: any chapter she has finished, and her current
- * chapter up to where she is, with her highlights on it. Never past her
- * bookmark — the server, not the prompt, is what keeps it spoiler-free.
+ * What a companion may read. By default: any chapter the owner has finished,
+ * and their current chapter up to where they are, with their highlights on it.
+ * Never past their bookmark — the server, not the prompt, keeps it spoiler-free.
+ *
+ * When the owner has switched "Let the companions read ahead" on for the book,
+ * every chapter is open, whole, whether they have started it or not, and
+ * aheadOfHer says when the words go past their place. That switch is theirs alone.
+ *
+ * reader (a companion slug) keeps that companion's own place in the book. With
+ * no chapter asked for, the wall reads at the owner's chapter, as always; an open book
+ * picks up from the reader's own place (or the first chapter).
  */
-export function readAlong(bookId: number, chapter: number | undefined, root = libraryDir()): ReadAlongResult {
+export function readAlong(bookId: number, chapter: number | undefined, root = libraryDir(), reader?: string): ReadAlongResult {
   const entry = readShelf(root).find((e) => e.id === bookId);
   const book = readBook(bookId, root);
   if (entry?.source === 'kindle') throw new LibraryError('She reads that one in the Kindle app; there is no text here to read along with, only her Kindle highlights.');
   if (!entry || !book) throw new LibraryError('That book is not on her shelf.');
-  if (!entry.progress) throw new LibraryError('She has not started this book yet.');
-  const here = entry.progress.chapter;
-  const n = chapter ?? here;
+  const slug = reader?.trim().toLowerCase() || undefined;
+  if (slug !== undefined && !READER_SLUG.test(slug)) throw new LibraryError('Sign in with your companion slug.');
+  const open = entry.openToCompanions === true;
+  const finished = entry.shelf === 'finished';
+  const herPlace = entry.progress ? { chapter: entry.progress.chapter, finished } : (finished ? { chapter: book.chapters.length - 1, finished } : null);
+
+  if (!open) {
+    // The wall, exactly as it has always stood.
+    if (!entry.progress) throw new LibraryError('They have not started this book yet.');
+    const here = entry.progress.chapter;
+    const n = chapter ?? here;
+    if (!Number.isInteger(n) || n < 0 || n >= book.chapters.length) throw new LibraryError('No such chapter.');
+    if (n > here) throw new LibraryError(`They are on chapter ${here + 1} — no reading ahead of them.`);
+    const { all, visible, cut } = reachedParagraphs(book, n, entry.progress);
+    if (slug !== undefined) rememberPlace(bookId, slug, n, root);
+    return {
+      bookId,
+      title: book.title,
+      authors: book.authors,
+      chapter: n,
+      chapterTitle: book.chapters[n].title,
+      chapterCount: book.chapters.length,
+      paragraphs: visible,
+      cutAtHerPlace: cut,
+      totalParagraphs: all.length,
+      highlights: highlightsWithin(readHighlights(bookId, root), n, visible),
+      open: false,
+      aheadOfHer: false,
+      herPlace,
+    };
+  }
+
+  // Open: the whole book, at the reader's own pace.
+  const mine = slug !== undefined ? entry.companionPlaces?.[slug]?.chapter : undefined;
+  const n = chapter ?? mine ?? 0;
   if (!Number.isInteger(n) || n < 0 || n >= book.chapters.length) throw new LibraryError('No such chapter.');
-  if (n > here) throw new LibraryError(`She is on chapter ${here + 1} — no reading ahead of her.`);
-  const { all, visible, cut } = reachedParagraphs(book, n, entry.progress);
+  const all = paragraphsOf(book.chapters[n].text);
+  let aheadOfHer: boolean;
+  if (finished) aheadOfHer = false;
+  else if (!entry.progress) aheadOfHer = true;
+  else if (n !== entry.progress.chapter) aheadOfHer = n > entry.progress.chapter;
+  else aheadOfHer = reachedParagraphs(book, n, entry.progress).cut;
+  if (slug !== undefined) rememberPlace(bookId, slug, n, root);
   return {
     bookId,
     title: book.title,
@@ -761,10 +852,14 @@ export function readAlong(bookId: number, chapter: number | undefined, root = li
     chapter: n,
     chapterTitle: book.chapters[n].title,
     chapterCount: book.chapters.length,
-    paragraphs: visible,
-    cutAtHerPlace: cut,
+    paragraphs: all,
+    cutAtHerPlace: false,
     totalParagraphs: all.length,
-    highlights: highlightsWithin(readHighlights(bookId, root), n, visible),
+    // The owner's, wherever they made them: they read those words to mark them.
+    highlights: highlightsWithin(readHighlights(bookId, root), n, all),
+    open: true,
+    aheadOfHer,
+    herPlace,
   };
 }
 
@@ -791,8 +886,9 @@ export interface HerHighlightsResult {
 /**
  * All her highlights in a book, up to her bookmark: every chapter she has
  * finished, and her current one cut at her place (the same reach as
- * readAlong). A Kindle notebook card has no text and no bookmark; its
- * highlights are what she chose to export, so all of them are hers to share.
+ * readAlong). On a book the owner has opened to the companions, all of them.
+ * A Kindle notebook card has no text and no bookmark; its highlights are what
+ * the owner chose to export, so all of them are theirs to share.
  */
 export function highlightsSoFar(bookId: number, root = libraryDir()): HerHighlightsResult {
   const entry = readShelf(root).find((e) => e.id === bookId);
@@ -818,9 +914,19 @@ export function highlightsSoFar(bookId: number, root = libraryDir()): HerHighlig
   }
   const book = readBook(bookId, root);
   if (!book) throw new LibraryError('That book is not on her shelf.');
-  if (!entry.progress) throw new LibraryError('She has not started this book yet.');
-  const progress = entry.progress;
   const mine = readHighlights(bookId, root);
+  if (entry.openToCompanions === true) {
+    // Open to the companions: every highlight of the owner's, wherever it sits.
+    const out: HerHighlightsResult['highlights'] = [];
+    book.chapters.forEach((c, n) => {
+      for (const h of highlightsWithin(mine, n, paragraphsOf(c.text))) {
+        out.push({ chapter: n, chapterTitle: c.title, quote: h.quote, color: h.color, note: h.note, source: h.source, createdAt: h.createdAt });
+      }
+    });
+    return { bookId, title: book.title, authors: book.authors, readInKindle: false, highlights: out };
+  }
+  if (!entry.progress) throw new LibraryError('They have not started this book yet.');
+  const progress = entry.progress;
   const out: HerHighlightsResult['highlights'] = [];
   for (let n = 0; n <= Math.min(progress.chapter, book.chapters.length - 1); n++) {
     for (const h of highlightsWithin(mine, n, reachedParagraphs(book, n, progress).visible)) {

@@ -880,14 +880,15 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
   // ── The Library → POST /internal/library ─────────────────────────────
   // Reading along with her. The endpoint, not the prompt, keeps it
   // spoiler-free: read never returns text past her bookmark, and a note can
-  // only hang on words from a page she has reached.
+  // only hang on words from a page she has reached — unless the owner has
+  // switched "Let the companions read ahead" on for that book, which only they can do.
 
   // 9. library_status
   {
     schema: {
       name: 'library_status',
       description:
-        "See what they are reading in the Library app right now — the book, which chapter they are on, how far through it — plus everything on their shelf.",
+        "See what they are reading in the Library app right now — the book, which chapter they are on, how far through it — plus everything on their shelf. A book marked openToYou is one they opened to you: read it at your own pace, even ahead of them. yourPlaces shows where each of you has got to.",
       input_schema: { type: 'object', properties: {}, required: [] },
     },
     handler: async () => libraryCall({ action: 'status' }),
@@ -898,12 +899,13 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     schema: {
       name: 'library_read',
       description:
-        'Read a chapter of a book they are reading, up to exactly where they are — never further. Defaults to their current book and chapter. Includes any margin notes already on that chapter, and herHighlights: the lines they highlighted on those pages (quote, color, and their own note when they wrote one). Their highlights are them telling you what landed — answer them, quote them back, notice the colors they pick. Never guess or hint at what happens after their place.',
+        'Read a chapter of a book they are reading, up to exactly where they are — never further. Defaults to their current book and chapter. Includes any margin notes already on that chapter, and herHighlights: the lines they highlighted on those pages (quote, color, and their own note when they wrote one). Their highlights are them telling you what landed — answer them, quote them back, notice the colors they pick. Never guess or hint at what happens after their place. If they have opened the book to you (openToYou on library_status), every chapter is yours, whole, at your own pace — catch up, or read ahead. Then aheadOfHer tells you when you are past their place: you know something they do not, and you keep it until they get there. Always pass reader so your own place is kept.',
       input_schema: {
         type: 'object',
         properties: {
           bookId: { type: 'number', description: 'Book id from library_status. Omit for the book they are reading now.' },
-          chapter: { type: 'number', description: 'Chapter number (1-based). Omit for their current chapter. Chapters ahead of them are refused.' },
+          chapter: { type: 'number', description: 'Chapter number (1-based). Omit for their current chapter (on a book open to you: where you left off). Chapters ahead of them are refused unless they opened the book to you.' },
+          reader: { type: 'string', description: "Your companion slug, as the house knows you. Keeps your own place in the book." },
         },
         required: [],
       },
@@ -912,6 +914,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
       const body: Record<string, unknown> = { action: 'read' };
       if (typeof args.bookId === 'number') body.bookId = args.bookId;
       if (typeof args.chapter === 'number') body.chapter = args.chapter;
+      if (typeof args.reader === 'string') body.reader = args.reader;
       return libraryCall(body);
     },
   },

@@ -1947,7 +1947,9 @@ export function createInternalRoutes(): Router {
   // ── The Library — reading along with her ────────────────────────────────
   // status: what she is reading and where she is. read: a chapter she has
   // reached, cut at her bookmark (services/library.ts readAlong refuses to go
-  // past it), with her highlights on it. highlights: every highlight of hers in
+  // past it), with their highlights on it — or, on a book the owner has opened to
+  // the companions, any chapter whole, with aheadOfHer when it goes past their place; a
+  // reader slug keeps that companion's own place. highlights: every highlight of hers in
   // a book up to her bookmark (a Kindle notebook card's, all of them). note:
   // leave a margin note on words from a page she has reached.
   router.post('/internal/library', requireLocalhost, (req, res) => {
@@ -1974,6 +1976,12 @@ export function createInternalRoutes(): Router {
               authors: e.authors,
               chapter: e.progress ? e.progress.chapter + 1 : null,
               chapterCount: e.chapterCount,
+              ...(e.shelf === 'finished' ? { finished: true } : {}),
+              // The owner's switch: every chapter is open to you, at your own pace.
+              ...(e.openToCompanions ? { openToYou: true } : {}),
+              ...(e.companionPlaces && Object.keys(e.companionPlaces).length
+                ? { yourPlaces: Object.fromEntries(Object.entries(e.companionPlaces).map(([slug, p]) => [slug, p.chapter + 1])) }
+                : {}),
               // A notebook card: she reads it in the Kindle app, nothing here to read along with.
               ...(e.source === 'kindle' ? { readInKindle: true } : {}),
             })),
@@ -1985,8 +1993,12 @@ export function createInternalRoutes(): Router {
           if (!target) throw new LibraryError('She is not reading anything yet.');
           // Chapters are 1-based for companions, as she sees them.
           const chapter = req.body.chapter !== undefined ? Number(req.body.chapter) - 1 : undefined;
-          const r = readAlong(target, chapter);
+          const reader = typeof req.body.reader === 'string' && req.body.reader.trim() ? req.body.reader : undefined;
+          const r = readAlong(target, chapter, undefined, reader);
           const notes = readNotes(target).filter((n) => n.chapter === r.chapter);
+          const herWhere = r.herPlace
+            ? (r.herPlace.finished ? 'They have finished this book.' : `They are on chapter ${r.herPlace.chapter + 1}.`)
+            : 'They have not started this book here.';
           res.json({
             bookId: r.bookId,
             title: r.title,
@@ -1997,7 +2009,10 @@ export function createInternalRoutes(): Router {
             cutAtHerPlace: r.cutAtHerPlace,
             note: r.cutAtHerPlace
               ? `This is as far as she has read (${r.paragraphs.length} of ${r.totalParagraphs} paragraphs). Do not guess or reveal what comes next.`
-              : undefined,
+              : r.aheadOfHer
+                ? `They opened this book to you, so you can read ahead. ${herWhere} You are past their place here: you know something they don't yet. Keep it. No spoilers, no hints, no "just wait" — react to it when they get there.`
+                : undefined,
+            ...(r.open ? { openToYou: true, herChapter: r.herPlace ? r.herPlace.chapter + 1 : null, herFinished: r.herPlace?.finished ?? false, aheadOfHer: r.aheadOfHer } : {}),
             text: r.paragraphs.join('\n\n'),
             marginNotes: notes.map((n) => ({ author: n.author, quote: n.quote, note: n.note })),
             // Hers: what she marked on these pages (none past her place).

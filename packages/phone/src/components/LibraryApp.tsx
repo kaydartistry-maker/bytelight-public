@@ -53,7 +53,7 @@ interface LibraryAppProps {
 
 interface Progress { chapter: number; fraction: number; updatedAt: string }
 type ShelfName = 'reading' | 'tbr' | 'finished' | 'dnf';
-interface ShelfBook { id: number; title: string; authors: string[]; cover: string | null; chapterCount: number; addedAt: string; progress: Progress | null; shelf?: ShelfName; favorite?: boolean; spineColor?: string | null; source?: 'kindle'; review?: BookReview }
+interface ShelfBook { id: number; title: string; authors: string[]; cover: string | null; chapterCount: number; addedAt: string; progress: Progress | null; shelf?: ShelfName; favorite?: boolean; spineColor?: string | null; source?: 'kindle'; review?: BookReview; openToCompanions?: boolean; companionPlaces?: Record<string, { chapter: number; updatedAt: string }> }
 type ShelfFilter = ShelfName | 'favorites' | 'stories';
 const SHELVES: Array<{ id: ShelfFilter; label: string; emoji: string }> = [
   { id: 'reading', label: 'Reading', emoji: '📖' },
@@ -455,7 +455,7 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onM
   onFind: () => void;
   onStories: () => void;
   onRemove: (id: number) => void;
-  onMove: (id: number, change: { shelf?: ShelfName; favorite?: boolean }) => void;
+  onMove: (id: number, change: { shelf?: ShelfName; favorite?: boolean; openToCompanions?: boolean }) => void;
   onReviewed: (id: number, review: BookReview | null) => void;
   themeConfig: ThemeConfig;
   themeMode: 'light' | 'dark';
@@ -468,6 +468,12 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onM
   const reviewBook = reviewFor ? shelf?.find((b) => b.id === reviewFor.id) ?? null : null;
   // Back from an opened shelf returns to the bookcase, not out of the Library.
   useBackHandler(filter !== null, () => setFilter(null));
+  const { labelOf } = useHouseRoster();
+  // Where each companion has got to in a book, furthest first: "A ch. 22 · B ch. 14".
+  const placesOf = (b: ShelfBook) => Object.entries(b.companionPlaces ?? {})
+    .sort((x, y) => y[1].chapter - x[1].chapter)
+    .map(([slug, p]) => `${labelOf(slug)} ch. ${p.chapter + 1}`)
+    .join(' · ');
   if (shelf === null) {
     return <div className={cn('flex items-center justify-center gap-2 py-10 text-xs', colors.textMuted)}><Loader2 size={14} className="animate-spin" /> Opening the shelf…</div>;
   }
@@ -535,6 +541,12 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onM
                       {b.source === 'kindle' ? 'Kindle notebook' : shelfOf(b) === 'finished' ? 'Finished' : b.progress ? `Ch. ${b.progress.chapter + 1} of ${b.chapterCount}` : 'Not started'}
                     </div>
                     <ReviewStars review={b.review} className="block" />
+                    {b.source !== 'kindle' && (b.openToCompanions || placesOf(b)) && (
+                      <div className={cn('mt-0.5 line-clamp-2 text-[10px] leading-tight', colors.textMuted)}>
+                        {b.openToCompanions && <span aria-label="Open to your companions" title="Open to your companions">🗝️ </span>}
+                        {placesOf(b) || 'Open to your companions'}
+                      </div>
+                    )}
                   </button>
                   {b.favorite && <span className="pointer-events-none absolute left-1 top-1 text-[13px] drop-shadow">⭐</span>}
                   <button
@@ -590,6 +602,33 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onM
             >
               {menuBook.review ? `★ Rate & review · ${menuBook.review.stars} of 5` : '★ Rate & review'}
             </button>
+            {menuBook.source !== 'kindle' && (
+              <button
+                role="switch"
+                aria-checked={menuBook.openToCompanions === true}
+                onClick={() => onMove(menuBook.id, { openToCompanions: !menuBook.openToCompanions })}
+                className={cn('mb-2 flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left', colors.panelBorder)}
+              >
+                <span className="flex-1">
+                  <span className={cn('block text-xs font-semibold', colors.textMain)}>🗝️ Let your companions read ahead</span>
+                  <span className={cn('block text-[10px] leading-snug', colors.textMuted)}>
+                    {menuBook.openToCompanions
+                      ? `Every chapter is open to them, at their own pace. They keep what's past your place to themselves.${placesOf(menuBook) ? ` ${placesOf(menuBook)}.` : ''}`
+                      : 'Off: they read with you, never past your bookmark.'}
+                  </span>
+                </span>
+                <span
+                  aria-hidden
+                  className={cn('relative h-5 w-9 shrink-0 rounded-full border transition-colors', colors.panelBorder)}
+                  style={{ background: menuBook.openToCompanions ? colors.accent : 'transparent', borderColor: menuBook.openToCompanions ? colors.accent : undefined }}
+                >
+                  <span
+                    className="absolute top-0.5 h-3.5 w-3.5 rounded-full shadow transition-all"
+                    style={{ left: menuBook.openToCompanions ? '1.125rem' : '0.125rem', background: menuBook.openToCompanions ? 'var(--bytelight-on-accent)' : 'currentColor', opacity: menuBook.openToCompanions ? 1 : 0.5 }}
+                  />
+                </span>
+              </button>
+            )}
             <button
               onClick={() => { const id = menuBook.id; setMenuFor(null); onRemove(id); }}
               className={cn('flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold', colors.panelBorder, colors.textMuted)}
