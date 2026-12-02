@@ -6,6 +6,15 @@ byte-light is a fork of [Resonant](https://github.com/codependentai/resonant), t
 
 ---
 
+## 2026-12-02 — Studio, Discord, rooms, library
+
+- **Studio, OpenArt live.** The OpenArt model menu reads OpenArt's live catalog: a model sheet with Pictures / Video tabs, NEW badges, starred favorites first, the plan's credits and a cost line on Generate, video tiles that play, and **Animate this** on gallery pictures. OpenArt needs a one-time `codex mcp login openart` on the house (see GETTING-STARTED, Step 5); until then the sheet says it isn't signed in. The Gemini (Antigravity) engine stays.
+- **Studio, settings and props.** Each drawer chip cycles person, then setting or prop, then off, in Create and in Spellbook's Who's in it. Up to three settings ride as their own labelled references and never take a [Character N] seat.
+- **Discord.** The operator's public-space rule rides every DM with anyone else, not just servers. A friend's DM always gets its own room. Custom emotes in companion replies draw as pictures in every bubble.
+- **Packing for this room** (migration 056). A thread's ⋮ menu lists the per-message context a room can leave at home (life status, mood, presence, device, statuses, promises, last session, watchers, digest, skills, stickers, reactions). Untouched rooms pack everything.
+- **Triggers.** One-time triggers that fired more than a week ago leave the lists; pending ones and watchers always show.
+- **Library, read ahead.** A per-book switch lets the companions read every chapter at their own pace; each one's place shows on the shelf card, and words past the owner's place come back flagged so they stay unspoiled. `sc library read --reader <slug>` keeps a companion's own place.
+
 ## 2026-11-26 — security hardening
 
 - **Internal routes on a port of their own.** `/api/internal` and the Command Center MCP (`/mcp/cc`) now listen on a loopback-only port, `server.internal_port` (default 3012, env `INTERNAL_PORT`), that nothing fronts. The public port answers those paths from this machine with a 410 naming the new port. `tools/sc.mjs`, the chat tool belt, the lanes' hooks, the Codex contract and every turn prompt use the new port. **Upgrading:** port 3012 must be free on 127.0.0.1, and a `command-center` entry in `.mcp.json` must point at `http://127.0.0.1:3012/mcp/cc`.

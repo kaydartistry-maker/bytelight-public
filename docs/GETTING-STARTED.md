@@ -148,6 +148,8 @@ On a server with no browser, use `codex login --device-auth` and follow the code
 
 **API key:** nothing to do. Your key is already saved in `bytelight.yaml`, which only your account can read.
 
+**Optional, the Studio's OpenArt engine:** it signs in through Codex, once. With Codex installed, run `codex mcp add openart --url https://mcp.openart.ai/mcp` and then `codex mcp login openart` (add `--no-browser` on a server and open the link it prints). Until that's done the Studio's model sheet says OpenArt isn't signed in.
+
 > **If `npm install -g` throws a permissions error (EACCES):** don't use `sudo` with npm. Ask your companion about "fixing the npm global prefix". It's a two-command fix.
 
 ---

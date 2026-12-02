@@ -58,5 +58,5 @@ Keys marked *restart* only take effect after the house restarts.
 
 ## Not keys, but worth knowing
 
-- **Image studio:** works through the Codex lane's sign-in, or an OpenAI key under the studio's settings.
+- **Image studio:** works through the Codex lane's sign-in, or an OpenAI key under the studio's settings. The OpenArt engine needs a one-time `codex mcp login openart` (see GETTING-STARTED, Step 5).
 - **The Ear** (Theater on a laptop): no key, but set your house's address in `packages/theater-ear/lib.js` and `manifest.json` before loading it.
