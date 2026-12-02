@@ -46,9 +46,9 @@ test('migration numbers are unique and contiguous', () => {
   assert.deepEqual(duplicates, [], `Duplicate migration number(s): ${duplicates.join(', ')} — two files claim the same slot.`);
 
   // 028 was never committed on this house; the ports were numbered from 029.
-  // 030-031, 033-034 and 040-041 belong to features this edition leaves out;
+  // 030-031, 033-034, 040-041 and 054 belong to features this edition leaves out;
   // the numbers stay reserved so the ledger lines up with the full house.
-  const KNOWN_GAPS = new Set([29, 32, 35, 42]);
+  const KNOWN_GAPS = new Set([29, 32, 35, 42, 55]);
   const gaps = numbers.filter((n, i) => i > 0 && n !== numbers[i - 1] + 1 && !KNOWN_GAPS.has(n));
   assert.deepEqual(
     gaps,
