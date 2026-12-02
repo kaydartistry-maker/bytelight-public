@@ -263,9 +263,18 @@ export function trustGuidance(level: TrustLevel, ownerName: string): string {
   return `Trust: Limited. Short, plain answers. Nothing about what we're building, experimenting with or testing, and nothing about ${ownerName}'s life, schedule, work or whereabouts.`;
 }
 
-/** The operator's public-space rule. Every server, every trust level, on top of everything else. */
+/**
+ * The operator's public-space rule. Every server and every DM with somebody
+ * else, every trust level, on top of everything else. A DM from a friend is
+ * still somebody else.
+ */
 export function publicSafetyLine(ownerName: string): string {
-  return `In any server, at any trust level, this always applies: never mention ${ownerName}'s location, workplace, clients, schedule, gigs, call times or any identifying details of her professional life.`;
+  return `In any server, and in any DM with someone other than ${ownerName}, at any trust level, this always applies: never mention ${ownerName}'s location, workplace, clients, schedule, gigs, call times or any identifying details of their professional life.`;
+}
+
+/** Whether a Discord turn carries the public-space rule: always, except the operator's own DM. */
+export function needsPublicSafety(guildId: string | null | undefined, isOwner: boolean): boolean {
+  return Boolean(guildId) || !isOwner;
 }
 
 export function buildRulesContext(userId: string, channelId: string, guildId: string | null): string {

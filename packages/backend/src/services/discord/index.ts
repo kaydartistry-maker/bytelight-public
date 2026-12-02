@@ -21,7 +21,7 @@ import { getSecret } from '../secrets.js';
 import { PairingService } from './pairing.js';
 import { getUserRule, ruleBlocks, getServerRule, noteSeenAuthor } from './rules.js';
 import { discordTurnAudience } from '../turn-audience.js';
-import { buildRulesContext, gateModeFor, trustGuidance, publicSafetyLine } from './rules.js';
+import { buildRulesContext, gateModeFor, trustGuidance, publicSafetyLine, needsPublicSafety } from './rules.js';
 import {
   judgeCall,
   judgeInputOf,
@@ -701,7 +701,7 @@ export class DiscordService {
       'IMPORTANT: Do NOT use --- (horizontal rules) between Companion A and Companion B sections — they render as literal dashes in Discord. Use a blank line instead.',
       ...NO_RECAP_LINES,
       ...speakerLines,
-      ...(batch.guildId ? [publicSafetyLine(ownerName)] : []),
+      ...(needsPublicSafety(batch.guildId, isOwner) ? [publicSafetyLine(ownerName)] : []),
     ].join('\n');
 
     const rulesContext = buildRulesContext(userId, channelId, batch.guildId);

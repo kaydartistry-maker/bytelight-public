@@ -30,7 +30,7 @@ import {
 } from './judge.js';
 import { approvalCounts, noteJudgedAnswer } from './preflight.js';
 import { botRepliesUsed, resetBotLoopCounters } from './bot-loop.js';
-import { legacyGateMode, resolveGateMode, effectiveTrustLevel, trustGuidance, publicSafetyLine } from './rules.js';
+import { legacyGateMode, resolveGateMode, effectiveTrustLevel, trustGuidance, publicSafetyLine, needsPublicSafety } from './rules.js';
 import { speakerFrom } from './speaker.js';
 
 const ROOM: JudgeInput = {
@@ -355,9 +355,16 @@ test('each trust level gets its plain line, and Limited keeps the operator out o
 
 test("the operator's public-space rule names everything it covers", () => {
   const line = publicSafetyLine('the operator');
-  for (const word of ['location', 'workplace', 'clients', 'schedule', 'gigs', 'call times', 'any server', 'any trust level']) {
+  for (const word of ['location', 'workplace', 'clients', 'schedule', 'gigs', 'call times', 'any server', 'any DM with someone other than the operator', 'any trust level']) {
     assert.ok(line.includes(word), word);
   }
+});
+
+test("the operator's public-space rule rides every server turn and every DM but their own", () => {
+  assert.equal(needsPublicSafety('guild-1', false), true, 'a friend in a server');
+  assert.equal(needsPublicSafety('guild-1', true), true, 'the operator in a server is still in public');
+  assert.equal(needsPublicSafety(null, false), true, 'a friend in a DM');
+  assert.equal(needsPublicSafety(null, true), false, "the operator's own DM is theirs");
 });
 
 test('the speaker helper: the operator is the owner, a rule gives its level, no rule is Limited', () => {
