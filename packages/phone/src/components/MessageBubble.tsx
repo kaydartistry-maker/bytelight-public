@@ -21,7 +21,8 @@ import { fileBlockIsHref, houseFileLink, resolveMessageHref } from '../lib/messa
 import { cleanForTTS } from '../lib/tts';
 import { STANDARD_EMOJIS as EXTRA_EMOJIS } from '../lib/emoji';
 import type { VoiceCompanion } from '../lib/voices';
-import { saveToDevice, isIOS } from '../lib/download';
+import { saveToDevice } from '../lib/download';
+import { LongPressImage } from './HoldToSaveImage';
 import { thumbSrc } from '../lib/thumb';
 import { discordEmotesToMarkdown, prepareChatText, stickerSizeClass, stickerSrc } from '../lib/chat-text';
 
@@ -88,75 +89,6 @@ const HouseFileLink = ({ href, label, textish }: { href: string; label: string; 
         </span>
       )}
     </span>
-  );
-};
-
-// `src` is what gets DRAWN — often a thumbnail, because a bubble is a couple
-// of hundred pixels wide. `fullSrc` is the real picture, and it is what a
-// hold-to-save and a tap-to-open must both reach for; saving the small copy
-// would put the thumbnail in her camera roll.
-const LongPressImage = ({ src, fullSrc, alt, className, onLoad, onShortTap, ...props }: any) => {
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const longPressFiredRef = useRef(false);
-  const original = fullSrc ?? src;
-  // On iPhone the system's own hold menu ("Save to Photos") is the save path;
-  // our timer would only fight it, so iOS skips the timer and lets it show.
-  const ios = isIOS();
-
-  const startPress = () => {
-    if (ios) return;
-    longPressFiredRef.current = false;
-    timerRef.current = setTimeout(() => {
-      longPressFiredRef.current = true;
-      if (original) {
-        // Ask the server for the file rather than the view. The blob round
-        // trip was one thing in the way; the other is that Android's WebView
-        // ignores a link's download attribute, so the header is what decides.
-        saveToDevice(original);
-      }
-    }, 500);
-  };
-
-  const cancelPress = () => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-  };
-
-  const handleClick = (e: React.MouseEvent) => {
-    // Suppress the short-tap action if the long-press fired so a download
-    // doesn't immediately follow up with a lightbox open.
-    if (longPressFiredRef.current) {
-      e.preventDefault();
-      e.stopPropagation();
-      return;
-    }
-    if (onShortTap && original) {
-      e.stopPropagation();
-      onShortTap(original);
-    }
-  };
-
-  return (
-    <img
-      src={src}
-      alt={alt}
-      // A hold has to reach us rather than Android's own text-selection and
-      // image-drag handling, or the timer never gets to fire.
-      className={cn(ios ? 'select-none [-webkit-touch-callout:default]' : 'select-none [-webkit-touch-callout:none]', className)}
-      onTouchStart={startPress}
-      onTouchEnd={cancelPress}
-      onTouchMove={cancelPress}
-      onMouseDown={startPress}
-      onMouseUp={cancelPress}
-      onMouseLeave={cancelPress}
-      onClick={handleClick}
-      referrerPolicy="no-referrer"
-      decoding="async"
-      onLoad={onLoad}
-      {...props}
-    />
   );
 };
 

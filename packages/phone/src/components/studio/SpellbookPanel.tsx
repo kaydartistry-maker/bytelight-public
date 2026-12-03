@@ -11,6 +11,7 @@
 //         who's in it, look, size. Renders queue one at a time in the house,
 //         so the operator can line up five and walk away.
 //  looks  style boards · vaults  the import screen
+import { LongPressImage } from '../HoldToSaveImage';
 //
 // Backend: packages/backend/src/routes/spellbook.ts.
 
@@ -420,7 +421,7 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
         </div>
 
         {current ? (
-          <img src={current.url} alt={sp.title} className="mb-2 w-full rounded-2xl" />
+          <LongPressImage src={current.url} alt={sp.title} className="mb-2 w-full rounded-2xl" />
         ) : sp.sourceUrl ? (
           <img src={sp.sourceUrl} alt="The original inspiration" className="mb-2 w-full rounded-2xl opacity-80" />
         ) : (
@@ -582,7 +583,7 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
             <span className={cn('h-px flex-1 border-t', colors.panelBorder)} />what comes back<span className={cn('h-px flex-1 border-t', colors.panelBorder)} />
           </div>
           {stage === 'done' && resultUrl
-            ? <img src={resultUrl} alt={result.spell.title} className="mb-4 w-full rounded-2xl" />
+            ? <LongPressImage src={resultUrl} alt={result.spell.title} className="mb-4 w-full rounded-2xl" />
             : <div className={cn('mb-4 flex aspect-[4/5] w-full items-center justify-center rounded-2xl border text-sm', colors.panelBg, colors.panelBorder, colors.textMuted)}>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />Casting {result.cast.map(nameFor).join(' + ')}…
               </div>}
