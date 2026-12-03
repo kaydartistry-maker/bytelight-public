@@ -2,7 +2,7 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { X, ZoomIn, ZoomOut, RotateCcw, ChevronLeft, ChevronRight, Download } from 'lucide-react';
-import { saveToDevice } from '../lib/download';
+import { saveToDevice, isIOS } from '../lib/download';
 
 interface ImageLightboxProps {
   src?: string;
@@ -248,7 +248,9 @@ export function ImageLightbox({ src, images, startIndex = 0, alt, onClose }: Ima
         src={allImages[currentIndex]}
         alt={alt || ''}
         ref={imgRef}
-        className="max-h-full max-w-full object-contain select-none"
+        // iOS: let the system hold menu ("Save to Photos") through on the
+        // full-size picture; the body turns the callout off everywhere else.
+        className={'max-h-full max-w-full object-contain select-none' + (isIOS() ? ' [-webkit-touch-callout:default]' : '')}
         style={{
           transform: `translate(${position.x}px, ${position.y}px) scale(${scale})`,
           transition: isDragging ? 'none' : 'transform 0.1s ease-out',

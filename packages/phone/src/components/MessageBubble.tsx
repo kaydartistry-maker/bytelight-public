@@ -21,7 +21,7 @@ import { fileBlockIsHref, houseFileLink, resolveMessageHref } from '../lib/messa
 import { cleanForTTS } from '../lib/tts';
 import { STANDARD_EMOJIS as EXTRA_EMOJIS } from '../lib/emoji';
 import type { VoiceCompanion } from '../lib/voices';
-import { saveToDevice } from '../lib/download';
+import { saveToDevice, isIOS } from '../lib/download';
 import { thumbSrc } from '../lib/thumb';
 import { discordEmotesToMarkdown, prepareChatText, stickerSizeClass, stickerSrc } from '../lib/chat-text';
 
@@ -99,8 +99,12 @@ const LongPressImage = ({ src, fullSrc, alt, className, onLoad, onShortTap, ...p
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressFiredRef = useRef(false);
   const original = fullSrc ?? src;
+  // On iPhone the system's own hold menu ("Save to Photos") is the save path;
+  // our timer would only fight it, so iOS skips the timer and lets it show.
+  const ios = isIOS();
 
   const startPress = () => {
+    if (ios) return;
     longPressFiredRef.current = false;
     timerRef.current = setTimeout(() => {
       longPressFiredRef.current = true;
@@ -140,7 +144,7 @@ const LongPressImage = ({ src, fullSrc, alt, className, onLoad, onShortTap, ...p
       alt={alt}
       // A hold has to reach us rather than Android's own text-selection and
       // image-drag handling, or the timer never gets to fire.
-      className={cn('select-none [-webkit-touch-callout:none]', className)}
+      className={cn(ios ? 'select-none [-webkit-touch-callout:default]' : 'select-none [-webkit-touch-callout:none]', className)}
       onTouchStart={startPress}
       onTouchEnd={cancelPress}
       onTouchMove={cancelPress}

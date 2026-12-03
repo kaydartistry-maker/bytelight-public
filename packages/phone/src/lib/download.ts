@@ -44,3 +44,17 @@ export function saveToDevice(src: string, suggestedName?: string): void {
   a.click();
   document.body.removeChild(a);
 }
+
+/**
+ * iPhone and iPad (Safari, home-screen app, or any iOS browser: they all run
+ * WebKit). iOS has its own hold-on-a-picture menu with "Save to Photos", and
+ * it ignores both our `?download=1` header trick and the download attribute,
+ * so on iOS the right move is to get out of the way and let that menu show.
+ * iPadOS reports itself as a Mac, hence the touch check.
+ */
+export function isIOS(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  if (/iPad|iPhone|iPod/.test(ua)) return true;
+  return navigator.platform === 'MacIntel' && (navigator.maxTouchPoints ?? 0) > 1;
+}
