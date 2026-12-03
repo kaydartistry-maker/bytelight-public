@@ -419,6 +419,14 @@ router.delete('/studio/gallery/:filename', async (req, res) => {
 router.get('/studio/gallery/:filename', (req, res) => {
   const file = join(GALLERY_DIR, basename(req.params.filename));
   if (!existsSync(file)) { res.status(404).end(); return; }
+  // The phone asks for ?download=1 when she holds a picture to save it.
+  // Android's WebView ignores a link's download attribute and only saves what
+  // the server marks as an attachment; without this header it just opens the
+  // picture full screen, and her back button walks her out of the app.
+  if (req.query.download !== undefined) {
+    const name = basename(file).replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '');
+    res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
+  }
   res.sendFile(file);
 });
 
