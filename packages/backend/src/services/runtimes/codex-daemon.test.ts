@@ -1099,3 +1099,29 @@ describe('InteractiveCodexRuntime — capabilities', () => {
     assert.equal(CODEX_CLI_CAPABILITIES.vision, true);
   });
 });
+
+describe('tool cards keep no picture bytes', () => {
+  test('an MCP result\'s images become a short stand-in; text is untouched', async () => {
+    const { withoutImageData } = await import('./codex-daemon.js');
+    const data = 'A'.repeat(4000);
+    const out = withoutImageData({
+      content: [
+        { type: 'text', text: '{"messages":[]}' },
+        { type: 'image', data, mimeType: 'image/png' },
+      ],
+      isError: false,
+    }) as { content: Array<Record<string, unknown>>; isError: boolean };
+    assert.deepEqual(out.content[0], { type: 'text', text: '{"messages":[]}' });
+    assert.equal(out.content[1].type, 'image');
+    assert.equal(out.content[1].data, '[image omitted: image/png, 3000 bytes]');
+    assert.equal(out.isError, false);
+    assert.ok(!JSON.stringify(out).includes(data));
+  });
+
+  test('anything that is not an MCP content result passes through', async () => {
+    const { withoutImageData } = await import('./codex-daemon.js');
+    assert.equal(withoutImageData(undefined), undefined);
+    assert.equal(withoutImageData('text'), 'text');
+    assert.deepEqual(withoutImageData({ status: 'ok' }), { status: 'ok' });
+  });
+});

@@ -590,7 +590,7 @@ function describeToolItem(item: any): { name: string; input: unknown; output: un
       return {
         name: `${item.server || 'mcp'}/${item.tool || 'tool'}`,
         input: item.arguments ?? item.input,
-        output: { status: item.status, result: item.result },
+        output: { status: item.status, result: withoutImageData(item.result) },
         isError: item.status === 'failed' || item.status === 'error',
       };
     case 'webSearch':
@@ -610,6 +610,28 @@ function describeToolItem(item: any): { name: string; input: unknown; output: un
     default:
       return null;
   }
+}
+
+/**
+ * An MCP result with its pictures' bytes taken out, for the tool card: a
+ * belt tool can answer with images (discord_read_messages), and the card is
+ * stored with the message, so it keeps a short stand-in, never the base64.
+ * The model itself got the pictures through the app-server.
+ */
+export function withoutImageData(result: unknown): unknown {
+  if (!result || typeof result !== 'object') return result;
+  const content = (result as { content?: unknown }).content;
+  if (!Array.isArray(content)) return result;
+  return {
+    ...(result as Record<string, unknown>),
+    content: content.map((block) => {
+      if (!block || typeof block !== 'object') return block;
+      const b = block as Record<string, unknown>;
+      if (b.type !== 'image' || typeof b.data !== 'string') return block;
+      const bytes = Math.floor((b.data.length * 3) / 4);
+      return { type: 'image', mimeType: b.mimeType, data: `[image omitted: ${String(b.mimeType ?? 'image')}, ${bytes} bytes]` };
+    }),
+  };
 }
 
 /** Stable id for correlating tool_start/tool_result on a daemon item. */

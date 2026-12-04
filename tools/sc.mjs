@@ -63,6 +63,42 @@ async function post(endpoint, body, timeoutMs = 10000) {
   }
 }
 
+/** sc discord read_messages --pictures: pictures become files, paths printed. */
+async function readWithPictures(body) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60000);
+  try {
+    const res = await fetch(`${BASE}/discord/read_messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    const json = await res.json();
+    const { images, ...rest } = json ?? {};
+    if (Array.isArray(images) && images.length > 0) {
+      const { mkdirSync, writeFileSync } = await import('node:fs');
+      const { join } = await import('node:path');
+      const { tmpdir } = await import('node:os');
+      const dir = join(tmpdir(), 'bytelight-discord-pictures');
+      mkdirSync(dir, { recursive: true });
+      const stamp = Date.now();
+      rest.pictures = images.map((p, i) => {
+        const ext = String(p.mimeType || 'image/png').split('/')[1].replace('jpeg', 'jpg');
+        const path = join(dir, `${stamp}-${i + 1}.${ext}`);
+        writeFileSync(path, Buffer.from(p.data, 'base64'));
+        return { label: p.label, path };
+      });
+    }
+    console.log(JSON.stringify(rest, null, 2));
+  } catch (e) {
+    clearTimeout(timer);
+    console.error(`Error: ${e.name === 'AbortError' ? 'request timed out' : e.message}`);
+    process.exit(1);
+  }
+}
+
 async function get(endpoint, transform = (j) => j, timeoutMs = 10000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -180,6 +216,9 @@ switch (cmd) {
         break;
       case 'read_messages':
         if (flagValue(args, '--limit')) body.limit = parseInt(flagValue(args, '--limit'), 10);
+        // --pictures: the photos, gifs and link previews in what was read are
+        // saved as picture files and their paths printed (open them to see).
+        if (args.includes('--pictures')) body.withImages = true;
         break;
       case 'search_messages': {
         if (flagValue(args, '--content')) body.content = flagValue(args, '--content');
@@ -192,7 +231,9 @@ switch (cmd) {
         console.log('Usage: sc discord send|send_image|send_sticker|send_voice|add_reaction|edit_message|delete_message|read_messages|search_messages|typing|get_server_info|list_servers|list_emojis|list_stickers ...');
         break;
     }
-    if (verb && ['send', 'send_image', 'send_sticker', 'send_voice', 'add_reaction', 'edit_message', 'delete_message', 'read_messages', 'search_messages', 'typing', 'get_server_info', 'list_servers', 'list_emojis', 'list_stickers'].includes(verb)) {
+    if (verb === 'read_messages' && body.withImages) {
+      await readWithPictures(body);
+    } else if (verb && ['send', 'send_image', 'send_sticker', 'send_voice', 'add_reaction', 'edit_message', 'delete_message', 'read_messages', 'search_messages', 'typing', 'get_server_info', 'list_servers', 'list_emojis', 'list_stickers'].includes(verb)) {
       await post(`discord/${verb}`, body, verb === 'send_voice' ? 120000 : 30000);
     }
     break;

@@ -246,3 +246,34 @@ describe('a Claude CLI lane on the house kit', () => {
     await lane.client.close();
   });
 });
+
+describe('belt pictures over MCP', () => {
+  it('serves a tool\'s pictures as image blocks after the text, each after its label', async () => {
+    const { url } = await startBelt({
+      getTools: async () => [{ name: 'discord_read_messages', description: 'Read', input_schema: { type: 'object' } }],
+      executeTool: async () => ({
+        ok: true,
+        result: '{"messages":[]}',
+        images: [
+          { label: 'pixel: found.png', data: 'iVBORw0KGgo=', mimeType: 'image/png' },
+          { data: 'R0lGODlh', mimeType: 'image/gif' },
+        ],
+      }),
+    });
+    const { client, transport } = await connect(url);
+    const result = await client.callTool({ name: 'discord_read_messages', arguments: {} });
+    assert.deepEqual(result.content, [
+      { type: 'text', text: '{"messages":[]}' },
+      { type: 'text', text: '📎 pixel: found.png' },
+      { type: 'image', data: 'iVBORw0KGgo=', mimeType: 'image/png' },
+      { type: 'image', data: 'R0lGODlh', mimeType: 'image/gif' },
+    ]);
+    await transport.terminateSession();
+    await client.close();
+  });
+
+  it('a text-only answer is one text block, as before', async () => {
+    const { beltContent } = await import('./mcp-belt.js');
+    assert.deepEqual(beltContent({ ok: true, result: 'hi' }), [{ type: 'text', text: 'hi' }]);
+  });
+});

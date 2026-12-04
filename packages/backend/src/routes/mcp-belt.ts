@@ -16,7 +16,7 @@ import {
   isInitializeRequest,
 } from '@modelcontextprotocol/sdk/types.js';
 import { getRouterTools, executeRouterTool } from '../services/mcp-bridge.js';
-import { runWithBeltContext, getBeltToolSchemas, isBeltTool } from '../services/chat-tool-belt.js';
+import { runWithBeltContext, getBeltToolSchemas, isBeltTool, type BeltResult } from '../services/chat-tool-belt.js';
 import { codexActiveBeltThread, codexActiveTurnAudience } from '../services/runtimes/codex-daemon.js';
 import { heartbeatLaneTurn } from '../services/heartbeat/supervisor.js';
 import type { TurnAudience } from '../services/turn-audience.js';
@@ -71,6 +71,26 @@ const defaultDependencies: BeltDependencies = {
 
 function jsonRpcError(res: Response, status: number, code: number, message: string): void {
   res.status(status).json({ jsonrpc: '2.0', error: { code, message }, id: null });
+}
+
+type BeltContentBlock =
+  | { type: 'text'; text: string }
+  | { type: 'image'; data: string; mimeType: string };
+
+/**
+ * A belt answer as MCP content: the text first, always, then each picture
+ * as an image block, preceded by its label line when it has one (the
+ * worker's "📎 author: filename"). A client that cannot show images still
+ * has the whole text.
+ */
+export function beltContent(answer: BeltResult): BeltContentBlock[] {
+  const content: BeltContentBlock[] = [{ type: 'text', text: answer.result }];
+  for (const image of answer.images ?? []) {
+    if (!image?.data || !image.mimeType) continue;
+    if (image.label) content.push({ type: 'text', text: `📎 ${image.label}` });
+    content.push({ type: 'image', data: image.data, mimeType: image.mimeType });
+  }
+  return content;
 }
 
 function oneHeader(value: string | string[] | undefined): string | undefined {
@@ -145,11 +165,11 @@ export function createBeltMcpRouter(overrides: Partial<BeltDependencies> = {}): 
         // The live turn's audience rides along, so a guest's turn is refused
         // belt tools by executeRouterTool (turn-audience.ts).
         const audience = (laneKey ? laneTurn?.audience : deps.activeAudience?.()) ?? undefined;
-        const { result, ok } = await runWithBeltContext({ threadId, ...(audience ? { audience } : {}) }, () =>
+        const answer = await runWithBeltContext({ threadId, ...(audience ? { audience } : {}) }, () =>
           deps.executeTool(name, args));
         return {
-          content: [{ type: 'text', text: result }],
-          ...(ok ? {} : { isError: true }),
+          content: beltContent(answer),
+          ...(answer.ok ? {} : { isError: true }),
         };
       } catch (error) {
         return {

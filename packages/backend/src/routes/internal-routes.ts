@@ -243,7 +243,7 @@ export function createInternalRoutes(): Router {
   discordRoute('add_reaction', (s, b) => s.addReaction(b.channelId, b.messageId, b.emoji));
   discordRoute('edit_message', (s, b) => s.editOwnMessage(b.channelId, b.messageId, b.content));
   discordRoute('delete_message', (s, b) => s.deleteOwnMessage(b.channelId, b.messageId));
-  discordRoute('read_messages', (s, b) => s.readMessages(b.channelId, b.limit));
+  discordRoute('read_messages', (s, b) => s.readMessages(b.channelId, b.limit, { withImages: b.withImages === true }));
   discordRoute('search_messages', (s, b) => s.searchMessages(b.guildId, b));
   discordRoute('typing', (s, b) => s.sendTypingTo(b.channelId));
   discordRoute('get_server_info', (s, b) => s.getServerInfo(b.guildId));

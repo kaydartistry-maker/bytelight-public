@@ -88,9 +88,26 @@ interface BeltToolSchema {
   input_schema: Record<string, unknown>;
 }
 
+/** A picture a tool hands back. Served as an MCP image block after the
+ *  text (routes/mcp-belt.ts); the other lanes carry it their own way
+ *  (router.ts, runtimes/codex.ts). `data` is raw base64, no data: prefix. */
+export interface BeltImage {
+  data: string;
+  mimeType: string;
+  /** What it is, e.g. "author: photo.png"; shown as a line before it. */
+  label?: string;
+}
+
+/** What a belt tool answers: text always, pictures sometimes. */
+export interface BeltResult {
+  result: string;
+  ok: boolean;
+  images?: BeltImage[];
+}
+
 interface BeltTool {
   schema: BeltToolSchema;
-  handler: (args: Record<string, unknown>) => Promise<{ result: string; ok: boolean }>;
+  handler: (args: Record<string, unknown>) => Promise<BeltResult>;
 }
 
 // ─── localhost POST helper (mirrors sc.mjs `post()`) ─────────────────
@@ -251,6 +268,29 @@ const TRIGGER_CONDITION_TYPES: readonly string[] = [
   'presence_state', 'presence_transition', 'agent_free', 'time_window', 'routine_missing',
 ];
 const LAST_TARGET = /^last(-[1-9][0-9]*)?$/;
+
+/**
+ * Lift the pictures out of a read_messages answer: the text keeps everything
+ * else (and says how many pictures follow), the pictures become images.
+ */
+export function splitReadPictures(json: unknown, text: string): BeltResult {
+  if (!json || typeof json !== 'object') return { ok: true, result: text };
+  const { images, ...rest } = json as Record<string, unknown>;
+  const pictures = Array.isArray(images)
+    ? images.flatMap((p) => {
+        if (!p || typeof p !== 'object') return [];
+        const { data, mimeType, label } = p as Record<string, unknown>;
+        if (typeof data !== 'string' || !data || typeof mimeType !== 'string') return [];
+        return [{ data, mimeType, ...(typeof label === 'string' ? { label } : {}) }];
+      })
+    : [];
+  if (pictures.length === 0) return { ok: true, result: JSON.stringify(rest) };
+  return {
+    ok: true,
+    result: JSON.stringify({ ...rest, picturesAttached: pictures.length }),
+    images: pictures,
+  };
+}
 
 function fail(error: string): { ok: boolean; result: string } {
   return { ok: false, result: JSON.stringify({ ok: false, error }) };
@@ -415,10 +455,35 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     channelId: discordChannelId,
     messageId: discordMessageId,
   }, []),
-  discordTool('read_messages', 'Read recent messages from a Discord channel, newest first.', {
-    channelId: discordChannelId,
-    limit: { type: 'number', description: 'Number of messages to return (default 50, maximum 100).' },
-  }, []),
+  // read_messages answers with pictures too: the photos, gifs and link
+  // previews in what was read come back as images after the text (ported from
+  // the Claude-Discord-MCP-Mobile worker, src/index.ts discord_read_messages).
+  {
+    schema: {
+      name: 'discord_read_messages',
+      description: 'Read recent messages from a Discord channel, newest first. Photos, gifs and link-preview pictures in them come back as pictures (up to 10), each after a line naming who posted it.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          channelId: discordChannelId,
+          limit: { type: 'number', description: 'Number of messages to return (default 50, maximum 100).' },
+        },
+        required: [],
+      },
+    },
+    handler: async (args) => {
+      const ctx = getBeltContext();
+      const body: Record<string, unknown> = { ...args, withImages: true };
+      if (body.channelId === undefined && ctx?.discordChannelId) body.channelId = ctx.discordChannelId;
+      try {
+        const r = await postInternal('discord/read_messages', body, 60000);
+        if (!r.ok) return { ok: false, result: JSON.stringify({ ok: false, error: errorFrom(r) }) };
+        return splitReadPictures(r.json, r.text);
+      } catch (e) {
+        return { ok: false, result: JSON.stringify({ ok: false, error: errMessage(e) }) };
+      }
+    },
+  },
   discordTool('search_messages', 'Search messages in a Discord server by content and optional filters.', {
     guildId: discordGuildId,
     content: { type: 'string', description: 'Text content to search for.' },
@@ -1568,7 +1633,7 @@ export function isBeltTool(name: string): boolean {
 export async function executeBeltTool(
   name: string,
   args: Record<string, unknown>,
-): Promise<{ result: string; ok: boolean } | null> {
+): Promise<BeltResult | null> {
   const tool = CHAT_TOOL_BELT.find((t) => t.schema.name === name);
   if (!tool) return null;
   try {

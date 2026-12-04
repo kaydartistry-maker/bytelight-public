@@ -2101,6 +2101,50 @@ describe('CodexAgentRuntime — user image input (Slice 3)', () => {
 });
 
 describe('CodexAgentRuntime — tool-result image extraction (Slice 3)', () => {
+  test('a belt tool\'s images ride the follow-up user message, text stays text', async () => {
+    writeAuthFile(true);
+    installMultiIterationStream();
+
+    const imageData = bigImagePayload();
+    multiCtl.iterations.push([
+      { type: 'start', partial: {} },
+      doneWithContent([
+        { type: 'toolCall', id: 'read-1', name: 'discord_read_messages', arguments: {} },
+      ]),
+    ]);
+    multiCtl.iterations.push([
+      { type: 'start', partial: {} },
+      doneWithContent([{ type: 'text', text: 'Cute.' }]),
+    ]);
+
+    const executeTool = async () => ({
+      ok: true,
+      result: '{"messages":[],"picturesAttached":1}',
+      images: [{ label: 'pixel: found.png', data: imageData, mimeType: 'image/png' }],
+    });
+    const runtime = new CodexAgentRuntime({ executeTool });
+    const events = await collect(
+      runtime.runTurn(buildInputWithTools([
+        { name: 'discord_read_messages', description: '', inputSchema: { type: 'object' } },
+      ])),
+    );
+
+    const secondCtx = multiCtl.calls[1].context as {
+      messages: Array<{ role: string; content: unknown }>;
+    };
+    const toolResultMsg = secondCtx.messages.find((m) => m.role === 'toolResult');
+    const trContent = toolResultMsg!.content as Array<{ type: string; text?: string }>;
+    assert.deepEqual(trContent, [{ type: 'text', text: '{"messages":[],"picturesAttached":1}' }]);
+    const followUp = secondCtx.messages
+      .slice(secondCtx.messages.indexOf(toolResultMsg!) + 1)
+      .find((m) => m.role === 'user');
+    const followImg = (followUp!.content as Array<{ type: string; data?: string; mimeType?: string }>)
+      .find((c) => c.type === 'image');
+    assert.equal(followImg?.data, imageData);
+    assert.equal(followImg?.mimeType, 'image/png');
+    assert.ok(!JSON.stringify(events).includes(imageData), 'events never carry the picture bytes');
+  });
+
   test('JSON-wrapped MCP image is extracted into a follow-up user message', async () => {
     writeAuthFile(true);
     installMultiIterationStream();

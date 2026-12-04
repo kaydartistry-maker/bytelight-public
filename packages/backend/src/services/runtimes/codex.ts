@@ -637,7 +637,7 @@ export interface CodexAgentRuntimeOptions {
   executeTool?: (
     name: string,
     args: Record<string, unknown>,
-  ) => Promise<{ result: string; ok: boolean }>;
+  ) => Promise<{ result: string; ok: boolean; images?: Array<{ data: string; mimeType: string; label?: string }> }>;
 }
 
 export class CodexAgentRuntime implements AgentRuntime {
@@ -1157,6 +1157,10 @@ export class CodexAgentRuntime implements AgentRuntime {
           call: ToolCall;
           outputText: string;
           isError: boolean;
+          /** Pictures the tool handed back alongside its text (a belt
+           *  tool's `images`). They skip the text budget and ride the
+           *  same follow-up user message as extracted images. */
+          images?: Array<{ data: string; mimeType: string; label?: string }>;
         }> = [];
         let budgetTrippedDuringDispatch = false;
 
@@ -1208,6 +1212,7 @@ export class CodexAgentRuntime implements AgentRuntime {
                     MAX_TOOL_OUTPUT_BYTES,
                   ),
                   isError: false,
+                  ...(res.images && res.images.length > 0 ? { images: res.images } : {}),
                 };
               } catch (err) {
                 // Tool threw — turn the throw into a safe structured
@@ -1319,7 +1324,14 @@ export class CodexAgentRuntime implements AgentRuntime {
           data: string;
           mimeType: string;
         }> = [];
-        for (const { call, outputText, isError } of executions) {
+        for (const { call, outputText, isError, images } of executions) {
+          if (!isError && images) {
+            for (const image of images) {
+              if (image?.data && image.mimeType) {
+                collectedToolImages.push({ type: 'image', data: image.data, mimeType: image.mimeType });
+              }
+            }
+          }
           let toolMessageText = outputText;
           if (!isError) {
             try {

@@ -24,7 +24,7 @@
 
 import { listMcpServers, getMcpServer, updateMcpServerToolsCache } from './db.js';
 import { discoverMcpTools, executeMcpTool } from './mcp-client.js';
-import { getBeltToolSchemas, executeBeltTool, getBeltContext } from './chat-tool-belt.js';
+import { getBeltToolSchemas, executeBeltTool, getBeltContext, type BeltResult } from './chat-tool-belt.js';
 import { guestToolRefusal } from './turn-audience.js';
 import { createSingleFlight } from './single-flight.js';
 import { getMcpJsonTools, executeMcpJsonTool } from './mcp-json-bridge.js';
@@ -259,7 +259,7 @@ export function getManagedServerConfigs(): Array<{ name: string; url: string; ap
  * in-process-first routing). executeBeltTool returns null when `name` isn't
  * a belt tool, so we fall through to MCP unchanged. The belt never throws.
  */
-export async function executeRouterTool(name: string, args: Record<string, unknown>): Promise<{ result: string; ok: boolean }> {
+export async function executeRouterTool(name: string, args: Record<string, unknown>): Promise<BeltResult> {
   // A guest turn gets NO router tools (turn-audience.ts). Every engine that
   // runs house tools through this bridge (API router incl. Ollama, Codex
   // OAuth, the Codex daemon's /mcp/belt) enters a belt context carrying the
@@ -313,7 +313,7 @@ export async function getForeignLaneTools(): Promise<ToolSchema[]> {
 }
 
 /** executeRouterTool for those lanes, with .mcp.json tools routed first-class. */
-export async function executeForeignLaneTool(name: string, args: Record<string, unknown>): Promise<{ result: string; ok: boolean }> {
+export async function executeForeignLaneTool(name: string, args: Record<string, unknown>): Promise<BeltResult> {
   const refused = guestToolRefusal(getBeltContext()?.audience, name);
   if (refused) return refused;
   const fromJson = await executeMcpJsonTool(name, args);

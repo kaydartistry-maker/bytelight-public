@@ -79,6 +79,42 @@ export interface RouterMessage {
   tool_call_id?: string;
 }
 
+/** A picture a tool handed back (chat-tool-belt.ts BeltImage). */
+export interface ToolImage {
+  data: string;
+  mimeType: string;
+  label?: string;
+}
+
+/**
+ * Anthropic tool_result content: the text, then each picture (with its label
+ * line). Text-only results stay a plain string, exactly as before.
+ */
+export function anthropicToolResultContent(result: string, images?: ToolImage[]): string | any[] {
+  if (!images || images.length === 0) return result;
+  const content: any[] = [{ type: 'text', text: result }];
+  for (const image of images) {
+    if (image.label) content.push({ type: 'text', text: image.label });
+    content.push({ type: 'image', source: { type: 'base64', media_type: image.mimeType, data: image.data } });
+  }
+  return content;
+}
+
+/**
+ * OpenAI-compatible tool messages carry text only, so pictures from the
+ * tools in one round follow as a single user message after every tool
+ * message (the same pattern runtimes/codex.ts uses). Null when none.
+ */
+export function openAiToolPicturesMessage(pictures: Array<{ tool: string; image: ToolImage }>): RouterMessage | null {
+  if (pictures.length === 0) return null;
+  const content: any[] = [{ type: 'text', text: `Pictures returned by ${[...new Set(pictures.map(p => p.tool))].join(', ')}:` }];
+  for (const { image } of pictures) {
+    if (image.label) content.push({ type: 'text', text: image.label });
+    content.push({ type: 'image_url', image_url: { url: `data:${image.mimeType};base64,${image.data}` } });
+  }
+  return { role: 'user', content };
+}
+
 export interface ToolResult {
   id: string;
   name: string;
@@ -494,7 +530,7 @@ export async function* inferenceWithTools(
   provider: string,
   config: ProviderConfig,
   tools: ToolSchema[],
-  executeTool: (name: string, args: Record<string, unknown>) => Promise<{ result: string; ok: boolean }>,
+  executeTool: (name: string, args: Record<string, unknown>) => Promise<{ result: string; ok: boolean; images?: ToolImage[] }>,
   thinking = false,
 ): AsyncGenerator<InferenceEvent, void, void> {
   const route = await resolveProvider(provider, model, config);
@@ -585,10 +621,10 @@ export async function* inferenceWithTools(
       const toolResultContent: any[] = [];
       for (const tu of toolUses) {
         yield { type: 'tool_start', id: tu.id, name: tu.name, input: tu.input };
-        const { result, ok } = await executeTool(tu.name, tu.input);
+        const { result, ok, images } = await executeTool(tu.name, tu.input);
         allToolResults.push({ id: tu.id, name: tu.name, input: tu.input, result, ok });
         yield { type: 'tool_result', id: tu.id, name: tu.name, output: result, isError: !ok };
-        toolResultContent.push({ type: 'tool_result', tool_use_id: tu.id, content: result });
+        toolResultContent.push({ type: 'tool_result', tool_use_id: tu.id, content: anthropicToolResultContent(result, ok ? images : undefined) });
       }
       conversation.push({ role: 'user', content: toolResultContent } as any);
 
@@ -617,15 +653,19 @@ export async function* inferenceWithTools(
 
       conversation.push(message);
 
+      const roundPictures: Array<{ tool: string; image: ToolImage }> = [];
       for (const tc of message.tool_calls) {
         const fn = tc.function;
         const args = JSON.parse(fn.arguments || '{}');
         yield { type: 'tool_start', id: tc.id, name: fn.name, input: args };
-        const { result, ok } = await executeTool(fn.name, args);
+        const { result, ok, images } = await executeTool(fn.name, args);
         allToolResults.push({ id: tc.id, name: fn.name, input: args, result, ok });
         yield { type: 'tool_result', id: tc.id, name: fn.name, output: result, isError: !ok };
         conversation.push({ role: 'tool', content: result, tool_call_id: tc.id } as any);
+        if (ok) for (const image of images ?? []) roundPictures.push({ tool: fn.name, image });
       }
+      const picturesMessage = openAiToolPicturesMessage(roundPictures);
+      if (picturesMessage) conversation.push(picturesMessage);
     }
   }
 

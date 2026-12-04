@@ -136,7 +136,7 @@ export interface ApiRouterOptions {
    * When omitted, ApiRouter runs without tools (streamInference path
    * instead of inferenceWithTools).
    */
-  executeTool?: (name: string, args: Record<string, unknown>) => Promise<{ result: string; ok: boolean }>;
+  executeTool?: (name: string, args: Record<string, unknown>) => Promise<{ result: string; ok: boolean; images?: Array<{ data: string; mimeType: string; label?: string }> }>;
   /**
    * Static tool schemas to offer the model. Combined with `input.tools`
    * (per-turn schemas) at runTurn time. Typically supplied at construction

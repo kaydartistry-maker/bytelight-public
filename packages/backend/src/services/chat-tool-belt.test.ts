@@ -595,3 +595,44 @@ describe('self_knowledge', () => {
     assert.equal(fetchCalls.length, 0);
   });
 });
+
+describe('discord_read_messages hands back pictures', () => {
+  beforeEach(installFetchMock);
+  afterEach(restoreFetch);
+
+  it('asks for the pictures and lifts them out of the text', async () => {
+    fetchImpl = () => ({
+      ok: true,
+      status: 200,
+      text: JSON.stringify({
+        ok: true,
+        messages: [{ messageId: '1', author: 'pixel', content: '', imageAttachments: [{ filename: 'found.png' }] }],
+        images: [{ label: 'pixel: found.png', data: 'iVBORw0KGgo=', mimeType: 'image/png' }],
+      }),
+    });
+    const res = await runWithBeltContext({ discordChannelId: '123456789012345678' }, () =>
+      executeBeltTool('discord_read_messages', { limit: 5 }));
+    assert.ok(res!.ok);
+    assert.match(fetchCalls[0].url, /\/api\/internal\/discord\/read_messages$/);
+    assert.deepEqual(fetchCalls[0].body, { limit: 5, withImages: true, channelId: '123456789012345678' });
+    assert.deepEqual(res!.images, [{ data: 'iVBORw0KGgo=', mimeType: 'image/png', label: 'pixel: found.png' }]);
+    const text = JSON.parse(res!.result);
+    assert.equal(text.images, undefined, 'no base64 left in the text');
+    assert.equal(text.picturesAttached, 1);
+    assert.equal(text.messages[0].imageAttachments[0].filename, 'found.png');
+  });
+
+  it('text-only reads stay text-only', async () => {
+    fetchImpl = () => ({ ok: true, status: 200, text: JSON.stringify({ ok: true, messages: [] }) });
+    const res = await executeBeltTool('discord_read_messages', { channelId: '123456789012345678' });
+    assert.ok(res!.ok);
+    assert.equal(res!.images, undefined);
+    assert.deepEqual(JSON.parse(res!.result), { ok: true, messages: [] });
+  });
+
+  it('the router passes the pictures through', async () => {
+    fetchImpl = () => ({ ok: true, status: 200, text: JSON.stringify({ ok: true, messages: [], images: [{ data: 'AAAA', mimeType: 'image/png' }] }) });
+    const res = await executeRouterTool('discord_read_messages', { channelId: '123456789012345678' });
+    assert.deepEqual(res.images, [{ data: 'AAAA', mimeType: 'image/png' }]);
+  });
+});
