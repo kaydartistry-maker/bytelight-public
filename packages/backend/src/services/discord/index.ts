@@ -2,7 +2,19 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
 // DiscordService — Gateway listener that routes Discord messages through AgentService
 
-import { discordPhotoImages } from './photo-sight.js';
+import {
+  discordPictureImages,
+  picturesOfMessage,
+  pictureLabel,
+  roomPictureRefs,
+  saveDiscordPhotos,
+  readPictures,
+  resolveImageAttachments,
+  resolveEmbedImages,
+  MAX_ROOM_PICTURES,
+  type SavedDiscordPhoto,
+} from './photo-sight.js';
+import { MAX_IMAGES_PER_TURN } from '../visual-blocks.js';
 import {
   Client,
   GatewayIntentBits,
@@ -46,6 +58,7 @@ import { splitResponse, formatChannelHistory, resolveEmoteShorthand, stripHouseS
 import { getStickerByRef } from '../stickers.js';
 import { parseAttachmentMarkers } from './attach-markers.js';
 import type { MessageBatch } from './types.js';
+import type { NormalizedImage } from '../runtimes/types.js';
 import type { AgentService } from '../agent.js';
 import { isDeliberateSilence } from '../silence.js';
 import { createMessage, updateThreadActivity, listCompanions } from '../db.js';
@@ -190,6 +203,53 @@ export function isQueueRefusal(response: string): boolean {
   return text === QUEUE_TIMEOUT_TEXT || /^\[.* is busy — please try again in a moment\]$/.test(text);
 }
 
+/** How many batches from one person may wait behind the one being handled. */
+const MAX_WAITING_BATCHES = 20;
+
+/** The parts of a discord.js Message that discord_read_messages reports. */
+export interface ReadableMessage {
+  id: string;
+  author: { id: string; username: string; bot?: boolean };
+  content: string;
+  createdAt: Date;
+  attachments?: unknown;
+  embeds?: unknown;
+  reference?: { messageId?: string | null } | null;
+}
+
+/**
+ * What discord_read_messages returns: every message with its image
+ * attachments and embed pictures listed, plus (when a picture reader is
+ * given) the pictures themselves as `images`.
+ */
+export async function formatReadMessages(
+  messages: readonly ReadableMessage[],
+  pictureReader: typeof readPictures | null,
+): Promise<Record<string, unknown>> {
+  const formatted = messages.map(m => {
+    const imageAttachments = resolveImageAttachments(m.attachments);
+    const embedImages = resolveEmbedImages(m.embeds);
+    return {
+      messageId: m.id,
+      authorId: m.author.id,
+      author: m.author.username,
+      ...(m.author.bot ? { bot: true } : {}),
+      content: m.content,
+      timestamp: m.createdAt.toISOString(),
+      ...(imageAttachments.length > 0 ? { imageAttachments: imageAttachments.map(a => ({ filename: a.filename, contentType: a.contentType, size: a.size, url: a.url })) } : {}),
+      ...(embedImages.length > 0 ? { embedImages } : {}),
+      ...(m.reference?.messageId ? { replyTo: m.reference.messageId } : {}),
+    };
+  });
+  if (!pictureReader) return { messages: formatted };
+  const { pictures, notes } = await pictureReader(messages);
+  return {
+    messages: formatted,
+    ...(pictures.length > 0 ? { images: pictures } : {}),
+    ...(notes.length > 0 ? { pictureNotes: notes } : {}),
+  };
+}
+
 /** What the log says when the judge keeps a message quiet. */
 function judgeReason(call: JudgeCall, aboutOwner: boolean): string {
   if (call === 'hear') return aboutOwner ? 'about the owner, not ours to answer (the judge)' : 'not ours to answer (the judge)';
@@ -253,6 +313,10 @@ export class DiscordService {
   private agentService: AgentService;
   private registry: ConnectionRegistry;
   private processing = new Set<string>();
+  /** Batches that arrived while the same person's last one was still being
+   *  handled. They used to be dropped ("Already processing, skipping"), which
+   *  lost a photo posted right after a line of text; now they wait their turn. */
+  private waitingBatches = new Map<string, MessageBatch[]>();
   private started = false;
   /** One open beat per room at most (see judge.ts). */
   private beats = new Map<string, PendingBeat>();
@@ -417,7 +481,14 @@ export class DiscordService {
     const key = `${channelId}:${userId}`;
 
     if (this.processing.has(key)) {
-      console.log(`[Discord] Already processing ${key}, skipping`);
+      const waiting = this.waitingBatches.get(key) ?? [];
+      if (waiting.length >= MAX_WAITING_BATCHES) {
+        console.warn(`[Discord] Already processing ${key} with ${waiting.length} waiting; dropping the oldest`);
+        waiting.shift();
+      }
+      waiting.push(batch);
+      this.waitingBatches.set(key, waiting);
+      console.log(`[Discord] Already processing ${key}; this batch waits its turn (${waiting.length} waiting)`);
       return;
     }
 
@@ -515,8 +586,9 @@ export class DiscordService {
         try {
           const channel = lastMessage.channel;
           if ('messages' in channel) {
-            const history = await (channel as TextChannel).messages.fetch({ limit: 10 });
-            batch.channelHistory = formatChannelHistory([...history.values()].reverse());
+            const history = [...(await (channel as TextChannel).messages.fetch({ limit: 10 })).values()].reverse();
+            batch.channelHistory = formatChannelHistory(history);
+            batch.channelHistoryMessages = history;
           }
         } catch (err) {
           console.warn('[Discord] Could not fetch channel history:', err);
@@ -573,6 +645,18 @@ export class DiscordService {
       const stickers = batch.messages.flatMap(m =>
         [...m.stickers.values()].map(s => ({ id: s.id, name: s.name, url: s.url, format: s.format }))
       );
+      // Photos are saved into the house now, while Discord's link still
+      // works (it expires in about a day), and recorded the way the phone
+      // already draws an upload. A photo-only post is a picture, not an empty
+      // bubble. A save that fails is logged and the message stores anyway.
+      let savedPhotos: SavedDiscordPhoto[] = [];
+      if (batch.messages.some(m => m.attachments.size > 0)) {
+        try {
+          savedPhotos = await saveDiscordPhotos(batch.messages);
+        } catch (err) {
+          console.warn('[Discord] Could not save the photos in this batch:', errMessage(err));
+        }
+      }
       const incomingMsg = createMessage({
         id: crypto.randomUUID(),
         threadId,
@@ -592,6 +676,8 @@ export class DiscordService {
           ...(serverName ? { discordGuildName: serverName } : {}),
           discordMessageId: lastMessage.id,
           ...(stickers.length > 0 ? { discordStickers: stickers } : {}),
+          ...(savedPhotos.length > 0 ? { attachments: savedPhotos } : {}),
+          ...(batch.messages.length > 1 ? { discordMessageIds: batch.messages.map(m => m.id) } : {}),
           // A message about the owner rather than to us says so, and where it
           // was said, so the phone can label it without looking anything up.
           ...(ownerMention && place
@@ -660,6 +746,12 @@ export class DiscordService {
     } finally {
       if (typingInterval) clearInterval(typingInterval);
       this.processing.delete(key);
+      const waiting = this.waitingBatches.get(key);
+      const next = waiting?.shift();
+      if (waiting && waiting.length === 0) this.waitingBatches.delete(key);
+      if (next) {
+        void this._processBatch(next).catch(err => console.error('[Discord] Waiting batch error:', err));
+      }
     }
   }
 
@@ -716,16 +808,14 @@ export class DiscordService {
 
     this.stats.messagesProcessed++;
 
-    // Photos in the batch, opened into pictures (stickers and emoji already
-    // travel in combinedContent and become pictures at the front door).
-    const photoAttachments = batch.messages.flatMap((m) => [...m.attachments.values()]);
-    const photos = photoAttachments.length > 0
-      ? await discordPhotoImages(photoAttachments)
-      : { images: [], notes: [] };
-    const photoNote = photos.images.length > 0
-      ? `[${photos.images.length} photo${photos.images.length === 1 ? '' : 's'} from Discord sent to you as pictures with this message.]`
-      : '';
-    const turnContent = [batch.combinedContent, photoNote, ...photos.notes].filter(Boolean).join('\n');
+    // Pictures in the batch, opened into pictures (stickers and emoji already
+    // travel in combinedContent and become pictures at the front door):
+    // photos, then gifs and link previews. Then the room's: pictures posted
+    // in the moments around this turn by someone else (a photo sent as its
+    // own message just before or after a line of text), bounded, so a beat
+    // sees what everyone is looking at. All through photo-sight.ts.
+    const turnPictures = await this.turnPictures(batch);
+    const turnContent = [batch.combinedContent, ...turnPictures.lines].filter(Boolean).join('\n');
 
     // When this turn's reply starts being written, so the app's stored copy
     // can be tidied once Discord has it (tidyStoredReplies).
@@ -746,7 +836,7 @@ export class DiscordService {
         // from the owner's. A batch is one speaker (keyed by channel and
         // author), so one audience covers the whole turn (turn-audience.ts).
         audience: discordTurnAudience(isOwner, getUserRule(userId)?.trustLevel),
-        ...(photos.images.length > 0 ? { images: photos.images } : {}),
+        ...(turnPictures.images.length > 0 ? { images: turnPictures.images } : {}),
       },
     );
 
@@ -826,6 +916,37 @@ export class DiscordService {
     this.lastSpokeAt.set(channelId, Date.now());
     // A beat that answered has spent the bot turn it opened on (see preflight).
     if (turn.kind !== 'answer') noteJudgedAnswer(channelId, firstMessage.author.bot);
+  }
+
+  /**
+   * The pictures a turn carries: the batch's own first, then the room's
+   * (photo-sight.ts roomPictureRefs), within the per-turn image cap, with a
+   * plain line saying what was sent and what could not be.
+   */
+  private async turnPictures(batch: MessageBatch): Promise<{ images: NormalizedImage[]; lines: string[] }> {
+    const own = await discordPictureImages(batch.messages.flatMap(m => picturesOfMessage(m)));
+    const lines: string[] = [];
+    if (own.images.length > 0) {
+      lines.push(`[${own.images.length} picture${own.images.length === 1 ? '' : 's'} from Discord sent to you as pictures with this message.]`);
+    }
+    lines.push(...own.notes);
+
+    const budget = Math.min(MAX_ROOM_PICTURES, MAX_IMAGES_PER_TURN - own.images.length);
+    const roomRefs = batch.channelHistoryMessages && budget > 0
+      ? roomPictureRefs(batch.channelHistoryMessages, {
+          excludeMessageIds: new Set(batch.messages.map(m => m.id)),
+          selfId: this.client.user?.id,
+          anchorMs: batch.lastMessage.createdTimestamp,
+          max: budget,
+        })
+      : [];
+    const room = roomRefs.length > 0 ? await discordPictureImages(roomRefs, { max: budget }) : { images: [], opened: [], notes: [] };
+    if (room.opened.length > 0) {
+      const labels = room.opened.map((o, i) => `${own.images.length + i + 1}. ${pictureLabel(o.ref)}`).join('; ');
+      lines.push(`[${room.opened.length} picture${room.opened.length === 1 ? '' : 's'} from the room's recent messages (the channel history) also sent to you as pictures, after any above: ${labels}.]`);
+    }
+    lines.push(...room.notes);
+    return { images: [...own.images, ...room.images], lines };
   }
 
   /**
@@ -953,8 +1074,9 @@ export class DiscordService {
         const channel = turn.batch.lastMessage.channel;
         if ('messages' in channel) {
           // Fresh, and a little longer than usual: a minute of a busy room.
-          const history = await (channel as TextChannel).messages.fetch({ limit: 15 });
-          turn.batch.channelHistory = formatChannelHistory([...history.values()].reverse());
+          const history = [...(await (channel as TextChannel).messages.fetch({ limit: 15 })).values()].reverse();
+          turn.batch.channelHistory = formatChannelHistory(history);
+          turn.batch.channelHistoryMessages = history;
         }
       } catch (err) {
         console.warn('[Discord] Could not fetch channel history for the beat:', err);
@@ -1035,6 +1157,7 @@ export class DiscordService {
     for (const open of this.beats.values()) clearTimeout(open.timer);
     this.beats.clear();
     this.lastSpokeAt.clear();
+    this.waitingBatches.clear();
     if (!this.started) return;
     console.log('[Discord] Shutting down gateway...');
     if (this.deferTimer) {
@@ -1165,12 +1288,20 @@ export class DiscordService {
     });
   }
 
-  async readMessages(channelId: unknown, limit: unknown = 50): Promise<DiscordActionResult> {
+  /**
+   * Recent messages, newest first. Each message lists its image attachments
+   * and embed pictures (link previews, gifs). With `withImages`, the
+   * pictures themselves come back too (up to 10, small), labelled
+   * "author: filename" - ported from the Claude-Discord-MCP-Mobile worker,
+   * src/index.ts discord_read_messages. The belt turns them into real
+   * image results; plain callers (sc) leave them out.
+   */
+  async readMessages(channelId: unknown, limit: unknown = 50, opts: { withImages?: boolean } = {}): Promise<DiscordActionResult> {
     return this.action(async () => {
       const channel = await this.textChannel(channelId);
       const count = typeof limit === 'number' && Number.isFinite(limit) ? Math.max(1, Math.min(Math.floor(limit), 100)) : 50;
-      const messages = await channel.messages.fetch({ limit: count });
-      return { messages: [...messages.values()].map(m => ({ messageId: m.id, authorId: m.author.id, author: m.author.username, content: m.content, timestamp: m.createdAt.toISOString() })) };
+      const fetched = [...(await channel.messages.fetch({ limit: count })).values()];
+      return formatReadMessages(fetched, opts.withImages === true ? readPictures : null);
     });
   }
 

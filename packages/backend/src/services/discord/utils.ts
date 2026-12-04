@@ -5,6 +5,7 @@ import type { Message as DiscordMessage } from 'discord.js';
 import { splitMessage } from '../split-message.js';
 import { composeIncomingContent, stickerTokensFor } from './sticker-content.js';
 import { STICKER_TOKEN, resolveStickerRef } from '../sticker-ref.js';
+import { attachmentLabels } from './photo-sight.js';
 
 /** Split a response into Discord-safe chunks (max 1900 chars). */
 export function splitResponse(text: string, maxLength = 1900): string[] {
@@ -117,8 +118,13 @@ export function formatChannelHistory(messages: DiscordMessage[]): string {
   return messages.map(msg => {
     const time = msg.createdAt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
     const author = msg.author.bot ? `[BOT] ${msg.author.username}` : msg.author.username;
-    const content = formatDiscordMessageContent(msg)
-      || (msg.attachments.size > 0 ? '[attachment]' : '[embed]');
+    // Photos and files say what they are ([photo: snow.png], [file: a.pdf],
+    // [gif], [link preview: ...]); the pictures themselves ride the turn
+    // (photo-sight.ts roomPictureRefs).
+    const text = formatDiscordMessageContent(msg);
+    const labels = attachmentLabels(msg);
+    const content = [text, ...labels].filter(Boolean).join(' ')
+      || ((msg.attachments?.size ?? 0) > 0 ? '[attachment]' : '[embed]');
     return `[${time}] ${author}: ${content}`;
   }).join('\n');
 }

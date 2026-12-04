@@ -78,3 +78,28 @@ test("the house's companion stamp rides onto companion messages only", () => {
   assert.equal(toPhoneMessage(row({ role: 'companion', companion_id: null })).companionId, undefined);
   assert.equal(toPhoneMessage(row({ role: 'user', companion_id: 'companion-a' })).companionId, undefined);
 });
+
+// A photo-only Discord post: no words, one saved picture. The gateway saves
+// the photo into the house on arrival and records it the way an upload is
+// recorded, so the bubble draws the picture instead of standing empty.
+test('a photo-only Discord post arrives as its picture, not an empty bubble', () => {
+  const m = toPhoneMessage(row({
+    content: '',
+    metadata: {
+      discordUsername: 'pixel',
+      discordDisplayName: 'Pixel',
+      attachments: [{
+        fileId: '00000000-0000-4000-8000-000000000001',
+        filename: 'found.png',
+        mimeType: 'image/png',
+        size: 1234,
+        url: '/api/files/00000000-0000-4000-8000-000000000001',
+        contentType: 'image',
+        discordMessageId: '1',
+        discordAttachmentId: '2',
+      }],
+    },
+  }));
+  assert.equal(m.content, '[IMG]:/api/files/00000000-0000-4000-8000-000000000001');
+  assert.equal(m.sender, 'Pixel');
+});

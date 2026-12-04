@@ -22,6 +22,9 @@ export interface MessageBatch {
   firstMessage: Message;
   lastMessage: Message;
   channelHistory?: string;
+  /** The messages behind channelHistory, oldest first, so a turn can open
+   *  the room's pictures too (photo-sight.ts roomPictureRefs). */
+  channelHistoryMessages?: Message[];
 }
 
 export interface PairingCode {
