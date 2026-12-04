@@ -8,6 +8,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../bytelight';
 import { cn } from '../lib/utils';
+import { amount, sendInPieces, type PieceProgress } from '../lib/send-in-pieces';
 
 interface Colors { accent: string; panelBg: string; panelBorder: string; textMuted: string }
 
@@ -68,6 +69,7 @@ export function OldWindowsImport({ colors, onImported }: { colors: Colors; onImp
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState<'upload' | 'read' | 'start' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState<PieceProgress | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const wasRunning = useRef(false);
 
@@ -114,22 +116,24 @@ export function OldWindowsImport({ colors, onImported }: { colors: Colors; onImp
     setError(null);
     setPreview(null);
     setBusy('upload');
+    setSending({ sent: 0, size: file.size });
+    // A big export takes a while; keep the screen awake so the phone doesn't
+    // pause the sending. Where a browser can't, resuming covers it.
+    let awake: { release: () => Promise<void> } | null = null;
+    try { awake = await (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request('screen') ?? null; } catch { /* not offered */ }
     try {
-      const form = new FormData();
-      form.append('file', file);
-      const res = await apiFetch('/api/memory/old-windows/upload', { method: 'POST', body: form });
-      if (!res.ok) {
-        throw new Error(res.status === 413
-          ? 'That file is too big to send from here. Put it on the house\'s machine and give its path below.'
-          : await readError(res, 'The upload did not come through.'));
-      }
-      const d = await res.json();
+      let storage: Storage | null = null;
+      try { storage = window.localStorage; } catch { /* storage off: no resume */ }
+      const upload = await sendInPieces(file, { fetch: apiFetch, storage }, setSending);
       setBusy(null);
-      await readIt({ upload: d.upload, label: file.name });
+      setSending(null);
+      await readIt({ upload, label: file.name });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The upload did not come through.');
       setBusy(null);
+      setSending(null);
     } finally {
+      void awake?.release().catch(() => {});
       if (fileInput.current) fileInput.current.value = '';
     }
   };
@@ -232,7 +236,17 @@ export function OldWindowsImport({ colors, onImported }: { colors: Colors; onImp
           >
             {busy === 'upload' ? 'Sending it to the house…' : busy === 'read' ? 'Reading what is inside…' : 'Choose the export'}
           </button>
-          <div className={cn('text-[10px] mt-3', colors.textMuted)}>Too big to send from here? Put it on the house's machine and give its full path:</div>
+          {sending && (
+            <div className="mt-2.5">
+              <div className={cn('h-1.5 rounded-full overflow-hidden border', colors.panelBorder)}>
+                <div className="h-full rounded-full transition-all" style={{ width: `${sending.size ? Math.min(100, (sending.sent / sending.size) * 100) : 0}%`, background: colors.accent }} />
+              </div>
+              <div className={cn('text-[10px] mt-1.5 leading-relaxed', colors.textMuted)}>
+                {amount(sending.sent)} of {amount(sending.size)} · {sending.size ? Math.floor((sending.sent / sending.size) * 100) : 0}%. Keep this screen open while it sends. If it stops, choose the same file again and it carries on from here.
+              </div>
+            </div>
+          )}
+          <div className={cn('text-[10px] mt-3', colors.textMuted)}>Already on the house's machine? Give its full path:</div>
           <div className="mt-1.5 flex gap-2">
             <input
               value={pathText}
