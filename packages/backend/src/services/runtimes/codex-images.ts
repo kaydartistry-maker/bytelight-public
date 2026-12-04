@@ -415,13 +415,19 @@ export function splitToolResultForCodex(raw: string): ToolResultSplit {
  * should NOT call this — the empty array branch is undefined.
  */
 export function buildToolResultImageFollowup(
-  images: Array<{ type: 'image'; data: string; mimeType: string }>,
+  images: Array<{ type: 'image'; data: string; mimeType: string; label?: string }>,
 ): Array<
   | { type: 'text'; text: string }
   | { type: 'image'; data: string; mimeType: string }
 > {
-  return [
+  // A belt picture can carry a label ("author: file"); it goes on its own
+  // text line right before the picture, never inside the image block.
+  const out: Array<{ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string }> = [
     { type: 'text', text: '[Tool returned the following image(s):]' },
-    ...images,
   ];
+  for (const { label, ...image } of images) {
+    if (label) out.push({ type: 'text', text: label });
+    out.push(image);
+  }
+  return out;
 }

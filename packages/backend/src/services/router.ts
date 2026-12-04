@@ -32,6 +32,8 @@
  */
 
 import { getBytelightConfig } from '../config.js';
+import { modelTakesPictures } from './model-vision.js';
+import { boundToolPictures } from './picture-bounds.js';
 import type { ToolSchema } from './mcp-bridge.js';  // SLICE-3a ADAPTATION: tag's tools-bridge.ts == main's mcp-bridge.ts
 
 // Re-export so api-router.ts (and anyone else importing from router.js)
@@ -532,10 +534,34 @@ export async function* inferenceWithTools(
   tools: ToolSchema[],
   executeTool: (name: string, args: Record<string, unknown>) => Promise<{ result: string; ok: boolean; images?: ToolImage[] }>,
   thinking = false,
+  opts: { takesPictures?: () => Promise<boolean> } = {},
 ): AsyncGenerator<InferenceEvent, void, void> {
   const route = await resolveProvider(provider, model, config);
   const { url, headers, isAnthropic } = route;
   const openaiTools = toolsToOpenAI(tools);
+
+  // Tool pictures (discord_read_messages): bounded per turn like every lane
+  // (picture-bounds.ts), and on the OpenAI-compatible path only sent to a
+  // model that reads pictures (model-vision.ts): a text-only model would
+  // refuse the whole request. Anthropic models all read pictures.
+  let picturesUsed = { count: 0, bytes: 0 };
+  let picturesOk: boolean | undefined;
+  const takesPictures = opts.takesPictures ?? (() => modelTakesPictures(provider, model, config));
+  const toolPictures = async (images: ToolImage[] | undefined): Promise<{ kept: ToolImage[]; note: string }> => {
+    if (!images || images.length === 0) return { kept: [], note: '' };
+    if (!isAnthropic) {
+      picturesOk ??= await takesPictures().catch(() => false);
+      if (!picturesOk) {
+        return { kept: [], note: `\n[${images.length} picture${images.length === 1 ? '' : 's'} not attached: this model reads text only. The text above still lists them.]` };
+      }
+    }
+    const bounded = boundToolPictures(images, picturesUsed);
+    picturesUsed = bounded.used;
+    const note = bounded.dropped > 0
+      ? `\n[${bounded.dropped} picture${bounded.dropped === 1 ? '' : 's'} left out: over this turn's picture budget.]`
+      : '';
+    return { kept: bounded.kept, note };
+  };
 
   const conversation = [...messages];
   const allToolResults: ToolResult[] = [];
@@ -624,7 +650,8 @@ export async function* inferenceWithTools(
         const { result, ok, images } = await executeTool(tu.name, tu.input);
         allToolResults.push({ id: tu.id, name: tu.name, input: tu.input, result, ok });
         yield { type: 'tool_result', id: tu.id, name: tu.name, output: result, isError: !ok };
-        toolResultContent.push({ type: 'tool_result', tool_use_id: tu.id, content: anthropicToolResultContent(result, ok ? images : undefined) });
+        const pictures = ok ? await toolPictures(images) : { kept: [], note: '' };
+        toolResultContent.push({ type: 'tool_result', tool_use_id: tu.id, content: anthropicToolResultContent(result + pictures.note, pictures.kept) });
       }
       conversation.push({ role: 'user', content: toolResultContent } as any);
 
@@ -661,8 +688,9 @@ export async function* inferenceWithTools(
         const { result, ok, images } = await executeTool(fn.name, args);
         allToolResults.push({ id: tc.id, name: fn.name, input: args, result, ok });
         yield { type: 'tool_result', id: tc.id, name: fn.name, output: result, isError: !ok };
-        conversation.push({ role: 'tool', content: result, tool_call_id: tc.id } as any);
-        if (ok) for (const image of images ?? []) roundPictures.push({ tool: fn.name, image });
+        const pictures = ok ? await toolPictures(images) : { kept: [], note: '' };
+        conversation.push({ role: 'tool', content: result + pictures.note, tool_call_id: tc.id } as any);
+        for (const image of pictures.kept) roundPictures.push({ tool: fn.name, image });
       }
       const picturesMessage = openAiToolPicturesMessage(roundPictures);
       if (picturesMessage) conversation.push(picturesMessage);

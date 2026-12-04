@@ -2145,6 +2145,50 @@ describe('CodexAgentRuntime — tool-result image extraction (Slice 3)', () => {
     assert.ok(!JSON.stringify(events).includes(imageData), 'events never carry the picture bytes');
   });
 
+  test('a belt picture keeps its "author: file" label, on its own line before it', async () => {
+    writeAuthFile(true);
+    installMultiIterationStream();
+    const imageData = bigImagePayload();
+    multiCtl.iterations.push([
+      { type: 'start', partial: {} },
+      doneWithContent([{ type: 'toolCall', id: 'read-1', name: 'discord_read_messages', arguments: {} }]),
+    ]);
+    multiCtl.iterations.push([{ type: 'start', partial: {} }, doneWithContent([{ type: 'text', text: 'Cute.' }])]);
+    const runtime = new CodexAgentRuntime({
+      executeTool: async () => ({ ok: true, result: '{}', images: [{ label: 'pixel: found.png', data: imageData, mimeType: 'image/png' }] }),
+    });
+    await collect(runtime.runTurn(buildInputWithTools([{ name: 'discord_read_messages', description: '', inputSchema: { type: 'object' } }])));
+    const ctx = multiCtl.calls[1].context as { messages: Array<{ role: string; content: unknown }> };
+    const followUp = ctx.messages.filter((m) => m.role === 'user').at(-1)!;
+    const parts = followUp.content as Array<{ type: string; text?: string; data?: string; label?: string }>;
+    const at = parts.findIndex((c) => c.type === 'image');
+    assert.deepEqual(parts[at - 1], { type: 'text', text: 'pixel: found.png' });
+    assert.equal(parts[at].label, undefined, 'the label is never inside the image block');
+  });
+
+  test('belt pictures are bounded per turn, the rest named in the tool text', async () => {
+    writeAuthFile(true);
+    installMultiIterationStream();
+    const small = bigImagePayload();
+    const tooBig = 'A'.repeat(500 * 1024); // ~375 KB decoded, over the ride-along size
+    multiCtl.iterations.push([
+      { type: 'start', partial: {} },
+      doneWithContent([{ type: 'toolCall', id: 'read-1', name: 'discord_read_messages', arguments: {} }]),
+    ]);
+    multiCtl.iterations.push([{ type: 'start', partial: {} }, doneWithContent([{ type: 'text', text: 'ok' }])]);
+    const images = [
+      { data: tooBig, mimeType: 'image/png' },
+      ...Array.from({ length: 7 }, () => ({ data: small, mimeType: 'image/png' })),
+    ];
+    const runtime = new CodexAgentRuntime({ executeTool: async () => ({ ok: true, result: '{}', images }) });
+    await collect(runtime.runTurn(buildInputWithTools([{ name: 'discord_read_messages', description: '', inputSchema: { type: 'object' } }])));
+    const ctx = multiCtl.calls[1].context as { messages: Array<{ role: string; content: unknown }> };
+    const toolResult = ctx.messages.find((m) => m.role === 'toolResult')!;
+    assert.match((toolResult.content as Array<{ text: string }>)[0].text, /2 pictures left out: over this turn's picture budget/);
+    const followUp = ctx.messages.filter((m) => m.role === 'user').at(-1)!;
+    assert.equal((followUp.content as Array<{ type: string }>).filter((c) => c.type === 'image').length, 6);
+  });
+
   test('JSON-wrapped MCP image is extracted into a follow-up user message', async () => {
     writeAuthFile(true);
     installMultiIterationStream();

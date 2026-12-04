@@ -90,6 +90,7 @@ import {
 } from './codex-images.js';
 import { errMessage } from '../../util/errors.js';
 import { getBytelightConfig } from '../../config.js';
+import { boundToolPictures } from '../picture-bounds.js';
 import { holdCodex, holdFromText, passCodexBrake, CODEX_DEFAULT_HOLD_MS } from '../codex-breaker.js';
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -951,6 +952,10 @@ export class CodexAgentRuntime implements AgentRuntime {
     }
     let sessionEmitted = false;
     let totalToolOutputBytes = 0;
+    // Pictures a tool hands back (the belt's discord_read_messages) skip the
+    // text budget above; they get their own, the same bound every lane
+    // keeps (picture-bounds.ts), counted across the whole turn.
+    let toolPicturesUsed = { count: 0, bytes: 0 };
     let previousIterationToolKey: string | null = null;
 
     // Thread-resolved thinking effort → pi-ai `reasoningEffort`. Resolved
@@ -1323,13 +1328,22 @@ export class CodexAgentRuntime implements AgentRuntime {
           type: 'image';
           data: string;
           mimeType: string;
+          label?: string;
         }> = [];
         for (const { call, outputText, isError, images } of executions) {
+          let picturesLeftOut = 0;
           if (!isError && images) {
-            for (const image of images) {
-              if (image?.data && image.mimeType) {
-                collectedToolImages.push({ type: 'image', data: image.data, mimeType: image.mimeType });
-              }
+            const valid = images.filter((image) => image?.data && image.mimeType);
+            const bounded = boundToolPictures(valid, toolPicturesUsed);
+            toolPicturesUsed = bounded.used;
+            picturesLeftOut = bounded.dropped;
+            for (const image of bounded.kept) {
+              collectedToolImages.push({
+                type: 'image',
+                data: image.data,
+                mimeType: image.mimeType,
+                ...(image.label ? { label: image.label } : {}),
+              });
             }
           }
           let toolMessageText = outputText;
@@ -1353,6 +1367,9 @@ export class CodexAgentRuntime implements AgentRuntime {
                 },
               };
             }
+          }
+          if (picturesLeftOut > 0) {
+            toolMessageText += `\n[${picturesLeftOut} picture${picturesLeftOut === 1 ? '' : 's'} left out: over this turn's picture budget.]`;
           }
           context.messages.push({
             role: 'toolResult',
