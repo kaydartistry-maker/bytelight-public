@@ -10,6 +10,7 @@ import { apiFetch, useMemoryBlockVersion } from '../bytelight';
 import { normalizeCompanionRows } from '../lib/companion-row';
 import { MemoryBlockHistory, DeletedMemoryBlocks } from './MemoryBlockHistory';
 import { OldWindowsSwitch } from './OldWindowsSwitch';
+import { archivistBanner, type ArchivistStatus } from './archivist-status';
 
 interface MemoryBlocksAppProps {
   onClose: () => void;
@@ -39,15 +40,6 @@ function kChars(n: number): string {
   return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
 }
 
-interface ArchivistStatus {
-  lastAttemptAt: string | null;
-  lastRunAt: string | null;
-  lastSuccessAt: string | null;
-  lastOutcome: 'ok' | 'error' | null;
-  lastError: string | null;
-  backlogMessages: number;
-  backlogThreads: number;
-}
 
 // One Archivist proposal (backend services/memory-proposals.ts). They are
 // offered to the companions, who file what belongs; this screen is the owner's
@@ -410,24 +402,25 @@ export function MemoryBlocksApp({ onClose, themeConfig, themeMode, embedded }: M
         </button>
       </div>
 
-      {archivistStatus && (
-        <div
-          className={cn('mb-4 rounded-xl border px-3 py-2 text-xs', colors.panelBorder, colors.panelBg)}
-          style={archivistStatus.lastOutcome === 'error' ? { borderColor: '#ef4444' } : undefined}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <span className="font-medium">
-              Archivist: {archivistStatus.lastOutcome === 'error' ? 'needs attention' : archivistStatus.lastOutcome === 'ok' ? 'healthy' : 'waiting for first run'}
-            </span>
-            <span className="opacity-60">
-              {archivistStatus.backlogMessages} waiting
-            </span>
+      {archivistStatus && (() => {
+        const banner = archivistBanner(archivistStatus);
+        return (
+          <div
+            className={cn('mb-4 rounded-xl border px-3 py-2 text-xs', colors.panelBorder, colors.panelBg)}
+            style={banner.tone === 'error' ? { borderColor: '#ef4444' } : banner.tone === 'warn' ? { borderColor: '#f59e0b' } : undefined}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-medium">Archivist: {banner.headline}</span>
+              <span className="opacity-60">
+                {archivistStatus.backlogMessages} waiting
+              </span>
+            </div>
+            {banner.detail && (
+              <div className={cn('mt-1 opacity-70', banner.tone === 'warn' ? 'line-clamp-4' : 'line-clamp-2')}>{banner.detail}</div>
+            )}
           </div>
-          {archivistStatus.lastError && (
-            <div className="mt-1 opacity-70 line-clamp-2">{archivistStatus.lastError}</div>
-          )}
-        </div>
-      )}
+        );
+      })()}
 
       <ArchivistSettings themeConfig={themeConfig} themeMode={themeMode} />
 

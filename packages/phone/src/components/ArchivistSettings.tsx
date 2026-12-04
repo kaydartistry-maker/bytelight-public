@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { apiFetch } from '../bytelight';
+import { modelHint } from './archivist-status';
 
 // Who writes the memory blocks. Everything here except Codex rides the BYOK
 // router and needs its own key in the Providers tab; Codex reuses the sign-in
@@ -18,10 +19,6 @@ const PROVIDERS = [
   { id: 'openrouter', label: 'OpenRouter — API key, metered', model: 'anthropic/claude-haiku-4.5' },
   { id: 'ollama', label: 'Ollama Cloud — API key, metered', model: 'deepseek-v4-pro' },
 ];
-
-function placeholderModel(provider: string): string {
-  return PROVIDERS.find((p) => p.id === provider)?.model || 'model id';
-}
 
 /** "Claude — your Claude plan login · haiku": what the house is running it on. */
 function runsOnLabel(runsOn: { provider: string; model: string } | null): string {
@@ -182,9 +179,14 @@ export function ArchivistSettings({ themeConfig, themeMode }: ArchivistSettingsP
                 className={input}
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
-                placeholder={placeholderModel(provider)}
+                placeholder={modelHint(PROVIDERS.find((p) => p.id === provider)?.model || '')}
               />
             </label>}
+            {provider && runsOn && (
+              <p className={cn('text-[10px]', colors.textMuted)}>
+                As saved, the next sweep runs on {runsOnLabel(runsOn)}.
+              </p>
+            )}
           </div>
           <div className={cn(title, 'mt-3')}>Effort</div>
           {chips(EFFORT_LEVELS, effort, setEffort)}

@@ -1,7 +1,7 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildConversationBatch } from './memory-extraction.js';
+import { buildConversationBatch, extractWithModelFallback, isCodexModelRejection } from './memory-extraction.js';
 
 function message(sequence: number, content: string) {
   return {
@@ -58,4 +58,96 @@ test('Archivist names a Discord guest instead of calling them System', () => {
   assert.match(batch.text, /Pat \(a guest, not the operator\): \[a guest spoke here/);
   assert.doesNotMatch(batch.text, /meter the exit/, "a guest's words never reach the memory writer");
   assert.match(batch.text, /System: a bell rang/);
+});
+
+// Found Dec 3 2026: an Archivist pinned to a Codex model kept asking for that
+// exact model, and when Codex refused it the sweep just failed, every time,
+// until somebody changed the setting. A refused model now gets one retry on
+// the house's own engine, and the run says which engine really did the work.
+const REFUSED = 'codex extraction failed: The \'gpt-5.6-sol\' model is not supported when using Codex with a ChatGPT account.';
+
+test('a refused Codex model is recognised, and other Codex trouble is not', () => {
+  assert.equal(isCodexModelRejection(REFUSED), true);
+  assert.equal(isCodexModelRejection('codex extraction failed: model_not_found'), true);
+  assert.equal(isCodexModelRejection('codex extraction failed: The model `gpt-9` does not exist'), true);
+  assert.equal(isCodexModelRejection('codex extraction failed: rate limit reached, try again later'), false);
+  assert.equal(isCodexModelRejection('archivist provider is codex but the Codex lane is unavailable — check the Codex sign-in'), false);
+  assert.equal(isCodexModelRejection('codex extraction failed: socket hang up'), false);
+});
+
+test('Archivist retries once on the house engine when Codex refuses its saved model', async () => {
+  const calls: string[] = [];
+  const result = await extractWithModelFallback({
+    saved: { provider: 'codex', model: 'gpt-5.6-sol', source: 'override' },
+    house: () => ({ provider: 'sdk', model: 'haiku' }),
+    run: async (engine) => {
+      calls.push(`${engine.provider}/${engine.model}`);
+      if (engine.provider === 'codex') throw new Error(REFUSED);
+      return '[]';
+    },
+  });
+
+  assert.deepEqual(calls, ['codex/gpt-5.6-sol', 'sdk/haiku']);
+  assert.equal(result.raw, '[]');
+  assert.deepEqual(result.ranOn, { provider: 'sdk', model: 'haiku' });
+  assert.ok(result.fallback);
+  assert.equal(result.fallback.from, 'codex/gpt-5.6-sol');
+  assert.equal(result.fallback.to, 'sdk/haiku');
+  assert.match(result.fallback.reason, /not supported/);
+});
+
+test('Archivist does not fall back when the saved model works', async () => {
+  const calls: string[] = [];
+  const result = await extractWithModelFallback({
+    saved: { provider: 'codex', model: 'gpt-5.6-sol', source: 'override' },
+    house: () => { throw new Error('the house engine must not be asked'); },
+    run: async (engine) => { calls.push(`${engine.provider}/${engine.model}`); return '[]'; },
+  });
+
+  assert.deepEqual(calls, ['codex/gpt-5.6-sol']);
+  assert.equal(result.fallback, null);
+  assert.deepEqual(result.ranOn, { provider: 'codex', model: 'gpt-5.6-sol' });
+});
+
+test('Archivist does not fall back on Codex trouble that is not a refused model', async () => {
+  const calls: string[] = [];
+  await assert.rejects(
+    extractWithModelFallback({
+      saved: { provider: 'codex', model: 'gpt-5.6-sol', source: 'override' },
+      house: () => ({ provider: 'sdk', model: 'haiku' }),
+      run: async (engine) => {
+        calls.push(`${engine.provider}/${engine.model}`);
+        throw new Error('codex extraction failed: rate limit reached, try again later');
+      },
+    }),
+    /rate limit/,
+  );
+  assert.deepEqual(calls, ['codex/gpt-5.6-sol'], 'one try, no second engine');
+});
+
+test('Archivist has nowhere to fall back when the house runs the same refused model', async () => {
+  const calls: string[] = [];
+  await assert.rejects(
+    extractWithModelFallback({
+      saved: { provider: 'codex', model: 'gpt-5.6-sol', source: 'house' },
+      house: () => ({ provider: 'codex', model: 'gpt-5.6-sol' }),
+      run: async (engine) => { calls.push(`${engine.provider}/${engine.model}`); throw new Error(REFUSED); },
+    }),
+    /not supported/,
+  );
+  assert.deepEqual(calls, ['codex/gpt-5.6-sol'], 'never asks the same refused model twice');
+});
+
+test('when the fallback engine fails too, the error names both', async () => {
+  await assert.rejects(
+    extractWithModelFallback({
+      saved: { provider: 'codex', model: 'gpt-5.6-sol', source: 'override' },
+      house: () => ({ provider: 'sdk', model: 'haiku' }),
+      run: async (engine) => {
+        if (engine.provider === 'codex') throw new Error(REFUSED);
+        throw new Error('claude login expired');
+      },
+    }),
+    (err: Error) => /codex\/gpt-5\.6-sol/.test(err.message) && /sdk\/haiku/.test(err.message) && /claude login expired/.test(err.message),
+  );
 });
