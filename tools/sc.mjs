@@ -78,11 +78,20 @@ async function readWithPictures(body) {
     const json = await res.json();
     const { images, ...rest } = json ?? {};
     if (Array.isArray(images) && images.length > 0) {
-      const { mkdirSync, writeFileSync } = await import('node:fs');
+      const { mkdirSync, writeFileSync, readdirSync, statSync, rmSync } = await import('node:fs');
       const { join } = await import('node:path');
       const { tmpdir } = await import('node:os');
       const dir = join(tmpdir(), 'bytelight-discord-pictures');
       mkdirSync(dir, { recursive: true });
+      // Pictures from earlier reads are only for the turn that read them:
+      // anything older than a day goes.
+      const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+      for (const name of readdirSync(dir)) {
+        try {
+          const path = join(dir, name);
+          if (statSync(path).mtimeMs < dayAgo) rmSync(path, { force: true });
+        } catch { /* gone already */ }
+      }
       const stamp = Date.now();
       rest.pictures = images.map((p, i) => {
         const ext = String(p.mimeType || 'image/png').split('/')[1].replace('jpeg', 'jpg');

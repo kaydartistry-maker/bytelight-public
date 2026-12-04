@@ -46,7 +46,12 @@ export async function prepareVisionImageBuffer(
   original: Buffer,
   filename: string,
   maxBytes = MODEL_IMAGE_MAX_BYTES,
+  opts: { maxDimension?: number } = {},
 ): Promise<PreparedVisionImage> {
+  // A smaller long side for pictures that ride along rather than being the
+  // point of the turn (room pictures, tool results): they stay in a warm
+  // session's context for its whole life.
+  const maxDimension = Math.max(1, Math.min(opts.maxDimension ?? MAX_OUTPUT_DIMENSION, MAX_OUTPUT_DIMENSION));
   try {
     const metadata = await sharp(original, { limitInputPixels: MAX_INPUT_PIXELS, pages: 1 }).metadata();
     const mimeType = formatToMimeType(metadata.format);
@@ -54,14 +59,14 @@ export async function prepareVisionImageBuffer(
     if (!metadata.width || !metadata.height) throw new Error('image dimensions unavailable');
 
     const needsNormalization = original.length > maxBytes
-      || metadata.width > MAX_OUTPUT_DIMENSION
-      || metadata.height > MAX_OUTPUT_DIMENSION;
+      || metadata.width > maxDimension
+      || metadata.height > maxDimension;
     if (!needsNormalization) {
       return { image: { base64: original.toString('base64'), mimeType }, resized: false };
     }
 
-    let width = Math.min(metadata.width, MAX_OUTPUT_DIMENSION);
-    let height = Math.min(metadata.height, MAX_OUTPUT_DIMENSION);
+    let width = Math.min(metadata.width, maxDimension);
+    let height = Math.min(metadata.height, maxDimension);
     const scale = Math.min(width / metadata.width, height / metadata.height, 1);
     width = Math.max(1, Math.round(metadata.width * scale));
     height = Math.max(1, Math.round(metadata.height * scale));

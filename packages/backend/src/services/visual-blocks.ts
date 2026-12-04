@@ -28,7 +28,7 @@ export type ImageBlock = {
 // blow up the context window. 25MB raw covers ~5 max-size screenshots
 // (Anthropic accepts up to 5MB per image and downscales server-side) or a
 // big sticker batch. With 1M context windows this is comfortably affordable.
-const MAX_TOTAL_IMAGE_BYTES = 25 * 1024 * 1024;
+export const MAX_TOTAL_IMAGE_BYTES = 25 * 1024 * 1024;
 export const MAX_IMAGES_PER_TURN = 8;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 

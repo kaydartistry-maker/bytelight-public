@@ -22,23 +22,40 @@
 // proxy URL is preferred over the original site's URL, and every fetched
 // picture is run through prepareVisionImageBuffer (the same preparation an
 // app upload gets) so sizes and formats stay model-safe.
+//
+// Safety (fresh-eyes review, Dec 3): only Discord's own media hosts are ever
+// fetched (an embed's proxy copy, never the linked site), redirects are
+// refused, and the reason a picture failed stays in the log: a turn only
+// ever says that a picture couldn't be opened, so a guest cannot use the
+// house to probe a link. Pictures open in parallel under one deadline, and
+// the pictures that ride along (the room's, a tool's) are kept small,
+// because a warm session holds every picture it is shown.
 
+import sharp from 'sharp';
 import type { NormalizedImage } from '../runtimes/types.js';
 import { prepareVisionImageBuffer } from '../vision-image-preprocessor.js';
-import { MAX_IMAGES_PER_TURN } from '../visual-blocks.js';
+import { MAX_IMAGES_PER_TURN, MAX_TOTAL_IMAGE_BYTES } from '../visual-blocks.js';
 import { saveFile, getFile, type FileMetadata } from '../files.js';
+import { getMessage, replaceMessageMetadata } from '../db.js';
+import type { Message as StoredMessage } from '@bytelight/shared';
+import {
+  COMPACT_PICTURE_MAX_BYTES,
+  COMPACT_PICTURE_MAX_DIMENSION,
+  DEFAULT_READ_PICTURES,
+  base64Bytes,
+} from '../picture-bounds.js';
 import { readFile } from 'node:fs/promises';
 import { errMessage } from '../../util/errors.js';
 
 /** Bigger than any photo worth seeing; refuse before downloading. */
 export const MAX_DISCORD_PHOTO_BYTES = 25 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 15_000;
+/** Every picture a turn or a read opens must be in hand by then, together. */
+export const PICTURE_DEADLINE_MS = 20_000;
 /** data/files refuses anything above this (files.ts MAX_FILE_SIZE). */
 const MAX_SAVED_BYTES = 10 * 1024 * 1024;
-/** discord_read_messages returns at most this many pictures (the worker's cap). */
-export const MAX_READ_PICTURES = 10;
-/** Each read picture is kept small: ten of them ride one tool result. */
-export const READ_PICTURE_MAX_BYTES = 1024 * 1024;
+/** discord_read_messages returns at most this many pictures by default. */
+export const MAX_READ_PICTURES = DEFAULT_READ_PICTURES;
 /** Room pictures added to a turn, besides the batch's own. */
 export const MAX_ROOM_PICTURES = 4;
 /** Only pictures posted this close to the turn count as "the moment". */
@@ -233,29 +250,43 @@ function mimeFromName(name: string): string {
 }
 
 /**
- * An embed's picture can point anywhere a link preview came from. Only
- * https, and never this machine or a private address.
+ * Discord's own media hosts: where attachments live (cdn.discordapp.com,
+ * media.discordapp.net) and where Discord keeps its proxy copy of a link
+ * preview's picture (images-ext-N.discordapp.net). Nothing else is fetched:
+ * an embed without a Discord copy stays words.
  */
-export function isFetchableUrl(url: string): boolean {
+export function isDiscordMediaUrl(url: string): boolean {
   let parsed: URL;
   try { parsed = new URL(url); } catch { return false; }
   if (parsed.protocol !== 'https:') return false;
-  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.internal')) return false;
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return false; // IPv4 literal
-  if (host.includes(':')) return false; // IPv6 literal
-  return true;
+  if (parsed.username || parsed.password) return false;
+  if (parsed.port && parsed.port !== '443') return false;
+  const host = parsed.hostname.toLowerCase();
+  return host === 'cdn.discordapp.com'
+    || host === 'media.discordapp.net'
+    || /^images-ext-\d+\.discordapp\.net$/.test(host);
 }
 
-/** Fetch one picture's bytes. Throws with a plain reason on any failure. */
+/** What a turn is told when a picture fails. The real reason goes to the log only. */
+export function pictureFailedNote(name: string): string {
+  return `[Vision warning: a picture (${name}) couldn't be opened, so it cannot be seen.]`;
+}
+
+/**
+ * Fetch one picture's bytes from Discord. Throws with a reason for the log
+ * on any failure (never shown to a turn).
+ */
 export async function fetchDiscordPicture(
   ref: Pick<DiscordPictureRef, 'url' | 'size' | 'kind'>,
   fetchImpl: typeof fetch = fetch,
+  signal?: AbortSignal,
 ): Promise<{ bytes: Buffer; mimeType: string | null }> {
   if (typeof ref.size === 'number' && ref.size > MAX_DISCORD_PHOTO_BYTES) throw new Error('too large');
-  if (ref.kind === 'embed' && !isFetchableUrl(ref.url)) throw new Error('not a public https picture');
+  if (!isDiscordMediaUrl(ref.url)) throw new Error('not a Discord media link');
+  const timeout = AbortSignal.timeout(FETCH_TIMEOUT_MS);
   const res = await fetchImpl(ref.url, {
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
+    redirect: 'error',
     headers: { Accept: 'image/gif,image/*' },
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -268,6 +299,25 @@ export async function fetchDiscordPicture(
   const bytes = Buffer.from(await res.arrayBuffer());
   if (bytes.length > MAX_DISCORD_PHOTO_BYTES) throw new Error('too large');
   return { bytes, mimeType: type ? type.split(';')[0].trim() : null };
+}
+
+/**
+ * A fetch that downloads each address once: the save and the turn both want
+ * the same photo at the same moment, so the second asks get a copy of the
+ * first answer. Scoped to one batch (made per batch, dropped after).
+ */
+export function sharedPictureFetch(fetchImpl: typeof fetch = fetch): typeof fetch {
+  const pending = new Map<string, Promise<Response>>();
+  return (async (input: string | URL | Request, init?: RequestInit) => {
+    const key = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    let p = pending.get(key);
+    if (!p) {
+      p = fetchImpl(input, init);
+      pending.set(key, p);
+      p.catch(() => pending.delete(key));
+    }
+    return (await p).clone();
+  }) as typeof fetch;
 }
 
 // ─── The save cache: a picture saved on arrival is read off disk after ─
@@ -291,7 +341,7 @@ export function savedFileFor(attachmentId: string | undefined): string | undefin
   return attachmentId ? savedByAttachment.get(attachmentId) : undefined;
 }
 
-async function bytesFor(ref: DiscordPictureRef, fetchImpl: typeof fetch): Promise<Buffer> {
+async function bytesFor(ref: DiscordPictureRef, fetchImpl: typeof fetch, signal: AbortSignal): Promise<Buffer> {
   const fileId = savedFileFor(ref.attachmentId);
   if (fileId) {
     const path = getFile(fileId)?.path;
@@ -299,7 +349,7 @@ async function bytesFor(ref: DiscordPictureRef, fetchImpl: typeof fetch): Promis
       try { return await readFile(path); } catch { /* fall through to Discord */ }
     }
   }
-  return (await fetchDiscordPicture(ref, fetchImpl)).bytes;
+  return (await fetchDiscordPicture(ref, fetchImpl, signal)).bytes;
 }
 
 // ─── Opening pictures for a model ───────────────────────────────────
@@ -308,8 +358,12 @@ export interface DiscordPictureOptions {
   fetchImpl?: typeof fetch;
   /** How many may come back (default: the per-turn image cap). */
   max?: number;
-  /** Size each picture is prepared down to (default: the model limit). */
-  maxBytes?: number;
+  /** Prepare to the ride-along size: COMPACT_PICTURE_MAX_BYTES, COMPACT_PICTURE_MAX_DIMENSION. */
+  compact?: boolean;
+  /** Everything must be in hand by then (default PICTURE_DEADLINE_MS). */
+  deadlineMs?: number;
+  /** Where the real reason a picture failed goes (default console.warn). */
+  log?: (line: string) => void;
 }
 
 export interface OpenedDiscordPicture {
@@ -321,13 +375,20 @@ export interface DiscordPictureResult {
   images: NormalizedImage[];
   /** Which ref each image came from, in the same order. */
   opened: OpenedDiscordPicture[];
-  /** Plain notes for the turn: what was skipped and why. */
+  /** Plain notes for the turn: what could not be seen. Never a raw reason. */
   notes: string[];
 }
 
+type OpenOutcome =
+  | { kind: 'opened'; image: NormalizedImage; contextNote?: string }
+  | { kind: 'failed'; note: string }
+  | { kind: 'late' };
+
 /**
- * Fetch and prepare pictures, in order, up to `max`. A picture that cannot
- * be fetched or prepared is skipped with a note; it never fails the caller.
+ * Fetch and prepare pictures, all at once, up to `max`, under one deadline.
+ * A picture that cannot be fetched or prepared is skipped with a neutral
+ * note; one still out at the deadline is counted as late. Never throws, and
+ * the order of `opened` is the order of `refs`.
  */
 export async function discordPictureImages(
   refs: readonly DiscordPictureRef[],
@@ -335,27 +396,60 @@ export async function discordPictureImages(
 ): Promise<DiscordPictureResult> {
   const fetchImpl = opts.fetchImpl ?? fetch;
   const max = Math.max(0, opts.max ?? MAX_IMAGES_PER_TURN);
-  const opened: OpenedDiscordPicture[] = [];
+  const log = opts.log ?? ((line: string) => console.warn(line));
+  const maxBytes = opts.compact ? COMPACT_PICTURE_MAX_BYTES : undefined;
+  const maxDimension = opts.compact ? COMPACT_PICTURE_MAX_DIMENSION : undefined;
+  const chosen = refs.slice(0, max);
   const notes: string[] = [];
+  const opened: OpenedDiscordPicture[] = [];
 
-  for (const ref of refs.slice(0, max)) {
-    const name = ref.kind === 'embed' ? pictureLabel(ref) : ref.name || 'photo';
-    if (typeof ref.size === 'number' && ref.size > MAX_DISCORD_PHOTO_BYTES) {
-      notes.push(`[Vision warning: ${name} is too large to open, so it cannot be seen.]`);
-      continue;
-    }
+  if (chosen.length > 0) {
+    const deadline = new AbortController();
+    const timer = setTimeout(() => deadline.abort(), Math.max(0, opts.deadlineMs ?? PICTURE_DEADLINE_MS));
+    const late = new Promise<OpenOutcome>((resolve) => {
+      deadline.signal.addEventListener('abort', () => resolve({ kind: 'late' }), { once: true });
+    });
+
+    const openOne = async (ref: DiscordPictureRef): Promise<OpenOutcome> => {
+      const name = ref.kind === 'embed' ? pictureLabel(ref) : ref.name || 'photo';
+      try {
+        if (typeof ref.size === 'number' && ref.size > MAX_DISCORD_PHOTO_BYTES) throw new Error('too large');
+        const bytes = await bytesFor(ref, fetchImpl, deadline.signal);
+        const prepared = await prepareVisionImageBuffer(bytes, ref.name || 'photo', maxBytes, { maxDimension });
+        if (!prepared.image) throw new Error(prepared.warning ?? 'could not be prepared');
+        return { kind: 'opened', image: prepared.image, ...(prepared.contextNote ? { contextNote: prepared.contextNote } : {}) };
+      } catch (error) {
+        if (deadline.signal.aborted) return { kind: 'late' };
+        log(`[Discord] A picture (${name}) could not be opened: ${errMessage(error)}`);
+        return { kind: 'failed', note: pictureFailedNote(name) };
+      }
+    };
+
+    let outcomes: OpenOutcome[];
     try {
-      const bytes = await bytesFor(ref, fetchImpl);
-      const prepared = await prepareVisionImageBuffer(bytes, ref.name || 'photo', opts.maxBytes);
-      if (prepared.image) opened.push({ ref, image: prepared.image });
-      if (prepared.warning) notes.push(prepared.warning);
-      if (prepared.contextNote) notes.push(prepared.contextNote);
-    } catch (error) {
-      notes.push(`[Vision warning: ${name} could not be fetched from Discord (${errMessage(error)}), so it cannot be seen.]`);
+      outcomes = await Promise.all(chosen.map((ref) => Promise.race([openOne(ref), late])));
+    } finally {
+      clearTimeout(timer);
+      deadline.abort(); // stop anything still downloading
+    }
+
+    let lateCount = 0;
+    outcomes.forEach((outcome, i) => {
+      if (outcome.kind === 'opened') {
+        opened.push({ ref: chosen[i], image: outcome.image });
+        if (outcome.contextNote) notes.push(outcome.contextNote);
+      } else if (outcome.kind === 'failed') {
+        notes.push(outcome.note);
+      } else {
+        lateCount += 1;
+      }
+    });
+    if (lateCount > 0) {
+      notes.push(`[Vision warning: ${lateCount} picture${lateCount === 1 ? '' : 's'} couldn't be opened in time, so ${lateCount === 1 ? 'it' : 'they'} cannot be seen.]`);
     }
   }
 
-  const over = refs.length - Math.min(refs.length, max);
+  const over = refs.length - chosen.length;
   if (over > 0) notes.push(`[Vision warning: ${over} more picture${over === 1 ? '' : 's'} exceeded the limit and cannot be seen.]`);
   return { images: opened.map((o) => o.image), opened, notes };
 }
@@ -379,22 +473,25 @@ export async function discordPhotoImages(
 
 /**
  * Pictures from the room's recent messages that are not the turn's own:
- * posted within ROOM_PICTURE_WINDOW_MS before (or any time after) `anchorMs`,
- * not by us, newest kept first when there are more than `max`, returned
- * oldest first so they read in the order they were posted.
+ * posted within `windowMs` before (or any time after) `anchorMs`, and after
+ * `sinceMs` when given (our last reply in the room: what came before it was
+ * already in front of us), not by us. Newest kept first when there are more
+ * than `max`; returned oldest first so they read in the order posted.
  */
 export function roomPictureRefs(
   history: readonly PictureMessage[],
-  opts: { excludeMessageIds: ReadonlySet<string>; selfId?: string; anchorMs: number; max?: number; windowMs?: number },
+  opts: { excludeMessageIds: ReadonlySet<string>; selfId?: string; anchorMs: number; max?: number; windowMs?: number; sinceMs?: number },
 ): DiscordPictureRef[] {
-  const max = opts.max ?? MAX_ROOM_PICTURES;
+  const max = Math.max(0, opts.max ?? MAX_ROOM_PICTURES);
+  if (max === 0) return [];
   const windowMs = opts.windowMs ?? ROOM_PICTURE_WINDOW_MS;
+  const from = Math.max(opts.anchorMs - windowMs, opts.sinceMs !== undefined ? opts.sinceMs + 1 : -Infinity);
   const refs: DiscordPictureRef[] = [];
   for (const msg of history) {
     if (msg.id && opts.excludeMessageIds.has(msg.id)) continue;
     if (opts.selfId && msg.author?.id === opts.selfId) continue;
     const at = postedAtOf(msg);
-    if (at !== undefined && at < opts.anchorMs - windowMs) continue;
+    if (at !== undefined && at < from) continue;
     refs.push(...picturesOfMessage(msg));
   }
   refs.sort((a, b) => (a.postedAt ?? 0) - (b.postedAt ?? 0));
@@ -417,6 +514,93 @@ export function attachmentLabels(msg: PictureMessage): string[] {
   return labels;
 }
 
+// ─── A turn's pictures: the batch's own, then the room's ────────────
+
+export interface TurnPictureInput {
+  /** The batch that opens the turn. */
+  messages: readonly PictureMessage[];
+  /** The room's recent messages (oldest first), when fetched. */
+  history?: readonly PictureMessage[];
+  /** Our own bot's id: our pictures are never handed back to us. */
+  selfId?: string;
+  /** When the batch's last message was posted. */
+  anchorMs: number;
+  /** When we last spoke in this room, if we have. */
+  lastSpokeAtMs?: number;
+  /**
+   * Pictures kept free for the stickers and custom emoji in the batch's
+   * text, which become pictures at the agent's front door from what is left
+   * of the per-turn cap. Room pictures never take their places.
+   */
+  reserved?: number;
+  fetchImpl?: typeof fetch;
+  deadlineMs?: number;
+  log?: (line: string) => void;
+}
+
+export interface TurnPictureSet {
+  images: NormalizedImage[];
+  /** Lines for the turn text: what was sent, what could not be. */
+  lines: string[];
+}
+
+/**
+ * Everything a Discord turn is shown: the batch's own pictures first (full
+ * size, as an app upload would be), then pictures others posted in the room
+ * since our last reply and within the window (small: they ride along),
+ * within the per-turn count less `reserved`, and within the per-turn bytes.
+ * Both open at the same time. The lines count only what is actually sent.
+ */
+export async function collectTurnPictures(input: TurnPictureInput): Promise<TurnPictureSet> {
+  const ownRefs = input.messages.flatMap((m) => picturesOfMessage(m));
+  const reserved = Math.max(0, input.reserved ?? 0);
+  const ownMax = MAX_IMAGES_PER_TURN;
+  const roomBudget = Math.max(0, Math.min(MAX_ROOM_PICTURES, MAX_IMAGES_PER_TURN - Math.min(ownRefs.length, ownMax) - reserved));
+  const roomRefs = input.history && roomBudget > 0
+    ? roomPictureRefs(input.history, {
+        excludeMessageIds: new Set(input.messages.map((m) => m.id).filter((id): id is string => typeof id === 'string')),
+        selfId: input.selfId,
+        anchorMs: input.anchorMs,
+        sinceMs: input.lastSpokeAtMs,
+        max: roomBudget,
+      })
+    : [];
+
+  const common = { fetchImpl: input.fetchImpl, deadlineMs: input.deadlineMs, log: input.log };
+  const [own, room] = await Promise.all([
+    ownRefs.length > 0 ? discordPictureImages(ownRefs, { ...common, max: ownMax }) : Promise.resolve<DiscordPictureResult>({ images: [], opened: [], notes: [] }),
+    roomRefs.length > 0 ? discordPictureImages(roomRefs, { ...common, max: roomBudget, compact: true }) : Promise.resolve<DiscordPictureResult>({ images: [], opened: [], notes: [] }),
+  ]);
+
+  // The agent drops whatever is past the per-turn bytes; drop it here
+  // instead, so the lines never promise a picture that does not arrive.
+  let bytes = 0;
+  let overBytes = 0;
+  const fits = (o: OpenedDiscordPicture): boolean => {
+    const size = base64Bytes(o.image.base64);
+    if (bytes + size > MAX_TOTAL_IMAGE_BYTES) { overBytes += 1; return false; }
+    bytes += size;
+    return true;
+  };
+  const ownKept = own.opened.filter(fits);
+  const roomKept = room.opened.filter(fits);
+
+  const lines: string[] = [];
+  if (ownKept.length > 0) {
+    lines.push(`[${ownKept.length} picture${ownKept.length === 1 ? '' : 's'} from Discord sent to you as pictures with this message.]`);
+  }
+  lines.push(...own.notes);
+  if (roomKept.length > 0) {
+    const labels = roomKept.map((o, i) => `${ownKept.length + i + 1}. ${pictureLabel(o.ref)}`).join('; ');
+    lines.push(`[${roomKept.length} picture${roomKept.length === 1 ? '' : 's'} from the room's recent messages (the channel history) also sent to you as pictures, after any above: ${labels}.]`);
+  }
+  lines.push(...room.notes);
+  if (overBytes > 0) {
+    lines.push(`[Vision warning: ${overBytes} more picture${overBytes === 1 ? '' : 's'} would not fit in this turn and cannot be seen.]`);
+  }
+  return { images: [...ownKept, ...roomKept].map((o) => o.image), lines };
+}
+
 // ─── App storage: save on arrival ───────────────────────────────────
 
 /** One saved photo, in the shape the phone already draws (metadata.attachments). */
@@ -437,15 +621,60 @@ export interface SaveDeps {
   log?: (line: string) => void;
 }
 
-const SAVE_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+const RASTER_MIME: Record<string, string> = {
+  png: 'image/png',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+};
 
 /**
- * Save every image attachment in `messages` into the house's file store, so
- * the app keeps the photo after Discord's link expires. The original is kept
- * when the store takes it; a picture too big or in a format the store
- * refuses is kept as its prepared copy instead. A photo that cannot be
- * fetched or saved is logged and skipped: storing the message never waits
- * on it failing.
+ * What the bytes really are, read by sharp, not by the name or the header
+ * Discord sent: a PNG, JPEG, GIF or WebP with real dimensions, or a throw.
+ * An SVG, a page or anything else never reaches the disk.
+ */
+export async function rasterMimeOf(bytes: Buffer): Promise<string> {
+  const meta = await sharp(bytes, { limitInputPixels: 40_000_000, pages: 1 }).metadata();
+  const mime = meta.format ? RASTER_MIME[meta.format] : undefined;
+  if (!mime) throw new Error(`not a raster picture (${meta.format ?? 'unknown'})`);
+  if (!meta.width || !meta.height) throw new Error('no dimensions');
+  return mime;
+}
+
+async function saveOne(ref: DiscordPictureRef, fetchImpl: typeof fetch, save: NonNullable<SaveDeps['save']>): Promise<SavedDiscordPhoto> {
+  const { bytes } = await fetchDiscordPicture(ref, fetchImpl);
+  const mime = await rasterMimeOf(bytes);
+  let meta: FileMetadata | null = null;
+  if (bytes.length <= MAX_SAVED_BYTES) {
+    try { meta = save(bytes, ref.name, mime); } catch { meta = null; }
+  }
+  if (!meta) {
+    const prepared = await prepareVisionImageBuffer(bytes, ref.name, MAX_SAVED_BYTES - 1024);
+    if (!prepared.image) throw new Error(prepared.warning ?? 'could not be prepared');
+    const ext = prepared.image.mimeType.split('/')[1] === 'jpeg' ? 'jpg' : prepared.image.mimeType.split('/')[1];
+    const name = ref.name.replace(/\.[A-Za-z0-9]+$/, '') + `.${ext}`;
+    meta = save(Buffer.from(prepared.image.base64, 'base64'), name, prepared.image.mimeType);
+  }
+  if (ref.attachmentId) rememberSavedPicture(ref.attachmentId, meta.fileId);
+  return {
+    fileId: meta.fileId,
+    filename: ref.name,
+    mimeType: meta.mimeType,
+    size: meta.size,
+    url: meta.url,
+    contentType: 'image',
+    ...(ref.messageId ? { discordMessageId: ref.messageId } : {}),
+    ...(ref.attachmentId ? { discordAttachmentId: ref.attachmentId } : {}),
+  };
+}
+
+/**
+ * Save every image attachment in `messages` into the house's file store, all
+ * at once, so the app keeps the photo after Discord's link expires. The
+ * bytes are checked to be a real raster picture first. The original is kept
+ * when the store takes it; one too big or refused is kept as its prepared
+ * copy. A photo that cannot be fetched or saved is logged and skipped.
+ * Embeds keep their link in the text and are not saved.
  */
 export async function saveDiscordPhotos(
   messages: readonly PictureMessage[],
@@ -454,44 +683,52 @@ export async function saveDiscordPhotos(
   const fetchImpl = deps.fetchImpl ?? fetch;
   const save = deps.save ?? saveFile;
   const log = deps.log ?? ((line: string) => console.warn(line));
-  const saved: SavedDiscordPhoto[] = [];
-
-  for (const msg of messages) {
-    for (const ref of picturesOfMessage(msg)) {
-      if (ref.kind !== 'attachment') continue; // embeds keep their link in the text
-      try {
-        const { bytes, mimeType } = await fetchDiscordPicture(ref, fetchImpl);
-        const declared = (mimeType && SAVE_TYPES.has(mimeType) ? mimeType : null)
-          ?? (ref.contentType && SAVE_TYPES.has(ref.contentType) ? ref.contentType : null)
-          ?? mimeFromName(ref.name);
-        let meta: FileMetadata | null = null;
-        if (bytes.length <= MAX_SAVED_BYTES) {
-          try { meta = save(bytes, ref.name, declared); } catch { meta = null; }
-        }
-        if (!meta) {
-          const prepared = await prepareVisionImageBuffer(bytes, ref.name, MAX_SAVED_BYTES - 1024);
-          if (!prepared.image) throw new Error(prepared.warning ?? 'could not be prepared');
-          const ext = prepared.image.mimeType.split('/')[1] === 'jpeg' ? 'jpg' : prepared.image.mimeType.split('/')[1];
-          const name = ref.name.replace(/\.[A-Za-z0-9]+$/, '') + `.${ext}`;
-          meta = save(Buffer.from(prepared.image.base64, 'base64'), name, prepared.image.mimeType);
-        }
-        if (ref.attachmentId) rememberSavedPicture(ref.attachmentId, meta.fileId);
-        saved.push({
-          fileId: meta.fileId,
-          filename: ref.name,
-          mimeType: meta.mimeType,
-          size: meta.size,
-          url: meta.url,
-          contentType: 'image',
-          ...(ref.messageId ? { discordMessageId: ref.messageId } : {}),
-          ...(ref.attachmentId ? { discordAttachmentId: ref.attachmentId } : {}),
-        });
-      } catch (error) {
-        log(`[Discord] Could not save ${ref.name} from Discord: ${errMessage(error)}`);
-      }
+  const refs = messages.flatMap((m) => picturesOfMessage(m)).filter((r) => r.kind === 'attachment');
+  const results = await Promise.all(refs.map(async (ref) => {
+    try {
+      return await saveOne(ref, fetchImpl, save);
+    } catch (error) {
+      log(`[Discord] Could not save ${ref.name} from Discord: ${errMessage(error)}`);
+      return null;
     }
+  }));
+  return results.filter((r): r is SavedDiscordPhoto => r !== null);
+}
+
+export interface StoreDeps extends SaveDeps {
+  getMessage?: (id: string) => StoredMessage | null;
+  replaceMetadata?: (id: string, metadata: Record<string, unknown>) => void;
+  /** Tell the app the stored row changed (the gateway re-broadcasts it as a 'message'). */
+  broadcast?: (message: StoredMessage) => void;
+}
+
+/**
+ * After a Discord message is stored and shown, save its photos and add them
+ * to the stored row's attachments, then hand the updated row to `broadcast`
+ * so the bubble fills in. The message never waits on a download. Never
+ * throws; returns what was saved.
+ */
+export async function attachDiscordPhotos(
+  messageId: string,
+  messages: readonly PictureMessage[],
+  deps: StoreDeps = {},
+): Promise<SavedDiscordPhoto[]> {
+  const log = deps.log ?? ((line: string) => console.warn(line));
+  try {
+    const saved = await saveDiscordPhotos(messages, deps);
+    if (saved.length === 0) return saved;
+    const row = (deps.getMessage ?? getMessage)(messageId);
+    if (!row) return saved;
+    const current = (row.metadata && typeof row.metadata === 'object' ? row.metadata : {}) as Record<string, unknown>;
+    const existing = Array.isArray(current.attachments) ? current.attachments as unknown[] : [];
+    const metadata = { ...current, attachments: [...existing, ...saved] };
+    (deps.replaceMetadata ?? ((id, m) => replaceMessageMetadata(id, JSON.stringify(m))))(messageId, metadata);
+    deps.broadcast?.({ ...row, metadata } as StoredMessage);
+    return saved;
+  } catch (error) {
+    log(`[Discord] Could not attach the photos to the stored message: ${errMessage(error)}`);
+    return [];
   }
-  return saved;
 }
 
 // ─── discord_read_messages: pictures as tool images ─────────────────
@@ -504,18 +741,22 @@ export interface ToolPicture {
 }
 
 /**
- * The pictures in what was read (newest first, as read), as tool images:
- * up to MAX_READ_PICTURES, each prepared down to READ_PICTURE_MAX_BYTES.
+ * The pictures in what was read (newest first, as read), as tool images: up
+ * to `max` (default MAX_READ_PICTURES), each ride-along size, all fetched
+ * together under one deadline. Text never waits past it.
  */
 export async function readPictures(
   messages: readonly PictureMessage[],
-  fetchImpl: typeof fetch = fetch,
+  opts: { fetchImpl?: typeof fetch; max?: number; deadlineMs?: number; log?: (line: string) => void } | typeof fetch = {},
 ): Promise<{ pictures: ToolPicture[]; notes: string[] }> {
+  const o = typeof opts === 'function' ? { fetchImpl: opts } : opts;
   const refs = messages.flatMap((m) => picturesOfMessage(m));
   const { opened, notes } = await discordPictureImages(refs, {
-    fetchImpl,
-    max: MAX_READ_PICTURES,
-    maxBytes: READ_PICTURE_MAX_BYTES,
+    fetchImpl: o.fetchImpl,
+    max: o.max ?? MAX_READ_PICTURES,
+    compact: true,
+    deadlineMs: o.deadlineMs,
+    log: o.log,
   });
   return {
     pictures: opened.map(({ ref, image }) => ({ label: pictureLabel(ref), data: image.base64, mimeType: image.mimeType })),

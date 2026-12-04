@@ -461,7 +461,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
   {
     schema: {
       name: 'discord_read_messages',
-      description: 'Read recent messages from a Discord channel, newest first. Photos, gifs and link-preview pictures in them come back as pictures (up to 10), each after a line naming who posted it.',
+      description: 'Read recent messages from a Discord channel, newest first. Photos, gifs and link-preview pictures in them come back as pictures (up to 6, small), each after a line naming who posted it.',
       input_schema: {
         type: 'object',
         properties: {
