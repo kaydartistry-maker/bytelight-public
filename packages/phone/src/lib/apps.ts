@@ -168,20 +168,9 @@ export function applyAppLayout(
       resolved.push(null);
     }
   }
-  // Insert unplaced apps alphabetically rather than appending at the end,
-  // so new apps land where the user would expect them.
-  const unplaced = apps.filter((a) => !placed.has(a.id)).sort((a, b) => a.name.localeCompare(b.name));
-  for (const app of unplaced) {
-    // Find the right alphabetical position among already-placed apps
-    let insertIdx = resolved.length;
-    for (let i = 0; i < resolved.length; i++) {
-      const slot = resolved[i];
-      if (slot && app.name.localeCompare(slot.name) < 0) {
-        insertIdx = i;
-        break;
-      }
-    }
-    resolved.splice(insertIdx, 0, app);
+  // New apps go on the end. The owner's arrangement stays: nothing placed by hand moves.
+  for (const app of apps) {
+    if (!placed.has(app.id)) resolved.push(app);
   }
   return resolved;
 }
