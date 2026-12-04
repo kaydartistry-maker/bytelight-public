@@ -17,6 +17,11 @@
 // that lands twice, or half a piece from a dropped connection, is harmless:
 // the house cuts the file back to the offset the piece starts at, then writes.
 // Half-finished uploads a day old are swept away when the next one starts.
+//
+// Starting the same file again (same name, same size) finds the upload the
+// house already has: a finished one is handed back without a byte being sent,
+// and a half-finished one carries on. So a phone that forgot, or a person who
+// needs to try the reading again, never sends gigabytes twice.
 
 import { createWriteStream, existsSync, readdirSync, readFileSync, renameSync, statSync, statfsSync, truncateSync, unlinkSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -86,6 +91,8 @@ export function sweepStale(dir: string, now = Date.now()): number {
     const m = /^export-([a-f0-9]{16})\.(part|meta\.json)$/.exec(f);
     if (!m) continue;
     const id = m[1];
+    // A finished upload whose file is still here stays findable.
+    if (finishedFile(dir, id)) continue;
     const newest = [partPath(dir, id), metaPath(dir, id)]
       .filter((p) => existsSync(p))
       .reduce((t, p) => Math.max(t, statSync(p).mtimeMs), 0);
@@ -95,6 +102,36 @@ export function sweepStale(dir: string, now = Date.now()): number {
     }
   }
   return swept;
+}
+
+/** The finished file an upload's note names, if it is still on disk. */
+function finishedFile(dir: string, id: string): string | null {
+  try {
+    const meta = JSON.parse(readFileSync(metaPath(dir, id), 'utf8')) as Meta;
+    return meta.upload && existsSync(join(dir, meta.upload)) ? meta.upload : null;
+  } catch { return null; }
+}
+
+/**
+ * An upload already here for this same file (same name and size): a finished
+ * one first, else the one partway that holds the most.
+ */
+function sameFile(dir: string, file: { name: string; size: number }): string | null {
+  let partway: { id: string; held: number } | null = null;
+  for (const f of readdirSync(dir)) {
+    const m = /^export-([a-f0-9]{16})\.meta\.json$/.exec(f);
+    if (!m) continue;
+    try {
+      const meta = JSON.parse(readFileSync(join(dir, f), 'utf8')) as Meta;
+      if (meta.size !== file.size || meta.name !== file.name.slice(0, 200)) continue;
+      if (meta.upload) { if (existsSync(join(dir, meta.upload))) return m[1]; continue; }
+      if (existsSync(partPath(dir, m[1]))) {
+        const h = held(dir, m[1]);
+        if (!partway || h > partway.held) partway = { id: m[1], held: h };
+      }
+    } catch { /* a note being written; skip it */ }
+  }
+  return partway?.id ?? null;
 }
 
 /**
@@ -112,6 +149,8 @@ export function startPieces(
   if (!Number.isSafeInteger(file.size) || file.size <= 0) throw new UploadError('That file is empty.', 400);
   mkdirSync(dir, { recursive: true });
   sweepStale(dir, opts.now);
+  const known = sameFile(dir, file);
+  if (known) return pieceState(dir, known);
   const free = (opts.free ?? freeBytes)(dir);
   if (file.size + DISK_SPARE_BYTES > free) {
     const gb = (n: number) => (n / 1024 ** 3).toFixed(1);
@@ -127,7 +166,14 @@ export function startPieces(
 /** Where an upload stands: how many bytes the house holds. */
 export function pieceState(dir: string, id: string): PieceState {
   const meta = readMeta(dir, id);
-  if (meta.upload) return { id, size: meta.size, received: meta.size, upload: meta.upload };
+  if (meta.upload) {
+    if (!existsSync(join(dir, meta.upload))) {
+      // Brought in and cleared away (or removed by hand): nothing to hand back.
+      try { unlinkSync(metaPath(dir, id)); } catch { /* already gone */ }
+      throw new UploadError('That upload is not here any more. Choose the export again.', 404);
+    }
+    return { id, size: meta.size, received: meta.size, upload: meta.upload };
+  }
   return { id, size: meta.size, received: held(dir, id) };
 }
 

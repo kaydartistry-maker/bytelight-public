@@ -106,6 +106,33 @@ test('a line that never comes back gives up with a way to resume', async () => {
   assert.ok(calls >= TRIES);
 });
 
+test('a file the house already has comes back without sending a piece', async () => {
+  const house = fakeHouse();
+  const sent: unknown[] = [];
+  const knowing = async (url: string, init?: RequestInit) => {
+    if ((init?.method ?? 'GET') === 'POST') return new Response(JSON.stringify({ id: 'old', size: 10, received: 10, upload: 'export-old.zip' }), { status: 200 });
+    sent.push(url);
+    return house.fetch(url, init);
+  };
+  const seen: number[] = [];
+  assert.equal(await sendInPieces(fileOf('abcdefghij'), { fetch: knowing, wait: noWait }, (p) => seen.push(p.sent)), 'export-old.zip');
+  assert.deepEqual(sent, []);
+  assert.deepEqual(seen, [10]);
+});
+
+test('a file the house holds partway (the phone forgot) carries on from there', async () => {
+  const house = fakeHouse();
+  await house.fetch('/api/memory/old-windows/pieces', { method: 'POST', body: JSON.stringify({ size: 10 }) });
+  await house.fetch('/api/memory/old-windows/pieces/id0?offset=0', { method: 'PUT', body: new Blob(['abcd']) });
+  const partway = async (url: string, init?: RequestInit) => {
+    if ((init?.method ?? 'GET') === 'POST') return new Response(JSON.stringify({ id: 'id0', size: 10, received: 4, piece: 4 }), { status: 200 });
+    return house.fetch(url, init);
+  };
+  const seen: number[] = [];
+  assert.equal(await sendInPieces(fileOf('abcdefghij'), { fetch: partway, wait: noWait }, (p) => seen.push(p.sent)), 'export-id0.zip');
+  assert.equal(seen[0], 4);
+});
+
 test('amounts read like a person says them', () => {
   assert.equal(amount(350 * 1024 ** 2), '350 MB');
   assert.equal(amount(4.3 * 1024 ** 3), '4.3 GB');

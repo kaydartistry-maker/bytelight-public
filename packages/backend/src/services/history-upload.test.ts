@@ -113,6 +113,55 @@ describe('history-upload: an export sent in pieces', () => {
     assert.ok(!left.some((f) => f.includes(old.id)));
   });
 
+  it('the same file started again is handed back whole, without a byte sent', async () => {
+    const dir = freshDir();
+    const s = startPieces(dir, { name: 'chatgpt.zip', size: 4 }, { free: plenty });
+    const done = await writePiece(dir, s.id, 0, bytes('abcd'));
+    const again = startPieces(dir, { name: 'chatgpt.zip', size: 4 }, { free: () => 0 }); // no room needed: it's here
+    assert.deepEqual(again, done);
+    assert.notEqual(startPieces(dir, { name: 'other.zip', size: 4 }, { free: plenty }).id, s.id, 'a different file starts its own');
+  });
+
+  it('the same file started again partway carries on from what the house holds', async () => {
+    const dir = freshDir();
+    const s = startPieces(dir, { name: 'chatgpt.zip', size: 10 }, { free: plenty });
+    await writePiece(dir, s.id, 0, bytes('abc'));
+    const again = startPieces(dir, { name: 'chatgpt.zip', size: 10 }, { free: plenty });
+    assert.deepEqual([again.id, again.received], [s.id, 3]);
+  });
+
+  it('with a finished copy and a half-started one of the same file, the finished one wins', async () => {
+    const dir = freshDir();
+    const half = startPieces(dir, { name: 'chatgpt.zip', size: 4 }, { free: plenty });
+    await writePiece(dir, half.id, 0, bytes('ab'));
+    // a second, separate upload of the same file that finished (a phone from before this existed)
+    const id = 'f'.repeat(16);
+    writeFileSync(join(dir, `export-${id}.zip`), 'abcd');
+    writeFileSync(join(dir, `export-${id}.meta.json`), JSON.stringify({ size: 4, ext: '.zip', name: 'chatgpt.zip', startedAt: new Date().toISOString(), upload: `export-${id}.zip` }));
+    assert.equal(startPieces(dir, { name: 'chatgpt.zip', size: 4 }, { free: plenty }).upload, `export-${id}.zip`);
+  });
+
+  it('once the finished file is cleared away (brought in), the same file starts fresh', async () => {
+    const dir = freshDir();
+    const s = startPieces(dir, { name: 'chatgpt.zip', size: 4 }, { free: plenty });
+    const done = await writePiece(dir, s.id, 0, bytes('abcd'));
+    rmSync(join(dir, done.upload!));
+    assert.throws(() => pieceState(dir, s.id), (e: unknown) => e instanceof UploadError && e.status === 404);
+    const fresh = startPieces(dir, { name: 'chatgpt.zip', size: 4 }, { free: plenty });
+    assert.notEqual(fresh.id, s.id);
+    assert.equal(fresh.received, 0);
+  });
+
+  it('the sweep keeps a finished upload findable while its file is here', async () => {
+    const dir = freshDir();
+    const s = startPieces(dir, { name: 'chatgpt.zip', size: 4 }, { free: plenty });
+    await writePiece(dir, s.id, 0, bytes('abcd'));
+    const then = (Date.now() - STALE_MS - 60_000) / 1000;
+    utimesSync(join(dir, `export-${s.id}.meta.json`), then, then);
+    assert.equal(sweepStale(dir), 0);
+    assert.equal(startPieces(dir, { name: 'chatgpt.zip', size: 4 }, { free: plenty }).upload, `export-${s.id}.zip`);
+  });
+
   it('keeps the extension the importer knows, or calls it a zip', () => {
     assert.equal(extFor('conversations.JSON'), '.json');
     assert.equal(extFor('agent.af'), '.af');

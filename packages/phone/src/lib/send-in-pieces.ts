@@ -5,7 +5,9 @@
 // sleeps. Pieces get through, and when one fails the next try asks the house
 // how much it holds and carries on from there. The house's id for the upload
 // is remembered against the file, so choosing the same file again after a
-// reload resumes instead of starting over.
+// reload resumes instead of starting over; and the house itself knows a file
+// it already has by name and size, so even a phone that forgot never sends
+// the same export twice.
 
 export interface PieceProgress { sent: number; size: number }
 
@@ -75,8 +77,11 @@ export async function sendInPieces(
     });
     const d = await answer(res);
     if (!res.ok || !d.id) throw new Error(d.error || 'The house would not take that file.');
+    // The house may already have this file (same name and size): whole, or partway.
+    if (d.upload) { onProgress({ sent: file.size, size: file.size }); return d.upload; }
     id = d.id;
     piece = d.piece ?? piece;
+    sent = d.received ?? 0;
     store(deps, (s) => s.setItem(key, d.id!));
   }
   onProgress({ sent, size: file.size });
