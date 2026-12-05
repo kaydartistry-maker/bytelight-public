@@ -13,6 +13,8 @@
 //   POST /api/familiars/:id/give        {thing} give them something
 //   POST /api/familiars/gifts/:giftId   {keep: boolean} answer a gift left out for you
 //   GET  /api/familiars/cabinet         everything you kept
+//   GET  /api/familiars/:id/games       the keepers, and this room's tug and Crooked Dice
+//   POST /api/familiars/:id/games       {move} a move in one of them (see services/db/familiar-games.ts)
 
 import { Router, type Request, type Response } from 'express';
 import { existsSync, readFileSync } from 'node:fs';
@@ -28,6 +30,7 @@ import { getDb } from '../services/db/init.js';
 import { getBytelightConfig } from '../config.js';
 import { getFile } from '../services/files.js';
 import { GALLERY_DIR } from '../services/image-gen.js';
+import { OWNER_ID, companionKeepers, gamesOf, playMove, type Move } from '../services/db/familiar-games.js';
 import { answerGift, giveToFamiliar, listCabinet, listGiftsWaiting, listHoard, type Trinket } from '../services/db/familiar-shiny.js';
 
 const router = Router();
@@ -77,6 +80,7 @@ const callName = (f: Familiar) => f.name || (f.species ? `The ${f.species}` : 'A
 /** Who did it, as the diary says it: you, a companion's name, the house, or another familiar. */
 function actorNames(): (actor: string) => string {
   const companions = new Map(listCompanions().map((c) => [c.id, c.display_name || c.id]));
+  for (const k of companionKeepers()) companions.set(k.id, k.name);
   const familiars = new Map(listFamiliars().map((f) => [f.id, callName(f)]));
   return (actor) => {
     if (actor === 'owner') return 'You';
@@ -161,6 +165,26 @@ router.post('/:id/give', (req, res) => {
   const done = giveToFamiliar(req.params.id, 'owner', thing);
   if (!done) return missing(res);
   res.json({ familiar: familiarView(done.familiar), outcome: done.outcome, line: done.line, hoard: listHoard(done.familiar.id).map(trinketView) });
+});
+
+const keepersView = () => [{ id: OWNER_ID, name: 'You', you: true }, ...companionKeepers().map((k) => ({ ...k, you: false }))];
+
+router.get('/:id/games', (req, res) => {
+  const f = getFamiliar(req.params.id);
+  if (!f) return missing(res);
+  res.json({ keepers: keepersView(), ...gamesOf(f.id) });
+});
+
+router.post('/:id/games', (req, res) => {
+  const move = (req.body ?? {}).move as Move | undefined;
+  if (!move || (move.game !== 'tug' && move.game !== 'dice') || typeof move.kind !== 'string') { res.status(400).json({ error: 'That is not a move.' }); return; }
+  try {
+    const done = playMove(req.params.id, OWNER_ID, move);
+    if (!done) return missing(res);
+    res.json({ keepers: keepersView(), ...done });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : 'That move did not work.' });
+  }
 });
 
 router.put('/:id/room', (req, res) => {

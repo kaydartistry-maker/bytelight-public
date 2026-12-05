@@ -7,6 +7,10 @@
 //   PUT   /api/internal/familiars/:id/portrait    {base64}
 //   PUT   /api/internal/familiars/:id/loop        {base64}  mp4, webm, gif or webp (about 37 MB at most this way)
 //   POST  /api/internal/familiars/:id/give        {as, thing}  a companion gives them something
+//   POST  /api/internal/familiars/:id/act         {as, action}  feed | cuddle | play | talk | boop, as a companion
+//   GET   /api/internal/familiars/:id/games       this room's tug and Crooked Dice
+//   POST  /api/internal/familiars/:id/games       {as, move}  a companion's move
+//   PUT   /api/internal/familiars/keepers         {keepers: [{id, name, emoji?}]}  the companions who play
 //   GET   /api/internal/familiar-eggs             the eggs still in the nest
 //   POST  /api/internal/familiar-eggs             {as?, look?, giver?, base64?}  bring an egg
 //   POST  /api/internal/familiar-eggs/:id/warm    {as}  a companion holds it a while
@@ -21,6 +25,9 @@ import { familiarView } from '../familiars.js';
 import { eggView } from '../familiar-eggs.js';
 import { layEgg, listEggs, setEggPicture, warmEgg } from '../../services/db/familiar-eggs.js';
 import { giveToFamiliar, listHoard } from '../../services/db/familiar-shiny.js';
+import { companionKeepers, gamesOf, playMove, setCompanionKeepers, type Move } from '../../services/db/familiar-games.js';
+import { actOnFamiliar, isFamiliarAction } from '../../services/db/familiars.js';
+import { getBytelightConfig } from '../../config.js';
 import { errMessage } from '../../util/errors.js';
 
 const router = Router();
@@ -126,6 +133,38 @@ router.post('/internal/familiars/:id/give', requireLocalhost, (req, res) => {
   const done = giveToFamiliar(req.params.id, as, body.thing);
   if (!done) { res.status(404).json({ error: 'no familiar with that id' }); return; }
   res.json({ success: true, outcome: done.outcome, line: done.line, hoard: listHoard(done.familiar.id).map((t) => t.content) });
+});
+
+router.put('/internal/familiars/keepers', requireLocalhost, (req, res) => {
+  res.json({ success: true, keepers: setCompanionKeepers((req.body ?? {}).keepers) });
+});
+
+router.post('/internal/familiars/:id/act', requireLocalhost, (req, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const as = who(body.as, '');
+  if (!as) { res.status(400).json({ error: 'as is required: who is it?' }); return; }
+  if (!isFamiliarAction(body.action)) { res.status(400).json({ error: 'action must be one of feed, cuddle, play, talk, boop' }); return; }
+  const done = actOnFamiliar(req.params.id, as, body.action, { timezone: getBytelightConfig().identity.timezone });
+  if (!done) { res.status(404).json({ error: 'no familiar with that id' }); return; }
+  res.json({ success: true, outcome: done.outcome, line: done.line, mood: done.familiar.moodWord });
+});
+
+router.get('/internal/familiars/:id/games', requireLocalhost, (req, res) => {
+  res.json({ keepers: companionKeepers(), ...gamesOf(String(req.params.id)) });
+});
+
+router.post('/internal/familiars/:id/games', requireLocalhost, (req, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const as = who(body.as, '');
+  const move = body.move as Move | undefined;
+  if (!as || !move || typeof move !== 'object') { res.status(400).json({ error: 'as and move are required' }); return; }
+  try {
+    const done = playMove(req.params.id, as, move);
+    if (!done) { res.status(404).json({ error: 'no familiar with that id' }); return; }
+    res.json({ success: true, ...done });
+  } catch (error) {
+    res.status(400).json({ error: errMessage(error) });
+  }
 });
 
 export default router;

@@ -8,6 +8,7 @@ import { ArrowLeft, Archive, Cookie, Fingerprint, Heart, ImageIcon, MessageCircl
 import { AppShell } from './AppShell';
 import { FacesPanel, LoopStage } from './FamiliarFaces';
 import { BringEgg, EggRoom, Nest, loadEggs, type FamiliarEgg } from './FamiliarEggs';
+import { KeeperGames } from './FamiliarGames';
 import { Cabinet, GiftsWaiting, GiveBox, Hoard, type Trinket, type WaitingGift } from './FamiliarShiny';
 import { apiFetch } from '../bytelight';
 import type { ThemeConfig } from '../lib/theme';
@@ -269,6 +270,7 @@ function Room({ familiar: f, muted, onBack, onChanged }: { familiar: Familiar; m
     </div>
 
     <div className="space-y-5 p-4">
+      <KeeperGames familiarId={f.id} refName={f.name || (f.species ? `The ${f.species}` : 'The familiar')} />
       <BestiaryCard familiar={f} />
       <Hoard items={hoard} name={f.name || (f.species ? `the ${f.species}` : 'they')} />
       <section className="space-y-2">

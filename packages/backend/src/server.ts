@@ -438,6 +438,14 @@ console.log('WebSocket server initialized');
 startMemoryProfiler();
 startMemoryMonitor();
 
+// The Familiar House's keeper games knock on the companions' door, as one ordinary turn in their own chat lane.
+void Promise.all([import('./services/db/familiar-games.js'), import('./services/db/routing.js')]).then(([games, routing]) =>
+  games.setFamiliarVoices({
+    ask: (prompt) => agentService.processAutonomous(routing.resolveRoutingThread('wake', registry).id, prompt),
+    owner: () => getBytelightConfig().identity.user_name || 'The owner',
+  }),
+).catch((error) => console.error('[familiars] the companions could not be reached for games:', error));
+
 // Start server — hand the internal app the same live services the public
 // app carries, or its routes answer "not configured" for healthy services.
 const internalServer = startInternalServer(INTERNAL_PORT, {
