@@ -10,6 +10,9 @@
 //   GET  /api/familiars/:id/loop        the moving loop (served in pieces, for video)
 //   PUT  /api/familiars/:id/loop        a new loop: multipart 'file' (mp4, webm, gif, webp), {galleryFile} or {fileId}
 //   DELETE /api/familiars/:id/loop      take the loop down; the portrait shows again
+//   POST /api/familiars/:id/give        {thing} give them something
+//   POST /api/familiars/gifts/:giftId   {keep: boolean} answer a gift left out for you
+//   GET  /api/familiars/cabinet         everything you kept
 
 import { Router, type Request, type Response } from 'express';
 import { existsSync, readFileSync } from 'node:fs';
@@ -25,6 +28,7 @@ import { getDb } from '../services/db/init.js';
 import { getBytelightConfig } from '../config.js';
 import { getFile } from '../services/files.js';
 import { GALLERY_DIR } from '../services/image-gen.js';
+import { answerGift, giveToFamiliar, listCabinet, listGiftsWaiting, listHoard, type Trinket } from '../services/db/familiar-shiny.js';
 
 const router = Router();
 
@@ -52,6 +56,19 @@ export function familiarView(f: Familiar) {
     loopKind: f.loopType ? (f.loopType.startsWith('video/') ? 'video' : 'image') : null,
     arrivedAt: f.arrivedAt,
   };
+}
+
+function trinketView(t: Trinket) {
+  return { id: t.id, content: t.content, kind: t.kind, fromActor: t.fromActor, treasured: t.treasured, foundAt: t.foundAt, keptAt: t.keptAt };
+}
+
+/** A gift waiting for her, with who left it and how they would say it. */
+function giftsView(familiars: Familiar[]) {
+  const byId = new Map(familiars.map((f) => [f.id, f]));
+  return listGiftsWaiting().map((t) => {
+    const f = byId.get(t.familiarId);
+    return { ...trinketView(t), familiarId: t.familiarId, familiarName: f ? callName(f) : 'Someone', portraitUrl: f ? familiarView(f).portraitUrl : null };
+  });
 }
 
 /** What the diary calls a familiar: her name, or until she has one, what she is. */
@@ -102,13 +119,28 @@ router.get('/', (_req, res) => {
   res.json({
     familiars: familiars.map(familiarView),
     diary: diaryView(houseDiary(40), actorNames(), (id) => names.get(id) ?? null),
+    gifts: giftsView(familiars),
   });
+});
+
+// These two sit before /:id, so 'cabinet' and 'gifts' are never read as a familiar's id.
+router.get('/cabinet', (_req, res) => {
+  const familiars = new Map(listFamiliars().map((f) => [f.id, callName(f)]));
+  res.json({ cabinet: listCabinet().map((t) => ({ ...trinketView(t), fromName: familiars.get(t.familiarId) ?? 'Someone' })) });
+});
+
+router.post('/gifts/:giftId', (req, res) => {
+  const keep = (req.body ?? {}).keep;
+  if (typeof keep !== 'boolean') { res.status(400).json({ error: 'keep must be true or false' }); return; }
+  const done = answerGift(req.params.giftId, keep);
+  if (!done) { res.status(404).json({ error: 'That gift is not waiting any more.' }); return; }
+  res.json({ gift: trinketView(done.trinket), line: done.line, gifts: giftsView(listFamiliars()) });
 });
 
 router.get('/:id', (req, res) => {
   const f = getFamiliar(req.params.id);
   if (!f) return missing(res);
-  res.json({ familiar: familiarView(f), diary: diaryView(listFamiliarEvents(f.id, 40), actorNames()) });
+  res.json({ familiar: familiarView(f), diary: diaryView(listFamiliarEvents(f.id, 40), actorNames()), hoard: listHoard(f.id).map(trinketView) });
 });
 
 router.post('/:id/act', (req, res) => {
@@ -121,6 +153,14 @@ router.post('/:id/act', (req, res) => {
   if (!done) return missing(res);
   const familiar = familiarView(done.familiar);
   res.json({ familiar, outcome: done.outcome, line: done.line });
+});
+
+router.post('/:id/give', (req, res) => {
+  const thing = (req.body ?? {}).thing;
+  if (typeof thing !== 'string' || !thing.trim()) { res.status(400).json({ error: 'Give them something, even something small.' }); return; }
+  const done = giveToFamiliar(req.params.id, 'owner', thing);
+  if (!done) return missing(res);
+  res.json({ familiar: familiarView(done.familiar), outcome: done.outcome, line: done.line, hoard: listHoard(done.familiar.id).map(trinketView) });
 });
 
 router.put('/:id/room', (req, res) => {

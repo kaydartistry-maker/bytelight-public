@@ -4,10 +4,11 @@
 // were gone; the diary only tells you what they got up to.
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AnimatePresence, motion, useAnimationControls, useReducedMotion } from 'motion/react';
-import { ArrowLeft, Cookie, Fingerprint, Heart, ImageIcon, MessageCircle, Palette, PawPrint, Sparkles } from 'lucide-react';
+import { ArrowLeft, Archive, Cookie, Fingerprint, Heart, ImageIcon, MessageCircle, Palette, PawPrint, Sparkles } from 'lucide-react';
 import { AppShell } from './AppShell';
 import { FacesPanel, LoopStage } from './FamiliarFaces';
 import { BringEgg, EggRoom, Nest, loadEggs, type FamiliarEgg } from './FamiliarEggs';
+import { Cabinet, GiftsWaiting, GiveBox, Hoard, type Trinket, type WaitingGift } from './FamiliarShiny';
 import { apiFetch } from '../bytelight';
 import type { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
@@ -79,12 +80,14 @@ export function FamiliarHouseApp({ onClose, themeConfig, themeMode }: { onClose:
   const [openId, setOpenId] = useState<string | null>(null);
   const [eggs, setEggs] = useState<FamiliarEgg[]>([]);
   const [eggView, setEggView] = useState<{ id: string } | 'bring' | null>(null);
+  const [gifts, setGifts] = useState<WaitingGift[]>([]);
+  const [cabinet, setCabinet] = useState(false);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
     try {
-      const r = await house<{ familiars: Familiar[]; diary: DiaryEntry[] }>();
-      setFamiliars(r.familiars); setDiary(r.diary); setError('');
+      const r = await house<{ familiars: Familiar[]; diary: DiaryEntry[]; gifts?: WaitingGift[] }>();
+      setFamiliars(r.familiars); setDiary(r.diary); setGifts(r.gifts ?? []); setError('');
     } catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong.'); }
     // The nest is its own door: if it is new and not open yet, the house still shows.
     try { setEggs(await loadEggs()); } catch { /* the nest stays as it was */ }
@@ -99,7 +102,9 @@ export function FamiliarHouseApp({ onClose, themeConfig, themeMode }: { onClose:
 
   const nest = <Nest eggs={eggs} muted={muted} onOpen={(id) => setEggView({ id })} onBring={() => setEggView('bring')} />;
   let body: ReactNode = <p className={cn('p-6 text-sm', muted)}>Letting you in…</p>;
-  if (eggView === 'bring') {
+  if (cabinet) {
+    body = <Cabinet onBack={() => setCabinet(false)} />;
+  } else if (eggView === 'bring') {
     body = <BringEgg onClose={() => setEggView(null)} onBrought={(e) => { setEggs((list) => [...list, e]); setEggView({ id: e.id }); }} />;
   } else if (eggView) {
     body = <EggRoom id={eggView.id} onBack={() => { setEggView(null); void load(); }} onHatched={hatched} />;
@@ -113,6 +118,7 @@ export function FamiliarHouseApp({ onClose, themeConfig, themeMode }: { onClose:
       onChanged={changed} />;
   } else if (familiars) {
     body = <div className="space-y-6 p-4">
+      <GiftsWaiting gifts={gifts} muted={muted} onAnswered={setGifts} />
       {nest}
       <div className="grid grid-cols-2 gap-3">
         {familiars.map((f) => <HouseCard key={f.id} familiar={f} onOpen={() => setOpenId(f.id)} />)}
@@ -121,6 +127,8 @@ export function FamiliarHouseApp({ onClose, themeConfig, themeMode }: { onClose:
         <h3 className={cn('text-[11px] font-semibold uppercase tracking-widest', muted)}>Around the house</h3>
         <Diary entries={diary.slice(0, 15)} muted={muted} />
       </section>}
+      <button type="button" onClick={() => setCabinet(true)} className="mx-auto flex items-center gap-2 rounded-xl border px-4 py-2 text-sm"
+        style={{ ...SERIF, borderColor: `color-mix(in srgb, ${GOLD} 45%, transparent)` }}><Archive size={15} style={{ color: GOLD }} /> Your cabinet</button>
     </div>;
   }
 
@@ -161,6 +169,7 @@ function Portrait({ familiar: f, size, controls }: { familiar: Familiar; size: n
 
 function Room({ familiar: f, muted, onBack, onChanged }: { familiar: Familiar; muted: string; onBack: () => void; onChanged: (f: Familiar) => void }) {
   const [diary, setDiary] = useState<DiaryEntry[]>([]);
+  const [hoard, setHoard] = useState<Trinket[]>([]);
   const [said, setSaid] = useState<{ line: string; outcome: Outcome; key: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState<'room' | 'faces' | null>(null);
@@ -172,8 +181,8 @@ function Room({ familiar: f, muted, onBack, onChanged }: { familiar: Familiar; m
 
   const refresh = useCallback(async () => {
     try {
-      const r = await house<{ familiar: Familiar; diary: DiaryEntry[] }>(`/${f.id}`);
-      setDiary(r.diary); onChanged(r.familiar);
+      const r = await house<{ familiar: Familiar; diary: DiaryEntry[]; hoard?: Trinket[] }>(`/${f.id}`);
+      setDiary(r.diary); setHoard(r.hoard ?? []); onChanged(r.familiar);
       // Just out of the shell and not yet named: the first thing she sees is how it came out.
       const first = r.diary[0];
       if (!r.familiar.name && first?.kind === 'hatched' && first.line) setSaid((s) => s ?? { line: first.line!, outcome: 'loved', key: first.id });
@@ -251,11 +260,17 @@ function Room({ familiar: f, muted, onBack, onChanged }: { familiar: Familiar; m
           <Icon size={18} />{id === 'feed' && f.favoriteOffering ? 'Offer' : label}</button>)}
       </div>
       {f.favoriteOffering && <div className="mt-1 text-[11px] text-white/50">Offer brings {f.favoriteOffering}.</div>}
+      <GiveBox familiarId={f.id} onGiven={(r) => {
+        onChanged(r.familiar as Familiar); setHoard(r.hoard);
+        setSaid({ line: r.line, outcome: r.outcome === 'declined' ? 'refused' : 'loved', key: Date.now() });
+        void refresh();
+      }} />
       {error && <div className="mt-3 rounded-xl border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm" role="alert">{error}</div>}
     </div>
 
     <div className="space-y-5 p-4">
       <BestiaryCard familiar={f} />
+      <Hoard items={hoard} name={f.name || (f.species ? `the ${f.species}` : 'they')} />
       <section className="space-y-2">
         <h3 className="text-[11px] font-semibold uppercase tracking-widest text-white/60">The diary</h3>
         {diary.length === 0 ? <p className="text-sm text-white/60">Nothing written yet.</p> : <Diary entries={diary} muted="text-white/60" name={f.name || (f.species ? `the ${f.species}` : 'them')} />}

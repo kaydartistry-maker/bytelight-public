@@ -17,7 +17,8 @@ import {
 } from '../familiar-chemistry.js';
 import { careLine, reactionLine, type LineSubject, type Pronoun } from '../familiar-lines.js';
 
-const subjectOf = (f: Familiar): LineSubject => ({ name: f.name || (f.species ? `the ${f.species}` : 'the familiar'), offering: f.favoriteOffering, pronoun: f.flair.pronoun ?? null, lines: f.flair.lines ?? null });
+/** How the reaction lines name a familiar. */
+export const subjectOf = (f: Familiar): LineSubject => ({ name: f.name || (f.species ? `the ${f.species}` : 'the familiar'), offering: f.favoriteOffering, pronoun: f.flair.pronoun ?? null, lines: f.flair.lines ?? null });
 
 /** The Bestiary card, as the owner wrote it. Every field but the id is optional. */
 export interface FamiliarCard {
@@ -163,6 +164,11 @@ function toFamiliar(r: Row): Familiar {
   };
 }
 
+/** Writes one line in a familiar's diary. */
+export function logFamiliarEvent(familiarId: string, actor: string, kind: string, detail: Record<string, unknown>, at: string): FamiliarEvent {
+  return logEvent(familiarId, actor, kind, detail, at);
+}
+
 function logEvent(familiarId: string, actor: string, kind: string, detail: Record<string, unknown>, at: string): FamiliarEvent {
   const info = getDb()
     .prepare('INSERT INTO familiar_events (familiar_id, actor, kind, detail, created_at) VALUES (?, ?, ?, ?, ?)')
@@ -218,6 +224,11 @@ export function listFamiliarEvents(familiarId: string, limit = 20): FamiliarEven
     id: r.id, familiarId: r.familiar_id, actor: r.actor, kind: r.kind,
     detail: parseJson<Record<string, unknown>>(r.detail, {}), createdAt: r.created_at,
   }));
+}
+
+/** Changes the body without moving its clock (the next tick catches it up as usual). */
+export function saveFamiliarBody(id: string, chemistry: Chemistry, updatedAt: string): void {
+  getDb().prepare('UPDATE familiars SET chemistry = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(chemistry), updatedAt, id);
 }
 
 function saveBody(id: string, chemistry: Chemistry, tickedAt: string, updatedAt: string): void {

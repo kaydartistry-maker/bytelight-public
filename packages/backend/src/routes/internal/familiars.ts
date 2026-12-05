@@ -6,6 +6,7 @@
 //   PATCH /api/internal/familiars/:id             card fields, flair, temperament
 //   PUT   /api/internal/familiars/:id/portrait    {base64}
 //   PUT   /api/internal/familiars/:id/loop        {base64}  mp4, webm, gif or webp (about 37 MB at most this way)
+//   POST  /api/internal/familiars/:id/give        {as, thing}  a companion gives them something
 //   GET   /api/internal/familiar-eggs             the eggs still in the nest
 //   POST  /api/internal/familiar-eggs             {as?, look?, giver?, base64?}  bring an egg
 //   POST  /api/internal/familiar-eggs/:id/warm    {as}  a companion holds it a while
@@ -19,6 +20,7 @@ import {
 import { familiarView } from '../familiars.js';
 import { eggView } from '../familiar-eggs.js';
 import { layEgg, listEggs, setEggPicture, warmEgg } from '../../services/db/familiar-eggs.js';
+import { giveToFamiliar, listHoard } from '../../services/db/familiar-shiny.js';
 import { errMessage } from '../../util/errors.js';
 
 const router = Router();
@@ -114,6 +116,16 @@ router.post('/internal/familiar-eggs/:id/warm', requireLocalhost, (req, res) => 
   const done = warmEgg(req.params.id, as, 'companion');
   if (!done) { res.status(404).json({ error: 'no egg with that id' }); return; }
   res.json({ success: true, egg: eggView(done.egg), counted: done.counted, line: done.line });
+});
+
+router.post('/internal/familiars/:id/give', requireLocalhost, (req, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const as = who(body.as, '');
+  if (!as) { res.status(400).json({ error: 'as is required: who is giving it?' }); return; }
+  if (typeof body.thing !== 'string' || !body.thing.trim()) { res.status(400).json({ error: 'thing is required' }); return; }
+  const done = giveToFamiliar(req.params.id, as, body.thing);
+  if (!done) { res.status(404).json({ error: 'no familiar with that id' }); return; }
+  res.json({ success: true, outcome: done.outcome, line: done.line, hoard: listHoard(done.familiar.id).map((t) => t.content) });
 });
 
 export default router;

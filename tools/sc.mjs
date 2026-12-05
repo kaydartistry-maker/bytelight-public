@@ -668,7 +668,7 @@ switch (cmd) {
   case 'familiar': {
     // The Familiar House (routes/internal/familiars.ts). Move a familiar in
     // from a JSON card, edit a card, or hang a portrait from an image file.
-    const usage = 'Usage: sc familiar list | sc familiar add /path/to/card.json | sc familiar edit <id> /path/to/changes.json | sc familiar portrait <id> /path/to/image | sc familiar loop <id> /path/to/clip | sc familiar eggs | sc familiar egg-lay /path/to/egg.json [/path/to/picture] | sc familiar egg-warm <eggId> <yourId>';
+    const usage = 'Usage: sc familiar list | sc familiar add /path/to/card.json | sc familiar edit <id> /path/to/changes.json | sc familiar portrait <id> /path/to/image | sc familiar loop <id> /path/to/clip | sc familiar eggs | sc familiar egg-lay /path/to/egg.json [/path/to/picture] | sc familiar egg-warm <eggId> <yourId> | sc familiar give <id> <yourId> "a thing"';
     const readJson = (file) => {
       try { return JSON.parse(readFileSync(file, 'utf8')); }
       catch (error) { console.error(`Error: cannot read JSON: ${error.message}`); process.exit(1); }
@@ -701,6 +701,7 @@ switch (cmd) {
       await post('familiar-eggs', body);
       break;
     }
+    if (sub === 'give' && args[1] && args[2] && args[3]) { await post(`familiars/${encodeURIComponent(args[1])}/give`, { as: args[2], thing: args.slice(3).join(' ') }); break; }
     if (sub === 'egg-warm' && args[1] && args[2]) { await post(`familiar-eggs/${encodeURIComponent(args[1])}/warm`, { as: args[2] }); break; }
     if (sub === 'portrait' && args[1] && args[2]) {
       let base64;

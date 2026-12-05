@@ -22,7 +22,7 @@ const P: Record<Pronoun, { they: string; them: string; their: string; is: string
   it: { they: 'it', them: 'it', their: 'its', is: 'is' },
 };
 
-function fill(template: string, s: LineSubject): string {
+export function fill(template: string, s: LineSubject): string {
   const p = P[s.pronoun ?? 'they'] ?? P.they;
   const out = template
     .replaceAll('{name}', s.name)

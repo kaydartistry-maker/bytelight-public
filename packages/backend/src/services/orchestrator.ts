@@ -72,6 +72,7 @@ import { getTreehouseThread, treehouseMembers } from './treehouse.js';
 import { initializeTreehouse } from './treehouse-triggers.js';
 import { tickFamiliars } from './db/familiars.js';
 import { warmEggsByFamiliars } from './db/familiar-eggs.js';
+import { shinyRound } from './db/familiar-shiny.js';
 
 // --- Orchestrator log ---
 
@@ -2070,6 +2071,12 @@ export class Orchestrator {
       warmEggsByFamiliars(new Date());
     } catch (err) {
       olog(`Familiar egg round failed: ${errMessage(err)}`);
+    }
+    try {
+      // Things found lying around, and now and then a gift left out for her.
+      shinyRound(new Date());
+    } catch (err) {
+      olog(`Familiar shiny round failed: ${errMessage(err)}`);
     }
   }
 
