@@ -668,7 +668,7 @@ switch (cmd) {
   case 'familiar': {
     // The Familiar House (routes/internal/familiars.ts). Move a familiar in
     // from a JSON card, edit a card, or hang a portrait from an image file.
-    const usage = 'Usage: sc familiar list | sc familiar add /path/to/card.json | sc familiar edit <id> /path/to/changes.json | sc familiar portrait <id> /path/to/image | sc familiar loop <id> /path/to/clip | sc familiar eggs | sc familiar egg-lay /path/to/egg.json [/path/to/picture] | sc familiar egg-warm <eggId> <yourId> | sc familiar give <id> <yourId> "a thing" | sc familiar act <id> <yourId> feed|cuddle|play|talk|boop | sc familiar games <id> | sc familiar tug <id> <yourId> [start <againstId>] | sc familiar dice <id> <yourId> open over|under <againstId> ["stake"] | sc familiar dice <id> <yourId> accept|roll|call-off | sc familiar keepers /path/to/keepers.json | sc familiar play <id> <yourId> <game> <move> [...] (e.g. truths tell "a" "b" "c" 2; ember tend pass; lady deal)';
+    const usage = 'Usage: sc familiar list | sc familiar add /path/to/card.json | sc familiar edit <id> /path/to/changes.json | sc familiar portrait <id> /path/to/image | sc familiar loop <id> /path/to/clip | sc familiar eggs | sc familiar egg-lay /path/to/egg.json [/path/to/picture] | sc familiar egg-warm <eggId> <yourId> | sc familiar give <id> <yourId> "a thing" | sc familiar act <id> <yourId> feed|cuddle|play|talk|boop | sc familiar games <id> | sc familiar tug <id> <yourId> [start <againstId>] | sc familiar dice <id> <yourId> open over|under <againstId> ["stake"] | sc familiar dice <id> <yourId> accept|roll|call-off | sc familiar keepers /path/to/keepers.json | sc familiar play <id> <yourId> <game> <move> [...] (e.g. truths tell "a" "b" "c" 2; ember tend pass; lady deal) | sc familiar bond <idA> <idB> <affinity -1..1> ["note"] | sc familiar visit <fromId> <toId> | sc familiar treasure <id> "thing" [contested]';
     const readJson = (file) => {
       try { return JSON.parse(readFileSync(file, 'utf8')); }
       catch (error) { console.error(`Error: cannot read JSON: ${error.message}`); process.exit(1); }
@@ -714,6 +714,10 @@ switch (cmd) {
       await post(`familiars/${encodeURIComponent(id)}/games`, { as, move });
       break;
     }
+    // Familiars with each other.
+    if (sub === 'bond' && args[1] && args[2] && args[3]) { await send('PUT', 'familiars/bond', { a: args[1], b: args[2], affinity: Number(args[3]), ...(args[4] ? { note: args.slice(4).join(' ') } : {}) }); break; }
+    if (sub === 'visit' && args[1] && args[2]) { await post(`familiars/${encodeURIComponent(args[1])}/visit`, { to: args[2] }); break; }
+    if (sub === 'treasure' && args[1] && args[2]) { await post(`familiars/${encodeURIComponent(args[1])}/treasure`, { thing: args[2], contested: args[3] === 'contested' }); break; }
     if (sub === 'tug' && args[1] && args[2]) {
       const move = args[3] === 'start' && args[4] ? { game: 'tug', kind: 'start', against: args[4] } : { game: 'tug', kind: 'heave' };
       await post(`familiars/${encodeURIComponent(args[1])}/games`, { as: args[2], move });

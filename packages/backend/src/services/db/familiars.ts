@@ -223,8 +223,9 @@ export function listFamiliars(): Familiar[] {
 export function listFamiliarEvents(familiarId: string, limit = 20): FamiliarEvent[] {
   const n = Math.max(1, Math.min(200, Math.floor(limit) || 20));
   const rows = getDb()
-    .prepare('SELECT * FROM familiar_events WHERE familiar_id = ? ORDER BY id DESC LIMIT ?')
-    .all(familiarId, n) as Array<{ id: number; familiar_id: string; actor: string; kind: string; detail: string; created_at: string }>;
+    // A familiar's diary includes the visits others paid it, as well as its own.
+    .prepare("SELECT * FROM familiar_events WHERE familiar_id = ? OR (kind = 'visit' AND json_extract(detail, '$.with') = ?) ORDER BY id DESC LIMIT ?")
+    .all(familiarId, familiarId, n) as Array<{ id: number; familiar_id: string; actor: string; kind: string; detail: string; created_at: string }>;
   return rows.map((r) => ({
     id: r.id, familiarId: r.familiar_id, actor: r.actor, kind: r.kind,
     detail: parseJson<Record<string, unknown>>(r.detail, {}), createdAt: r.created_at,

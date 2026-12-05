@@ -13,6 +13,7 @@
 //   POST /api/familiars/:id/give        {thing} give them something
 //   POST /api/familiars/gifts/:giftId   {keep: boolean} answer a gift left out for you
 //   GET  /api/familiars/cabinet         everything you kept
+//   POST /api/familiars/:id/invite      {other} invite another familiar over
 //   GET  /api/familiars/:id/games       the keepers, and this room's tug and Crooked Dice
 //   POST /api/familiars/:id/games       {move} a move in one of them (see services/db/familiar-games.ts)
 
@@ -32,6 +33,8 @@ import { getFile } from '../services/files.js';
 import { GALLERY_DIR } from '../services/image-gen.js';
 import { OWNER_ID, companionKeepers, gamesOf, playMove, roomGame, type Move } from '../services/db/familiar-games.js';
 import { isGame, GAME_NAMES } from '../services/familiar-own-games.js';
+import { bondLabel } from '../services/familiar-social.js';
+import { listBonds, visit } from '../services/db/familiar-social.js';
 import { answerGift, giveToFamiliar, listCabinet, listGiftsWaiting, listHoard, type Trinket } from '../services/db/familiar-shiny.js';
 
 const router = Router();
@@ -147,7 +150,7 @@ router.post('/gifts/:giftId', (req, res) => {
 router.get('/:id', (req, res) => {
   const f = getFamiliar(req.params.id);
   if (!f) return missing(res);
-  res.json({ familiar: familiarView(f), diary: diaryView(listFamiliarEvents(f.id, 40), actorNames()), hoard: listHoard(f.id).map(trinketView) });
+  res.json({ familiar: familiarView(f), diary: diaryView(listFamiliarEvents(f.id, 40), actorNames()), hoard: listHoard(f.id).map(trinketView), bonds: bondsView(f.id) });
 });
 
 router.post('/:id/act', (req, res) => {
@@ -168,6 +171,26 @@ router.post('/:id/give', (req, res) => {
   const done = giveToFamiliar(req.params.id, 'owner', thing);
   if (!done) return missing(res);
   res.json({ familiar: familiarView(done.familiar), outcome: done.outcome, line: done.line, hoard: listHoard(done.familiar.id).map(trinketView) });
+});
+
+/** Everyone else in the house, as this familiar sees them: closest first, rivals last. */
+function bondsView(id: string) {
+  const others = new Map(listFamiliars().map((o) => [o.id, o]));
+  return listBonds(id)
+    .map((b) => {
+      const o = others.get(b.otherId)!;
+      return { otherId: b.otherId, name: callName(o), portraitUrl: familiarView(o).portraitUrl, affinity: Math.round(b.affinity * 100) / 100, label: bondLabel(b.affinity), note: b.note };
+    })
+    .sort((x, y) => y.affinity - x.affinity);
+}
+
+router.post('/:id/invite', (req, res) => {
+  const other = (req.body ?? {}).other;
+  if (typeof other !== 'string' || other === req.params.id) { res.status(400).json({ error: 'Invite someone else over.' }); return; }
+  // The guest visits the room she is in.
+  const done = visit(other, req.params.id, { invitedBy: 'You' });
+  if (!done) return missing(res);
+  res.json({ line: done.line, bonds: bondsView(String(req.params.id)) });
 });
 
 const keepersView = () => [{ id: OWNER_ID, name: 'You', you: true }, ...companionKeepers().map((k) => ({ ...k, you: false }))];

@@ -493,6 +493,13 @@ export function initDb(dbPath: string): Database.Database {
   runMigration(db, 'migrations/060_familiar_trinkets.sql', { required: true });
   // 061: keeper games in a familiar's room, tug and Crooked Dice (services/db/familiar-games.ts).
   runMigration(db, 'migrations/061_familiar_games.sql', { required: true });
+  // 062: familiars with each other, their bonds (services/db/familiar-social.ts),
+  // and a contested mark on a treasure two of them both claim.
+  runMigration(db, 'migrations/062_familiar_bonds.sql', { required: true });
+  {
+    const cols = (db.prepare('PRAGMA table_info(familiar_trinkets)').all() as Array<{ name: string }>).map((c) => c.name);
+    if (!cols.includes('contested')) db.exec('ALTER TABLE familiar_trinkets ADD COLUMN contested INTEGER NOT NULL DEFAULT 0');
+  }
 
   // 001 wrote push_subscriptions with a type list of web_push and apns, which
   // predates Android push, so an FCM device token from the app would be

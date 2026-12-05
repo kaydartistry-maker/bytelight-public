@@ -73,6 +73,7 @@ import { initializeTreehouse } from './treehouse-triggers.js';
 import { tickFamiliars } from './db/familiars.js';
 import { warmEggsByFamiliars } from './db/familiar-eggs.js';
 import { shinyRound } from './db/familiar-shiny.js';
+import { socialRound } from './db/familiar-social.js';
 
 // --- Orchestrator log ---
 
@@ -2077,6 +2078,12 @@ export class Orchestrator {
       shinyRound(new Date());
     } catch (err) {
       olog(`Familiar shiny round failed: ${errMessage(err)}`);
+    }
+    try {
+      // While she is away they have each other: now and then one goes and finds another.
+      socialRound(new Date());
+    } catch (err) {
+      olog(`Familiar social round failed: ${errMessage(err)}`);
     }
   }
 

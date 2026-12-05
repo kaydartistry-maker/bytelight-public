@@ -9,6 +9,7 @@ import { AppShell } from './AppShell';
 import { FacesPanel, LoopStage } from './FamiliarFaces';
 import { BringEgg, EggRoom, Nest, loadEggs, type FamiliarEgg } from './FamiliarEggs';
 import { KeeperGames } from './FamiliarGames';
+import { Bonds, type Bond } from './FamiliarBonds';
 import { Cabinet, GiftsWaiting, GiveBox, Hoard, type Trinket, type WaitingGift } from './FamiliarShiny';
 import { apiFetch } from '../bytelight';
 import type { ThemeConfig } from '../lib/theme';
@@ -171,6 +172,7 @@ function Portrait({ familiar: f, size, controls }: { familiar: Familiar; size: n
 function Room({ familiar: f, muted, onBack, onChanged }: { familiar: Familiar; muted: string; onBack: () => void; onChanged: (f: Familiar) => void }) {
   const [diary, setDiary] = useState<DiaryEntry[]>([]);
   const [hoard, setHoard] = useState<Trinket[]>([]);
+  const [bonds, setBonds] = useState<Bond[]>([]);
   const [said, setSaid] = useState<{ line: string; outcome: Outcome; key: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState<'room' | 'faces' | null>(null);
@@ -182,8 +184,8 @@ function Room({ familiar: f, muted, onBack, onChanged }: { familiar: Familiar; m
 
   const refresh = useCallback(async () => {
     try {
-      const r = await house<{ familiar: Familiar; diary: DiaryEntry[]; hoard?: Trinket[] }>(`/${f.id}`);
-      setDiary(r.diary); setHoard(r.hoard ?? []); onChanged(r.familiar);
+      const r = await house<{ familiar: Familiar; diary: DiaryEntry[]; hoard?: Trinket[]; bonds?: Bond[] }>(`/${f.id}`);
+      setDiary(r.diary); setHoard(r.hoard ?? []); setBonds(r.bonds ?? []); onChanged(r.familiar);
       // Just out of the shell and not yet named: the first thing she sees is how it came out.
       const first = r.diary[0];
       if (!r.familiar.name && first?.kind === 'hatched' && first.line) setSaid((s) => s ?? { line: first.line!, outcome: 'loved', key: first.id });
@@ -273,6 +275,8 @@ function Room({ familiar: f, muted, onBack, onChanged }: { familiar: Familiar; m
       <KeeperGames familiarId={f.id} refName={f.name || (f.species ? `The ${f.species}` : 'The familiar')} />
       <BestiaryCard familiar={f} />
       <Hoard items={hoard} name={f.name || (f.species ? `the ${f.species}` : 'they')} />
+      <Bonds familiarId={f.id} bonds={bonds} name={f.name || (f.species ? `The ${f.species}` : 'They')}
+        onVisited={(_line, next) => { setBonds(next); void refresh(); }} />
       <section className="space-y-2">
         <h3 className="text-[11px] font-semibold uppercase tracking-widest text-white/60">The diary</h3>
         {diary.length === 0 ? <p className="text-sm text-white/60">Nothing written yet.</p> : <Diary entries={diary} muted="text-white/60" name={f.name || (f.species ? `the ${f.species}` : 'them')} />}

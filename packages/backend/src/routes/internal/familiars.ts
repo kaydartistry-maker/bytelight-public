@@ -11,6 +11,9 @@
 //   GET   /api/internal/familiars/:id/games       this room's tug and Crooked Dice
 //   POST  /api/internal/familiars/:id/games       {as, move}  a companion's move
 //   PUT   /api/internal/familiars/keepers         {keepers: [{id, name, emoji?}]}  the companions who play
+//   PUT   /api/internal/familiars/bond            {a, b, affinity, note?}  how two familiars feel about each other
+//   POST  /api/internal/familiars/:id/visit       {to}  send one to see another (a playdate)
+//   POST  /api/internal/familiars/:id/treasure    {thing, contested?}  put a treasure in its hoard
 //   GET   /api/internal/familiar-eggs             the eggs still in the nest
 //   POST  /api/internal/familiar-eggs             {as?, look?, giver?, base64?}  bring an egg
 //   POST  /api/internal/familiar-eggs/:id/warm    {as}  a companion holds it a while
@@ -27,6 +30,7 @@ import { layEgg, listEggs, setEggPicture, warmEgg } from '../../services/db/fami
 import { giveToFamiliar, listHoard } from '../../services/db/familiar-shiny.js';
 import { companionKeepers, gamesOf, playMove, roomGame, setCompanionKeepers, type Move } from '../../services/db/familiar-games.js';
 import { actOnFamiliar, getFamiliar, isFamiliarAction } from '../../services/db/familiars.js';
+import { placeTreasure, setBond, visit } from '../../services/db/familiar-social.js';
 import { getBytelightConfig } from '../../config.js';
 import { errMessage } from '../../util/errors.js';
 
@@ -167,6 +171,27 @@ router.post('/internal/familiars/:id/games', requireLocalhost, (req, res) => {
   } catch (error) {
     res.status(400).json({ error: errMessage(error) });
   }
+});
+
+router.put('/internal/familiars/bond', requireLocalhost, (req, res) => {
+  const { a, b, affinity, note } = (req.body ?? {}) as Record<string, unknown>;
+  if (typeof a !== 'string' || typeof b !== 'string' || !getFamiliar(a) || !getFamiliar(b) || a === b) { res.status(400).json({ error: 'two different familiar ids, please' }); return; }
+  if (typeof affinity !== 'number' || !Number.isFinite(affinity)) { res.status(400).json({ error: 'affinity is a number from -1 (sworn rivals) to 1 (best friends)' }); return; }
+  res.json({ success: true, bond: setBond(a, b, affinity, typeof note === 'string' ? note : undefined) });
+});
+
+router.post('/internal/familiars/:id/visit', requireLocalhost, (req, res) => {
+  const to = (req.body ?? {}).to;
+  const done = visit(String(req.params.id), to);
+  if (!done) { res.status(404).json({ error: 'two different familiar ids, please' }); return; }
+  res.json({ success: true, ...done });
+});
+
+router.post('/internal/familiars/:id/treasure', requireLocalhost, (req, res) => {
+  const { thing, contested } = (req.body ?? {}) as Record<string, unknown>;
+  const id = typeof thing === 'string' ? placeTreasure(String(req.params.id), thing, { contested: contested === true }) : null;
+  if (!id) { res.status(400).json({ error: 'a familiar id and a thing, please' }); return; }
+  res.json({ success: true, trinketId: id });
 });
 
 export default router;
