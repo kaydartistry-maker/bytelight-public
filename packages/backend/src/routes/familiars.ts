@@ -30,7 +30,8 @@ import { getDb } from '../services/db/init.js';
 import { getBytelightConfig } from '../config.js';
 import { getFile } from '../services/files.js';
 import { GALLERY_DIR } from '../services/image-gen.js';
-import { OWNER_ID, companionKeepers, gamesOf, playMove, type Move } from '../services/db/familiar-games.js';
+import { OWNER_ID, companionKeepers, gamesOf, playMove, roomGame, type Move } from '../services/db/familiar-games.js';
+import { isGame, GAME_NAMES } from '../services/familiar-own-games.js';
 import { answerGift, giveToFamiliar, listCabinet, listGiftsWaiting, listHoard, type Trinket } from '../services/db/familiar-shiny.js';
 
 const router = Router();
@@ -57,6 +58,8 @@ export function familiarView(f: Familiar) {
     portraitUrl: f.portraitAt ? `/api/familiars/${encodeURIComponent(f.id)}/portrait?v=${encodeURIComponent(f.portraitAt)}` : null,
     loopUrl: f.loopAt ? `/api/familiars/${encodeURIComponent(f.id)}/loop?v=${encodeURIComponent(f.loopAt)}` : null,
     loopKind: f.loopType ? (f.loopType.startsWith('video/') ? 'video' : 'image') : null,
+    game: f.flair.game ?? null,
+    gameName: f.flair.game ? GAME_NAMES[f.flair.game] : null,
     arrivedAt: f.arrivedAt,
   };
 }
@@ -172,16 +175,17 @@ const keepersView = () => [{ id: OWNER_ID, name: 'You', you: true }, ...companio
 router.get('/:id/games', (req, res) => {
   const f = getFamiliar(req.params.id);
   if (!f) return missing(res);
-  res.json({ keepers: keepersView(), ...gamesOf(f.id) });
+  res.json({ keepers: keepersView(), ...gamesOf(f.id), ...roomGame(f) });
 });
 
 router.post('/:id/games', (req, res) => {
   const move = (req.body ?? {}).move as Move | undefined;
-  if (!move || (move.game !== 'tug' && move.game !== 'dice') || typeof move.kind !== 'string') { res.status(400).json({ error: 'That is not a move.' }); return; }
+  if (!move || !isGame(move.game) || typeof move.kind !== 'string') { res.status(400).json({ error: 'That is not a move.' }); return; }
   try {
     const done = playMove(req.params.id, OWNER_ID, move);
     if (!done) return missing(res);
-    res.json({ keepers: keepersView(), ...done });
+    const f = getFamiliar(req.params.id)!;
+    res.json({ keepers: keepersView(), ...gamesOf(f.id), ...roomGame(f), line: done.line });
   } catch (error) {
     res.status(400).json({ error: error instanceof Error ? error.message : 'That move did not work.' });
   }

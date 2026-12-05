@@ -16,6 +16,7 @@ import {
   type Chemistry, type FamiliarAction, type Mood, type Outcome, type Temperament,
 } from '../familiar-chemistry.js';
 import { careLine, reactionLine, type LineSubject, type Pronoun } from '../familiar-lines.js';
+import { isGame, type AnyGame } from '../familiar-own-games.js';
 
 /** How the reaction lines name a familiar. */
 export const subjectOf = (f: Familiar): LineSubject => ({ name: f.name || (f.species ? `the ${f.species}` : 'the familiar'), offering: f.favoriteOffering, pronoun: f.flair.pronoun ?? null, lines: f.flair.lines ?? null });
@@ -43,6 +44,8 @@ export interface FamiliarFlair {
   pronoun?: Pronoun;
   /** Its own reaction lines, keyed 'action.outcome'. They win over the house lines. */
   lines?: Record<string, string[]>;
+  /** The one game it keeps (services/familiar-own-games.ts), e.g. 'lady' or 'dice'. */
+  game?: AnyGame;
 }
 
 export interface Familiar extends Required<FamiliarCard> {
@@ -120,7 +123,9 @@ function cleanFlair(v: unknown): FamiliarFlair {
   const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
   const pronoun = (['she', 'he', 'they', 'it'] as const).find((p) => p === o.pronoun);
   const lines = cleanLines(o.lines);
+  const game = isGame(o.game) ? o.game : null;
   return {
+    ...(game ? { game } : {}),
     moodWords: cleanWords(o.moodWords), moodNames: cleanWords(o.moodNames),
     ...(pronoun ? { pronoun } : {}),
     ...(Object.keys(lines).length ? { lines } : {}),

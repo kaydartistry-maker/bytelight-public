@@ -8,6 +8,7 @@
 // familiars still warm it, and a ready egg waits for her as long as it takes.
 
 import type { Temperament } from './familiar-chemistry.js';
+import { GAME_NAMES, OWN_GAMES, isGame, type AnyGame } from './familiar-own-games.js';
 
 /** How much one warm moment gives, by who. Warmth runs 0..1; at 1 the egg is ready. */
 export const WARM_BY = { owner: 0.06, companion: 0.06, familiar: 0.03 } as const;
@@ -117,7 +118,8 @@ export function dreamPrompt(egg: EggForDream, household: Array<{ name: string; s
     '  "look": "what it looks like, two or three sentences, for painting its portrait",',
     '  "firstSight": "one or two sentences: the moment it comes out of the shell",',
     '  "roomColors": ["#rrggbb light", "#rrggbb shadow"],',
-    '  "temperament": { "touchTolerance": 0.0-1.0, "biteChance": 0.0-0.5, "grudgeHalfLifeDays": 0.5-30, "appetite": 0.5-2, "energy": 0.5-2, "nocturnal": true or false }',
+    '  "temperament": { "touchTolerance": 0.0-1.0, "biteChance": 0.0-0.5, "grudgeHalfLifeDays": 0.5-30, "appetite": 0.5-2, "energy": 0.5-2, "nocturnal": true or false },',
+    `  "game": "the one game it keeps, whichever fits it best: ${OWN_GAMES.map((g) => `${g} (${GAME_NAMES[g]})`).join(', ')}, dice (Crooked Dice) or tug (Tug-of-war)"`,
     '}',
     'Leave the name out. That is not ours to give.',
   ].filter((l) => l !== '').join('\n');
@@ -137,6 +139,7 @@ export interface DreamtFamiliar {
   firstSight: string | null;
   roomColors: string[];
   temperament: Temperament;
+  game: AnyGame | null;
 }
 
 const str = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
@@ -176,6 +179,7 @@ export function parseDream(text: string): DreamtFamiliar {
     firstSight: str(raw.firstSight, 400),
     roomColors: Array.isArray(raw.roomColors) ? raw.roomColors.filter((c): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)).slice(0, 2) : [],
     temperament,
+    game: isGame(raw.game) ? raw.game : null,
   };
 }
 

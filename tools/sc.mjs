@@ -668,7 +668,7 @@ switch (cmd) {
   case 'familiar': {
     // The Familiar House (routes/internal/familiars.ts). Move a familiar in
     // from a JSON card, edit a card, or hang a portrait from an image file.
-    const usage = 'Usage: sc familiar list | sc familiar add /path/to/card.json | sc familiar edit <id> /path/to/changes.json | sc familiar portrait <id> /path/to/image | sc familiar loop <id> /path/to/clip | sc familiar eggs | sc familiar egg-lay /path/to/egg.json [/path/to/picture] | sc familiar egg-warm <eggId> <yourId> | sc familiar give <id> <yourId> "a thing" | sc familiar act <id> <yourId> feed|cuddle|play|talk|boop | sc familiar games <id> | sc familiar tug <id> <yourId> [start <againstId>] | sc familiar dice <id> <yourId> open over|under <againstId> ["stake"] | sc familiar dice <id> <yourId> accept|roll|call-off | sc familiar keepers /path/to/keepers.json';
+    const usage = 'Usage: sc familiar list | sc familiar add /path/to/card.json | sc familiar edit <id> /path/to/changes.json | sc familiar portrait <id> /path/to/image | sc familiar loop <id> /path/to/clip | sc familiar eggs | sc familiar egg-lay /path/to/egg.json [/path/to/picture] | sc familiar egg-warm <eggId> <yourId> | sc familiar give <id> <yourId> "a thing" | sc familiar act <id> <yourId> feed|cuddle|play|talk|boop | sc familiar games <id> | sc familiar tug <id> <yourId> [start <againstId>] | sc familiar dice <id> <yourId> open over|under <againstId> ["stake"] | sc familiar dice <id> <yourId> accept|roll|call-off | sc familiar keepers /path/to/keepers.json | sc familiar play <id> <yourId> <game> <move> [...] (e.g. truths tell "a" "b" "c" 2; ember tend pass; lady deal)';
     const readJson = (file) => {
       try { return JSON.parse(readFileSync(file, 'utf8')); }
       catch (error) { console.error(`Error: cannot read JSON: ${error.message}`); process.exit(1); }
@@ -705,6 +705,15 @@ switch (cmd) {
     if (sub === 'act' && args[1] && args[2] && args[3]) { await post(`familiars/${encodeURIComponent(args[1])}/act`, { as: args[2], action: args[3] }); break; }
     if (sub === 'games' && args[1]) { await get(`familiars/${encodeURIComponent(args[1])}/games`); break; }
     if (sub === 'keepers' && args[1]) { await send('PUT', 'familiars/keepers', { keepers: readJson(args[1]) }); break; }
+    // A familiar's own game. Most moves are just a word; Two Truths takes three sentences and the number of the lie.
+    if (sub === 'play' && args[1] && args[2] && args[3] && args[4]) {
+      const [, id, as, game, kind, ...rest] = args;
+      const move = { game, kind };
+      if (game === 'truths' && kind === 'tell') { move.statements = rest.slice(0, 3); move.lie = Number(rest[3]) - 1; }
+      if (game === 'ember' && kind === 'tend') { move.how = rest[0]; move.to = rest[1] ?? as; }
+      await post(`familiars/${encodeURIComponent(id)}/games`, { as, move });
+      break;
+    }
     if (sub === 'tug' && args[1] && args[2]) {
       const move = args[3] === 'start' && args[4] ? { game: 'tug', kind: 'start', against: args[4] } : { game: 'tug', kind: 'heave' };
       await post(`familiars/${encodeURIComponent(args[1])}/games`, { as: args[2], move });

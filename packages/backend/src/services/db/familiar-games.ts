@@ -7,6 +7,8 @@ import { getDb } from './state.js';
 import { getConfig, setConfig } from './config.js';
 import { getFamiliar, logFamiliarEvent, saveFamiliarBody, type Familiar } from './familiars.js';
 import { interact } from '../familiar-chemistry.js';
+import { ownGameState, ownGameView, playOwnGame, type OwnMove } from './familiar-own-games.js';
+import { GAME_NAMES, type AnyGame } from '../familiar-own-games.js';
 import {
   acceptDice, callOffDice, heave, openDice, parseDice, parseTug, rollDice, startTug,
   type DiceState, type Keeper, type Referee, type TugState,
@@ -93,12 +95,21 @@ function refereeHadFun(f: Familiar, at: string): void {
 // Moves.
 
 export type Move =
+  | OwnMove
   | { game: 'tug'; kind: 'start'; against: string; with?: string }
   | { game: 'tug'; kind: 'heave' }
   | { game: 'dice'; kind: 'open'; side: string; stake?: string; against: string }
   | { game: 'dice'; kind: 'accept' | 'roll' | 'call-off' };
 
 const r = () => Math.random();
+
+/** The game a familiar keeps, and how it stands, as the phone may see it. */
+export function roomGame(f: Familiar): { game: AnyGame | null; gameName: string | null; state: unknown } {
+  const game = f.flair.game ?? null;
+  if (!game) return { game: null, gameName: null, state: null };
+  if (game === 'tug' || game === 'dice') return { game, gameName: GAME_NAMES[game], state: gamesOf(f.id)[game] };
+  return { game, gameName: GAME_NAMES[game], state: ownGameView(game, ownGameState(f.id, game)) };
+}
 const die = () => 1 + Math.floor(Math.random() * 6);
 
 /**
@@ -110,13 +121,20 @@ const die = () => 1 + Math.floor(Math.random() * 6);
 export function playMove(
   familiarId: unknown, who: string, move: Move,
   { now = new Date(), rolls }: { now?: Date; rolls?: { tug?: [number, number, number]; dice?: [number, number]; meddle?: number; which?: number } } = {},
-): { tug: TugState | null; dice: DiceState | null; line: string } | null {
+): { tug: TugState | null; dice: DiceState | null; line: string; state?: unknown } | null {
   const f = getFamiliar(familiarId);
   if (!f) return null;
   if (!isKeeper(who)) throw new Error('Only the keepers play in here.');
   const at = now.toISOString();
   const owner = ownerName();
   const names = keeperNames(owner);
+  // A familiar with a game of its own plays only that one.
+  const own = f.flair.game;
+  if (own && move.game !== own) throw new Error(`${refereeOf(f, []).name} only plays ${GAME_NAMES[own]}.`);
+  if (move.game !== 'tug' && move.game !== 'dice') {
+    const played = playOwnGame(f, who, move as OwnMove, { owner, names, companions: companionKeepers().map((k) => k.id), knock }, { now });
+    return { tug: null, dice: null, line: played.line, state: played.state };
+  }
   const cmd = (as: string, rest: string) => `sc familiar ${rest.replace('{id}', f.id).replace('{as}', as)}`;
   const room = `${refereeOf(f, []).name}'s room (${f.habitat || 'its room'})`;
   let { tug, dice } = gamesOf(f.id);

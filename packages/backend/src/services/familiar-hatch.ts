@@ -80,7 +80,7 @@ async function runHatch(egg: FamiliarEgg, imagination: Imagination): Promise<Fam
     householdNote: dreamt.householdNote, hatchedFrom: egg.look ?? 'an egg in this house',
   }, dreamt.temperament, new Date(), {
     roomColors: dreamt.roomColors,
-    flair: dreamt.pronoun ? { pronoun: dreamt.pronoun } : {},
+    flair: { ...(dreamt.pronoun ? { pronoun: dreamt.pronoun } : {}), ...(dreamt.game ? { game: dreamt.game } : {}) },
     arrival: { kind: 'hatched', detail: { eggId: egg.id, ...(dreamt.firstSight ? { line: dreamt.firstSight } : {}) } },
   });
   finishHatch(egg.id, familiar.id, dreamt.firstSight);

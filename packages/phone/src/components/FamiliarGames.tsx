@@ -1,12 +1,14 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
-// Keeper games in a familiar's room: tug-of-war and Crooked Dice, with the
-// familiar refereeing (crookedly). When it is a companion's move the house
-// knocks on their door; this card just waits, and looks again every few seconds.
+// The game in a familiar's room. Each familiar keeps one of its own (the
+// cards for those live in FamiliarOwnGames.tsx); tug-of-war and Crooked Dice
+// are here. When it is a companion's move the house knocks on their door; the
+// card just waits, and looks again every few seconds.
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Dices, Loader2 } from 'lucide-react';
 import { apiFetch } from '../bytelight';
 import { cn } from '../lib/utils';
+import { OwnGameCard, type OwnGame } from './FamiliarOwnGames';
 
 const GOLD = '#d9b46c';
 const SERIF: CSSProperties = { fontFamily: '"Cormorant Garamond", "Playfair Display", Georgia, serif' };
@@ -19,8 +21,9 @@ type Dice = {
   dice: [number, number] | null; total: number | null; winner: string | null; crooked: boolean; line: string | null;
   wins: Record<string, number>; pushes: number;
 };
-type Games = { keepers: Keeper[]; tug: Tug | null; dice: Dice | null; line?: string };
-type Move = Record<string, unknown> & { game: 'tug' | 'dice'; kind: string };
+export type Games = { keepers: Keeper[]; tug: Tug | null; dice: Dice | null; line?: string; game: OwnGame | 'tug' | 'dice' | null; gameName: string | null; state: unknown };
+export type Move = Record<string, unknown> & { game: string; kind: string };
+export type { Keeper };
 
 const FACES = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
 const TUG_GOAL = 5;
@@ -35,6 +38,7 @@ async function games(id: string, move?: Move): Promise<Games> {
 
 /** Whose move it is right now, if it is someone else's. */
 function waitingOn(g: Games): string | null {
+  if (g.game && g.game !== 'tug' && g.game !== 'dice') return null; // their own games wait on nobody but her
   const t = g.tug;
   if (t && !t.winner && t.turn !== ME) return t.turn;
   const d = g.dice;
@@ -44,6 +48,7 @@ function waitingOn(g: Games): string | null {
 
 export function KeeperGames({ familiarId, refName }: { familiarId: string; refName: string }) {
   const [g, setG] = useState<Games | null>(null);
+  const [listenUntil, setListenUntil] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -52,14 +57,18 @@ export function KeeperGames({ familiarId, refName }: { familiarId: string; refNa
   const waiting = g ? waitingOn(g) : null;
   const playingWithoutMe = !!g?.tug && !g.tug.winner && !g.tug.players.includes(ME);
   useEffect(() => {
-    if (!waiting && !playingWithoutMe) return;
+    if (!waiting && !playingWithoutMe && listenUntil < Date.now()) return;
     const t = setInterval(() => { if (!document.hidden) void load(); }, 4000);
     return () => clearInterval(t);
-  }, [waiting, playingWithoutMe, load]);
+  }, [waiting, playingWithoutMe, listenUntil, load]);
 
   const move = async (m: Move) => {
     setBusy(true); setError('');
-    try { setG(await games(familiarId, m)); }
+    try {
+      setG(await games(familiarId, m));
+      // After asking a companion for something, keep looking for their answer a while.
+      if (m.kind === 'ask') setListenUntil(Date.now() + 5 * 60_000);
+    }
     catch (e) { setError(e instanceof Error ? e.message : 'That move did not work.'); }
     finally { setBusy(false); }
   };
@@ -69,10 +78,12 @@ export function KeeperGames({ familiarId, refName }: { familiarId: string; refNa
   if (companions.length === 0) return null;
   const name = (id: string) => (id === ME ? 'You' : g.keepers.find((k) => k.id === id)?.name ?? id);
 
+  if (!g.game) return null;
   return <section className="space-y-3">
-    <h3 className="text-[11px] font-semibold uppercase tracking-widest text-white/60">Games · {refName} referees</h3>
-    <TugCard tug={g.tug} companions={companions} name={name} busy={busy} onMove={move} />
-    <DiceCard dice={g.dice} companions={companions} name={name} busy={busy} onMove={move} />
+    <h3 className="text-[11px] font-semibold uppercase tracking-widest text-white/60">{refName}'s game · {g.gameName}</h3>
+    {g.game === 'tug' && <TugCard tug={g.tug} companions={companions} name={name} busy={busy} onMove={move} />}
+    {g.game === 'dice' && <DiceCard dice={g.dice} companions={companions} name={name} busy={busy} onMove={move} />}
+    {g.game !== 'tug' && g.game !== 'dice' && <OwnGameCard game={g.game} state={g.state} refName={refName} companions={companions} name={name} busy={busy} onMove={move} />}
     {error && <div className="rounded-xl border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm" role="alert">{error}</div>}
   </section>;
 }

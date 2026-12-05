@@ -25,8 +25,8 @@ import { familiarView } from '../familiars.js';
 import { eggView } from '../familiar-eggs.js';
 import { layEgg, listEggs, setEggPicture, warmEgg } from '../../services/db/familiar-eggs.js';
 import { giveToFamiliar, listHoard } from '../../services/db/familiar-shiny.js';
-import { companionKeepers, gamesOf, playMove, setCompanionKeepers, type Move } from '../../services/db/familiar-games.js';
-import { actOnFamiliar, isFamiliarAction } from '../../services/db/familiars.js';
+import { companionKeepers, gamesOf, playMove, roomGame, setCompanionKeepers, type Move } from '../../services/db/familiar-games.js';
+import { actOnFamiliar, getFamiliar, isFamiliarAction } from '../../services/db/familiars.js';
 import { getBytelightConfig } from '../../config.js';
 import { errMessage } from '../../util/errors.js';
 
@@ -150,7 +150,8 @@ router.post('/internal/familiars/:id/act', requireLocalhost, (req, res) => {
 });
 
 router.get('/internal/familiars/:id/games', requireLocalhost, (req, res) => {
-  res.json({ keepers: companionKeepers(), ...gamesOf(String(req.params.id)) });
+  const f = getFamiliar(String(req.params.id));
+  res.json({ keepers: companionKeepers(), ...gamesOf(String(req.params.id)), ...(f ? roomGame(f) : {}) });
 });
 
 router.post('/internal/familiars/:id/games', requireLocalhost, (req, res) => {
@@ -161,7 +162,8 @@ router.post('/internal/familiars/:id/games', requireLocalhost, (req, res) => {
   try {
     const done = playMove(req.params.id, as, move);
     if (!done) { res.status(404).json({ error: 'no familiar with that id' }); return; }
-    res.json({ success: true, ...done });
+    const f = getFamiliar(String(req.params.id));
+    res.json({ success: true, line: done.line, ...(f ? roomGame(f) : {}) });
   } catch (error) {
     res.status(400).json({ error: errMessage(error) });
   }
