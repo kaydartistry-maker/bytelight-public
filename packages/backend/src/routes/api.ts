@@ -32,6 +32,7 @@ import journalRouter from './journal.js';
 import lettersRouter from './letters.js';
 import notesRouter from './notes.js';
 import artifactsRouter from './artifacts.js';
+import familiarsRouter from './familiars.js';
 import fieldNotesRouter from './field-notes.js';
 import statusesRouter from './statuses.js';
 import spotifyRouter from './spotify.js';
@@ -177,6 +178,9 @@ router.use('/notes', notesRouter);
 // Artifacts — interactive React components for the phone's Artifacts app.
 // Self-prefixed at /artifacts; mounted after authMiddleware above.
 router.use(artifactsRouter);
+// The Familiar House: the owner's familiars, their rooms and the diary.
+// Moving in happens at /api/internal/familiars. After authMiddleware.
+router.use('/familiars', familiarsRouter);
 // Field Notes — read-only page of the companions' daily notes.
 // Companions write via /api/internal/field-notes. After authMiddleware.
 router.use('/field-notes', fieldNotesRouter);

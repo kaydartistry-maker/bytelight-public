@@ -9,9 +9,12 @@
 import crypto from 'node:crypto';
 import { getDb } from './state.js';
 import {
-  ACTIONS, advance, freshChemistry, interact, moodOf, parseChemistry,
+  ACTIONS, MOODS, advance, freshChemistry, interact, moodOf, parseChemistry,
   type Chemistry, type FamiliarAction, type Mood, type Outcome, type Temperament,
 } from '../familiar-chemistry.js';
+import { careLine, reactionLine, type LineSubject, type Pronoun } from '../familiar-lines.js';
+
+const subjectOf = (f: Familiar): LineSubject => ({ name: f.name || (f.species ? `the ${f.species}` : 'the familiar'), offering: f.favoriteOffering, pronoun: f.flair.pronoun ?? null });
 
 /** The Bestiary card, as the owner wrote it. Every field but the id is optional. */
 export interface FamiliarCard {
@@ -28,11 +31,27 @@ export interface FamiliarCard {
   hatchedFrom?: string | null;
 }
 
+/** The card's own words: what a mood is called on this familiar, and any name it goes by in one. */
+export interface FamiliarFlair {
+  moodWords?: Partial<Record<Mood, string>>;
+  moodNames?: Partial<Record<Mood, string>>;
+  /** For the reaction lines. Left out, the lines say 'they'. */
+  pronoun?: Pronoun;
+}
+
 export interface Familiar extends Required<FamiliarCard> {
   id: string;
   temperament: Temperament;
   chemistry: Chemistry;
   mood: Mood;
+  /** The mood in this familiar's own words (its card's palette), else the plain mood. */
+  moodWord: string;
+  /** The name it goes by right now (a wired wolf is Zoom Fang), else its name. */
+  shownName: string | null;
+  roomColors: string[];
+  flair: FamiliarFlair;
+  /** ISO time the portrait was hung, or null when there is none. */
+  portraitAt: string | null;
   arrivedAt: string;
   tickedAt: string;
   updatedAt: string;
@@ -51,6 +70,7 @@ interface Row {
   id: string; name: string | null; aka: string | null; species: string | null; role: string | null;
   temperament_words: string | null; gifts: string; favorite_offering: string | null; habitat: string | null;
   threat_level: string | null; household_note: string | null; hatched_from: string | null;
+  room_colors: string; flair: string; portrait_at?: string | null;
   temperament: string; chemistry: string; arrived_at: string; ticked_at: string; created_at: string; updated_at: string;
 }
 
@@ -69,9 +89,33 @@ function cleanGifts(v: unknown): string[] {
   return v.map((g) => text(g, 80)).filter((g): g is string => !!g).slice(0, 12);
 }
 
+const COLOR = /^#[0-9a-f]{6}$/i;
+function cleanColors(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((c): c is string => typeof c === 'string' && COLOR.test(c)).slice(0, 2).map((c) => c.toLowerCase());
+}
+
+function cleanWords(v: unknown): Partial<Record<Mood, string>> {
+  const out: Partial<Record<Mood, string>> = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const m of MOODS) {
+    const w = text((v as Record<string, unknown>)[m], 40);
+    if (w) out[m] = w;
+  }
+  return out;
+}
+
+function cleanFlair(v: unknown): FamiliarFlair {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const pronoun = (['she', 'he', 'they', 'it'] as const).find((p) => p === o.pronoun);
+  return { moodWords: cleanWords(o.moodWords), moodNames: cleanWords(o.moodNames), ...(pronoun ? { pronoun } : {}) };
+}
+
 function toFamiliar(r: Row): Familiar {
   const temperament = parseJson<Temperament>(r.temperament, {});
   const chemistry = parseChemistry(r.chemistry, temperament);
+  const flair = cleanFlair(parseJson<unknown>(r.flair, {}));
+  const mood = moodOf(chemistry);
   return {
     id: r.id,
     name: r.name, aka: r.aka, species: r.species, role: r.role,
@@ -79,7 +123,12 @@ function toFamiliar(r: Row): Familiar {
     gifts: cleanGifts(parseJson<unknown>(r.gifts, [])),
     favoriteOffering: r.favorite_offering, habitat: r.habitat, threatLevel: r.threat_level,
     householdNote: r.household_note, hatchedFrom: r.hatched_from,
-    temperament, chemistry, mood: moodOf(chemistry),
+    temperament, chemistry, mood,
+    moodWord: flair.moodWords?.[mood] ?? mood,
+    shownName: flair.moodNames?.[mood] ?? r.name,
+    roomColors: cleanColors(parseJson<unknown>(r.room_colors, [])),
+    flair,
+    portraitAt: r.portrait_at ?? null,
     arrivedAt: r.arrived_at, tickedAt: r.ticked_at, updatedAt: r.updated_at,
   };
 }
@@ -92,30 +141,36 @@ function logEvent(familiarId: string, actor: string, kind: string, detail: Recor
 }
 
 /** Somebody moves a familiar in. Returns it, already resting on its own baseline. */
-export function createFamiliar(actor: string, card: FamiliarCard, temperament: Temperament = {}, now = new Date()): Familiar {
+export function createFamiliar(
+  actor: string, card: FamiliarCard, temperament: Temperament = {}, now = new Date(),
+  extra: { roomColors?: string[]; flair?: FamiliarFlair } = {},
+): Familiar {
   const id = crypto.randomUUID();
   const at = now.toISOString();
   getDb().prepare(`INSERT INTO familiars
     (id, name, aka, species, role, temperament_words, gifts, favorite_offering, habitat, threat_level,
-     household_note, hatched_from, temperament, chemistry, arrived_at, ticked_at, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+     household_note, hatched_from, room_colors, flair, temperament, chemistry, arrived_at, ticked_at, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
     id, text(card.name, 80), text(card.aka, 80), text(card.species, 80), text(card.role, 120),
     text(card.temperamentWords, 160), JSON.stringify(cleanGifts(card.gifts)), text(card.favoriteOffering, 120),
     text(card.habitat, 120), text(card.threatLevel, 80), text(card.householdNote, 400), text(card.hatchedFrom, 160),
+    JSON.stringify(cleanColors(extra.roomColors)), JSON.stringify(cleanFlair(extra.flair)),
     JSON.stringify(temperament ?? {}), JSON.stringify(freshChemistry(temperament)), at, at, at, at,
   );
   logEvent(id, actor, 'arrived', {}, at);
   return getFamiliar(id)!;
 }
 
+const SELECT = 'SELECT f.*, (SELECT p.updated_at FROM familiar_portraits p WHERE p.familiar_id = f.id) AS portrait_at FROM familiars f';
+
 export function getFamiliar(id: unknown): Familiar | null {
   if (typeof id !== 'string' || !id) return null;
-  const row = getDb().prepare('SELECT * FROM familiars WHERE id = ?').get(id) as Row | undefined;
+  const row = getDb().prepare(`${SELECT} WHERE f.id = ?`).get(id) as Row | undefined;
   return row ? toFamiliar(row) : null;
 }
 
 export function listFamiliars(): Familiar[] {
-  const rows = getDb().prepare('SELECT * FROM familiars ORDER BY arrived_at, rowid').all() as Row[];
+  const rows = getDb().prepare(`${SELECT} ORDER BY f.arrived_at, f.rowid`).all() as Row[];
   return rows.map(toFamiliar);
 }
 
@@ -164,7 +219,7 @@ export function tickFamiliars(now = new Date(), timezone?: string): { ticked: nu
     if (!(since >= TICK_EVERY_MS)) continue;
     const { chemistry, cared } = advance(f.chemistry, f.temperament, since / 3_600_000, hour);
     saveBody(f.id, chemistry, at, f.updatedAt);
-    for (const c of cared) logEvent(f.id, 'house', 'care', { need: c.need }, at);
+    for (const c of cared) logEvent(f.id, 'house', 'care', { need: c.need, line: careLine(c.need, subjectOf(f)) }, at);
     ticked++;
     caredCount += cared.length;
   }
@@ -182,16 +237,75 @@ export function isFamiliarAction(a: unknown): a is FamiliarAction {
  */
 export function actOnFamiliar(
   id: unknown, actor: string, action: FamiliarAction,
-  { now = new Date(), timezone, roll = Math.random() }: { now?: Date; timezone?: string; roll?: number } = {},
-): { familiar: Familiar; outcome: Outcome; event: FamiliarEvent } | null {
+  { now = new Date(), timezone, roll = Math.random(), lineRoll = Math.random() }: { now?: Date; timezone?: string; roll?: number; lineRoll?: number } = {},
+): { familiar: Familiar; outcome: Outcome; line: string; event: FamiliarEvent } | null {
   const f = getFamiliar(id);
   if (!f) return null;
   const at = now.toISOString();
   const since = Math.max(0, now.getTime() - new Date(f.tickedAt).getTime());
   const caught = advance(f.chemistry, f.temperament, since / 3_600_000, houseHour(now, timezone));
-  for (const c of caught.cared) logEvent(f.id, 'house', 'care', { need: c.need }, at);
+  for (const c of caught.cared) logEvent(f.id, 'house', 'care', { need: c.need, line: careLine(c.need, subjectOf(f)) }, at);
   const { chemistry, outcome } = interact(caught.chemistry, f.temperament, action, roll);
   saveBody(f.id, chemistry, at, at);
-  const event = logEvent(f.id, actor, action, { outcome, mood: moodOf(chemistry) }, at);
-  return { familiar: getFamiliar(f.id)!, outcome, event };
+  const line = reactionLine(action, outcome, subjectOf(f), lineRoll);
+  const event = logEvent(f.id, actor, action, { outcome, mood: moodOf(chemistry), line }, at);
+  return { familiar: getFamiliar(f.id)!, outcome, line, event };
+}
+
+/** The owner renames a familiar's room or repaints its walls. Leaves anything not given alone. */
+export function setFamiliarRoom(id: unknown, room: { habitat?: unknown; roomColors?: unknown }, now = new Date()): Familiar | null {
+  const f = getFamiliar(id);
+  if (!f) return null;
+  const habitat = room.habitat === undefined ? f.habitat : text(room.habitat, 120);
+  const colors = room.roomColors === undefined ? f.roomColors : cleanColors(room.roomColors);
+  getDb().prepare('UPDATE familiars SET habitat = ?, room_colors = ?, updated_at = ? WHERE id = ?')
+    .run(habitat, JSON.stringify(colors), now.toISOString(), f.id);
+  return getFamiliar(f.id);
+}
+
+/** Edits the card. Only the fields given change; the body is never touched here. */
+export function updateFamiliarCard(id: unknown, card: FamiliarCard & { flair?: FamiliarFlair; temperament?: Temperament }, now = new Date()): Familiar | null {
+  const f = getFamiliar(id);
+  if (!f) return null;
+  const has = (k: string) => Object.prototype.hasOwnProperty.call(card, k);
+  const pick = (k: keyof FamiliarCard, max: number) => (has(k) ? text(card[k], max) : f[k]);
+  getDb().prepare(`UPDATE familiars SET name = ?, aka = ?, species = ?, role = ?, temperament_words = ?, gifts = ?,
+    favorite_offering = ?, threat_level = ?, household_note = ?, hatched_from = ?, flair = ?, temperament = ?, updated_at = ? WHERE id = ?`).run(
+    pick('name', 80), pick('aka', 80), pick('species', 80), pick('role', 120), pick('temperamentWords', 160),
+    JSON.stringify(has('gifts') ? cleanGifts(card.gifts) : f.gifts), pick('favoriteOffering', 120),
+    pick('threatLevel', 80), pick('householdNote', 400), pick('hatchedFrom', 160),
+    JSON.stringify(has('flair') ? cleanFlair(card.flair) : f.flair),
+    JSON.stringify(has('temperament') && card.temperament && typeof card.temperament === 'object' ? card.temperament : f.temperament),
+    now.toISOString(), f.id,
+  );
+  return getFamiliar(f.id);
+}
+
+export const PORTRAIT_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+export const PORTRAIT_MAX_BYTES = 6 * 1024 * 1024;
+
+/** What the bytes say they are, whatever the caller claimed. */
+export function sniffImageType(bytes: Buffer): (typeof PORTRAIT_TYPES)[number] | null {
+  if (bytes.length > 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return 'image/png';
+  if (bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if (bytes.length > 12 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+/** Hangs a portrait (replacing any old one). Refuses anything that is not a png, jpeg or webp. */
+export function setFamiliarPortrait(id: unknown, bytes: Buffer, now = new Date()): Familiar | null {
+  const f = getFamiliar(id);
+  if (!f) return null;
+  const type = sniffImageType(bytes);
+  if (!type || bytes.length > PORTRAIT_MAX_BYTES) throw new Error('A portrait must be a png, jpeg or webp under 6 MB.');
+  getDb().prepare(`INSERT INTO familiar_portraits (familiar_id, type, bytes, updated_at) VALUES (?, ?, ?, ?)
+    ON CONFLICT(familiar_id) DO UPDATE SET type = excluded.type, bytes = excluded.bytes, updated_at = excluded.updated_at`)
+    .run(f.id, type, bytes, now.toISOString());
+  return getFamiliar(f.id);
+}
+
+export function getFamiliarPortrait(id: unknown): { type: string; bytes: Buffer } | null {
+  if (typeof id !== 'string' || !id) return null;
+  const row = getDb().prepare('SELECT type, bytes FROM familiar_portraits WHERE familiar_id = ?').get(id) as { type: string; bytes: Buffer } | undefined;
+  return row ?? null;
 }

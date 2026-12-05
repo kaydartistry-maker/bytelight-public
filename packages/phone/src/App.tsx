@@ -20,6 +20,7 @@ import { LibraryApp } from './components/LibraryApp';
 import { LettersApp } from './components/LettersApp';
 import { TreehouseApp } from './components/TreehouseApp';
 import { TheaterApp } from './components/TheaterApp';
+import { FamiliarHouseApp } from './components/FamiliarHouseApp';
 import { FieldNotesApp } from './components/FieldNotesApp';
 import { StudioApp } from './components/StudioApp';
 import { ThreadSwitcher } from './components/ThreadSwitcher';
@@ -363,7 +364,8 @@ export type OsScreen =
   | 'inbox'
   | 'games'
   | 'library'
-  | 'theater';
+  | 'theater'
+  | 'pet';
 
 export default function App() {
   // byte-light opens on home as it always has; the lock button on home
@@ -2308,6 +2310,14 @@ export default function App() {
         {osState === 'fieldnotes' && (
           <FieldNotesApp
             key="fieldnotes"
+            onClose={closeApp}
+            themeConfig={activeTheme}
+            themeMode={theme.mode}
+          />
+        )}
+        {osState === 'pet' && (
+          <FamiliarHouseApp
+            key="pet"
             onClose={closeApp}
             themeConfig={activeTheme}
             themeMode={theme.mode}

@@ -665,6 +665,35 @@ switch (cmd) {
     break;
   }
 
+  case 'familiar': {
+    // The Familiar House (routes/internal/familiars.ts). Move a familiar in
+    // from a JSON card, edit a card, or hang a portrait from an image file.
+    const usage = 'Usage: sc familiar list | sc familiar add /path/to/card.json | sc familiar edit <id> /path/to/changes.json | sc familiar portrait <id> /path/to/image';
+    const readJson = (file) => {
+      try { return JSON.parse(readFileSync(file, 'utf8')); }
+      catch (error) { console.error(`Error: cannot read JSON: ${error.message}`); process.exit(1); }
+    };
+    const send = async (method, endpoint, body) => {
+      const res = await fetch(`${BASE}/${endpoint}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const text = await res.text();
+      try { console.log(JSON.stringify(JSON.parse(text), null, 2)); } catch { console.log(text); }
+      if (!res.ok) process.exit(1);
+    };
+    const sub = args[0];
+    if (sub === 'list') { await get('familiars'); break; }
+    if (sub === 'add' && args[1]) { await post('familiars', readJson(args[1])); break; }
+    if (sub === 'edit' && args[1] && args[2]) { await send('PATCH', `familiars/${encodeURIComponent(args[1])}`, readJson(args[2])); break; }
+    if (sub === 'portrait' && args[1] && args[2]) {
+      let base64;
+      try { base64 = readFileSync(args[2]).toString('base64'); }
+      catch (error) { console.error(`Error: cannot read image: ${error.message}`); process.exit(1); }
+      await send('PUT', `familiars/${encodeURIComponent(args[1])}/portrait`, { base64 });
+      break;
+    }
+    console.log(usage);
+    break;
+  }
+
   case 'note': {
     // The Notes wall on her phone. Her notes reach your context each turn;
     // this is how you leave one back, read the wall, or take one down.
