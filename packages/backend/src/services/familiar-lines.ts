@@ -11,6 +11,8 @@ export interface LineSubject {
   name: string;
   offering?: string | null;
   pronoun?: Pronoun | null;
+  /** This familiar's own lines, keyed 'action.outcome' (e.g. 'cuddle.tolerated'). They win over the house lines. */
+  lines?: Partial<Record<string, string[]>> | null;
 }
 
 const P: Record<Pronoun, { they: string; them: string; their: string; is: string }> = {
@@ -101,7 +103,8 @@ const FALLBACK: Record<Outcome, string> = {
 
 /** The reaction to a moment. `roll` (0..1) picks which line, so tests can pin it. */
 export function reactionLine(action: FamiliarAction, outcome: Outcome, subject: LineSubject, roll = Math.random()): string {
-  const pool = REACTIONS[action]?.[outcome] ?? [];
+  const own = subject.lines?.[`${action}.${outcome}`]?.filter((l) => typeof l === 'string' && l.trim()) ?? [];
+  const pool = own.length ? own : REACTIONS[action]?.[outcome] ?? [];
   const template = pool.length ? pool[Math.min(pool.length - 1, Math.floor(Math.max(0, roll) * pool.length))] : FALLBACK[outcome];
   return fill(template, subject);
 }

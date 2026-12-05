@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  advance, freshChemistry, interact, moodOf, parseChemistry, NEEDS, SETTLE_LINE, CHEMICALS,
+  advance, freshChemistry, interact, moodOf, parseChemistry, NEEDS, SETTLE_LINE, CHEMICALS, GRUDGE_CEILING,
   type Temperament,
 } from './familiar-chemistry.js';
 
@@ -114,4 +114,33 @@ test('a stored body with junk in it reads back whole and in range', () => {
   assert.equal(c.trust, 0);
   assert.equal(c.joy, freshChemistry().joy);
   assert.deepEqual(parseChemistry('not json'), freshChemistry());
+});
+
+test('an evening of pokes is one grudge, not twelve, and it never makes her angry', () => {
+  let c = freshChemistry(touchy);
+  for (let i = 0; i < 12; i++) c = interact(c, touchy, i % 2 ? 'boop' : 'cuddle', 0.9).chemistry;
+  assert.ok(c.grudge <= GRUDGE_CEILING, `grudge ${c.grudge}`);
+  assert.ok(c.stress <= 0.6, `stress ${c.stress}`);
+  // once the spook passes (an hour or two), the grudge alone does not set the mood
+  const later = advance(c, touchy, 2, 14).chemistry;
+  assert.notEqual(moodOf(later), 'grumpy');
+  assert.notEqual(moodOf(later), 'startled');
+});
+
+test('a creature who will not be held lets you close in about a dozen kind moments', () => {
+  let c = freshChemistry(touchy);
+  let moments = 0;
+  while (interact(c, touchy, 'cuddle', 0.9).outcome === 'refused' && moments < 100) {
+    c = interact(c, touchy, moments % 2 ? 'talk' : 'feed', 0.9).chemistry;
+    moments++;
+  }
+  assert.ok(moments >= 8 && moments <= 16, `took ${moments}`);
+});
+
+test('a grudge slows how fast she warms up, but does not stop it', () => {
+  const clean = freshChemistry(touchy);
+  const sore = { ...clean, grudge: GRUDGE_CEILING };
+  const a = interact(clean, touchy, 'feed', 0.9).chemistry.trust - clean.trust;
+  const b = interact(sore, touchy, 'feed', 0.9).chemistry.trust - sore.trust;
+  assert.ok(b > 0 && b < a);
 });

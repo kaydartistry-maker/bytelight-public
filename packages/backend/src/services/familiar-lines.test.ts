@@ -28,3 +28,9 @@ test('the house care lines never scold', () => {
   }
   assert.match(careLine('hunger', { name: 'Moth', offering: 'shiny buttons' }), /shiny buttons/);
 });
+
+test("a familiar's own lines win over the house lines", () => {
+  const lines = { 'cuddle.tolerated': ['{name} wraps one arm around your wrist.'] };
+  assert.equal(reactionLine('cuddle', 'tolerated', { name: 'Quill', pronoun: 'she', lines }, 0.7), 'Quill wraps one arm around your wrist.');
+  assert.match(reactionLine('boop', 'refused', { name: 'Quill', pronoun: 'she', lines }, 0), /Quill/);
+});

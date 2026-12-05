@@ -85,6 +85,15 @@ export function resolveTemperament(t: Temperament | null | undefined) {
 }
 export type ResolvedTemperament = ReturnType<typeof resolveTemperament>;
 
+/** Below this, touch is refused (touchTolerance + trust * 0.5). */
+const REFUSE_BELOW = 0.3;
+/** Below this, touch is put up with rather than loved. */
+const TOLERATE_BELOW = 0.75;
+/** A grudge from one rough run of pokes tops out here: twelve refusals weigh about what three do. */
+export const GRUDGE_CEILING = 0.25;
+/** Refusals can rattle her, but never past this, so the sulk is gone in about an hour. */
+const REFUSAL_STRESS_CEILING = 0.6;
+
 /** A need past this line gets looked after by the house. */
 export const SETTLE_LINE = 0.65;
 /** Where the house leaves a need once it has looked after it. */
@@ -210,7 +219,8 @@ export type Outcome = 'loved' | 'tolerated' | 'refused' | 'bit';
  * Somebody does something to the familiar. `roll` is a 0..1 random the caller
  * supplies (so tests can pin it). Every action is a real moment: it can be
  * loved, put up with, refused, or (for some) bitten. Refusing never lowers
- * trust either; it costs a little calm and, for the touchy, a small grudge.
+ * trust either; it costs a little calm and, for the touchy, a small grudge
+ * that stops growing after a few pokes and never sets the mood.
  */
 export function interact(
   chem: Chemistry,
@@ -222,39 +232,45 @@ export function interact(
   const c: Chemistry = { ...chem };
   let outcome: Outcome = 'loved';
   const touch = action === 'cuddle' || action === 'boop';
+  const reach = t.touchTolerance + c.trust * 0.5;
+  // A grudge is remembered, not shouted: it never sets the mood, it only
+  // slows how fast she warms back up.
+  const warmBy = (n: number) => { c.trust += n * (1 - c.grudge); };
 
   if (action === 'boop' && t.biteChance > 0 && roll < t.biteChance) {
     outcome = 'bit';
     c.mischief += 0.05;
     c.joy += 0.05; // a bite well delivered is its own reward
     c.startle += 0.1;
-  } else if (touch && t.touchTolerance + c.trust * 0.5 < 0.45) {
+  } else if (touch && reach < REFUSE_BELOW) {
     outcome = 'refused';
-    c.stress += 0.08;
+    if (c.stress < REFUSAL_STRESS_CEILING) c.stress = Math.min(REFUSAL_STRESS_CEILING, c.stress + 0.08);
     c.startle += 0.2;
-    c.grudge += 0.06;
+    // each poke in a row adds less, so one rough evening is one grudge
+    c.grudge += 0.06 * Math.max(0, 1 - c.grudge / GRUDGE_CEILING);
     c.calm -= 0.05;
-  } else if (touch && t.touchTolerance + c.trust * 0.5 < 0.75) {
+  } else if (touch && reach < TOLERATE_BELOW) {
     outcome = 'tolerated';
     c.warmth += 0.05;
     c.loneliness -= 0.1;
-    c.trust += 0.005;
+    warmBy(0.01);
+    c.grudge -= 0.02;
   } else {
     switch (action) {
       case 'feed':
-        c.hunger -= 0.45; c.joy += 0.08; c.trust += 0.01; c.stress -= 0.05;
+        c.hunger -= 0.45; c.joy += 0.08; warmBy(0.02); c.stress -= 0.05; c.grudge -= 0.02;
         break;
       case 'cuddle':
-        c.warmth += 0.2; c.loneliness -= 0.35; c.calm += 0.08; c.trust += 0.015; c.grudge -= 0.05;
+        c.warmth += 0.2; c.loneliness -= 0.35; c.calm += 0.08; warmBy(0.02); c.grudge -= 0.05;
         break;
       case 'play':
-        c.boredom -= 0.4; c.joy += 0.15 * t.energy; c.fatigue += 0.08; c.mischief += 0.02; c.trust += 0.01;
+        c.boredom -= 0.4; c.joy += 0.15 * t.energy; c.fatigue += 0.08; c.mischief += 0.02; warmBy(0.015);
         break;
       case 'talk':
-        c.loneliness -= 0.2; c.curiosity += 0.04; c.calm += 0.03; c.trust += 0.008;
+        c.loneliness -= 0.2; c.curiosity += 0.04; c.calm += 0.03; warmBy(0.015); c.grudge -= 0.02;
         break;
       case 'boop':
-        c.startle += 0.15; c.joy += 0.1; c.loneliness -= 0.05; c.trust += 0.005;
+        c.startle += 0.15; c.joy += 0.1; c.loneliness -= 0.05; warmBy(0.005);
         break;
     }
   }
@@ -265,7 +281,7 @@ export function interact(
 /** The mood, read off the body. Order matters: the loudest signal speaks first. */
 export function moodOf(c: Chemistry): Mood {
   if (c.startle > 0.35) return 'startled';
-  if (c.grudge > 0.3 || c.stress > 0.55) return 'grumpy';
+  if (c.stress > 0.55) return 'grumpy'; // a grudge alone never makes her angry
   if (c.sleepiness > 0.5 || c.fatigue > 0.55) return 'sleepy';
   if (c.hunger > 0.5) return 'peckish';
   if (c.joy > 0.75 && c.fatigue < 0.3) return 'wired';

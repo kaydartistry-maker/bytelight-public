@@ -14,7 +14,7 @@ import {
 } from '../familiar-chemistry.js';
 import { careLine, reactionLine, type LineSubject, type Pronoun } from '../familiar-lines.js';
 
-const subjectOf = (f: Familiar): LineSubject => ({ name: f.name || (f.species ? `the ${f.species}` : 'the familiar'), offering: f.favoriteOffering, pronoun: f.flair.pronoun ?? null });
+const subjectOf = (f: Familiar): LineSubject => ({ name: f.name || (f.species ? `the ${f.species}` : 'the familiar'), offering: f.favoriteOffering, pronoun: f.flair.pronoun ?? null, lines: f.flair.lines ?? null });
 
 /** The Bestiary card, as the owner wrote it. Every field but the id is optional. */
 export interface FamiliarCard {
@@ -37,6 +37,8 @@ export interface FamiliarFlair {
   moodNames?: Partial<Record<Mood, string>>;
   /** For the reaction lines. Left out, the lines say 'they'. */
   pronoun?: Pronoun;
+  /** Its own reaction lines, keyed 'action.outcome'. They win over the house lines. */
+  lines?: Record<string, string[]>;
 }
 
 export interface Familiar extends Required<FamiliarCard> {
@@ -108,7 +110,25 @@ function cleanWords(v: unknown): Partial<Record<Mood, string>> {
 function cleanFlair(v: unknown): FamiliarFlair {
   const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
   const pronoun = (['she', 'he', 'they', 'it'] as const).find((p) => p === o.pronoun);
-  return { moodWords: cleanWords(o.moodWords), moodNames: cleanWords(o.moodNames), ...(pronoun ? { pronoun } : {}) };
+  const lines = cleanLines(o.lines);
+  return {
+    moodWords: cleanWords(o.moodWords), moodNames: cleanWords(o.moodNames),
+    ...(pronoun ? { pronoun } : {}),
+    ...(Object.keys(lines).length ? { lines } : {}),
+  };
+}
+
+const LINE_KEY = /^(feed|cuddle|play|talk|boop)\.(loved|tolerated|refused|bit)$/;
+
+function cleanLines(v: unknown): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const [k, list] of Object.entries(v as Record<string, unknown>)) {
+    if (!LINE_KEY.test(k) || !Array.isArray(list)) continue;
+    const kept = list.filter((l): l is string => typeof l === 'string' && !!l.trim()).map((l) => l.trim().slice(0, 240)).slice(0, 8);
+    if (kept.length) out[k] = kept;
+  }
+  return out;
 }
 
 function toFamiliar(r: Row): Familiar {
