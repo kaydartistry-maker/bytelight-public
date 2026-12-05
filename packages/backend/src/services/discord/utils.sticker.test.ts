@@ -86,3 +86,22 @@ describe('formatChannelHistory sticker labeling', () => {
     assert.match(history, /\[attachment\]$/);
   });
 });
+
+describe('formatDiscordMessageContent: custom emoji', () => {
+  const HB = '<a:headbang:1576382358909882540>';
+  it('puts back the same emoji posted several times, one per spot', () => {
+    const msg = fakeMessage({ content: HB.repeat(6), cleanContent: ':headbang:'.repeat(6) });
+    assert.equal(formatDiscordMessageContent(msg), HB.repeat(6));
+  });
+
+  it('keeps repeats in place around words', () => {
+    const msg = fakeMessage({ content: `${HB} hi ${HB}`, cleanContent: ':headbang: hi :headbang:' });
+    assert.equal(formatDiscordMessageContent(msg), `${HB} hi ${HB}`);
+  });
+
+  it('restores different emoji in order', () => {
+    const a = '<:wave:111111111111111111>';
+    const msg = fakeMessage({ content: `${a} ${HB} ${a}`, cleanContent: ':wave: :headbang: :wave:' });
+    assert.equal(formatDiscordMessageContent(msg), `${a} ${HB} ${a}`);
+  });
+});

@@ -19,10 +19,18 @@ export function splitResponse(text: string, maxLength = 1900): string[] {
 function restoreEmoteTokens(raw: string, cleaned: string): string {
   const tokens = raw.match(/<a?:\w+:\d{17,20}>/g);
   if (!tokens) return cleaned;
+  // Walk left to right: each token goes back at the next :name: after the one
+  // before it. Searching from the start every time would find the :name: inside
+  // a token just put back, so the same emoji posted twice nested into garble.
   let result = cleaned;
+  let from = 0;
   for (const token of tokens) {
     const name = token.slice(token.indexOf(':') + 1, token.lastIndexOf(':'));
-    result = result.replace(`:${name}:`, token);
+    const short = `:${name}:`;
+    const at = result.indexOf(short, from);
+    if (at < 0) continue;
+    result = result.slice(0, at) + token + result.slice(at + short.length);
+    from = at + token.length;
   }
   return result;
 }

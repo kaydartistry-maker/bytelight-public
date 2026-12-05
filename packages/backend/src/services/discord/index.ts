@@ -1206,7 +1206,8 @@ export class DiscordService {
   async sendMessage(channelId: unknown, message: unknown, replyToMessageId?: unknown): Promise<DiscordActionResult> {
     return this.action(async () => {
       const channel = await this.textChannel(channelId);
-      const content = cleanText(message, 'message', 2000);
+      // :name: becomes the real emoji, same as a normal reply.
+      const content = resolveEmoteShorthand(cleanText(message, 'message', 2000), this.listCustomEmojis());
       const sent = replyToMessageId
         ? await (await channel.messages.fetch(cleanId(replyToMessageId, 'replyToMessageId'))).reply(content)
         : await channel.send(content);
