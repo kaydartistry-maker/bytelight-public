@@ -173,7 +173,7 @@ function logEvent(familiarId: string, actor: string, kind: string, detail: Recor
 /** Somebody moves a familiar in. Returns it, already resting on its own baseline. */
 export function createFamiliar(
   actor: string, card: FamiliarCard, temperament: Temperament = {}, now = new Date(),
-  extra: { roomColors?: string[]; flair?: FamiliarFlair } = {},
+  extra: { roomColors?: string[]; flair?: FamiliarFlair; arrival?: { kind: 'hatched'; detail: Record<string, unknown> } } = {},
 ): Familiar {
   const id = crypto.randomUUID();
   const at = now.toISOString();
@@ -187,7 +187,8 @@ export function createFamiliar(
     JSON.stringify(cleanColors(extra.roomColors)), JSON.stringify(cleanFlair(extra.flair)),
     JSON.stringify(temperament ?? {}), JSON.stringify(freshChemistry(temperament)), at, at, at, at,
   );
-  logEvent(id, actor, 'arrived', {}, at);
+  if (extra.arrival) logEvent(id, actor, extra.arrival.kind, extra.arrival.detail, at);
+  else logEvent(id, actor, 'arrived', {}, at);
   return getFamiliar(id)!;
 }
 

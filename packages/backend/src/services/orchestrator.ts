@@ -71,6 +71,7 @@ import { SPONTANEOUS_SELFIE_COMMAND } from './wake-picture-door.js';
 import { getTreehouseThread, treehouseMembers } from './treehouse.js';
 import { initializeTreehouse } from './treehouse-triggers.js';
 import { tickFamiliars } from './db/familiars.js';
+import { warmEggsByFamiliars } from './db/familiar-eggs.js';
 
 // --- Orchestrator log ---
 
@@ -2063,6 +2064,12 @@ export class Orchestrator {
       tickFamiliars(new Date(), getBytelightConfig().identity.timezone);
     } catch (err) {
       olog(`Familiar tick failed: ${errMessage(err)}`);
+    }
+    try {
+      // The familiars keep the eggs warm on their own, so no egg needs anyone in particular.
+      warmEggsByFamiliars(new Date());
+    } catch (err) {
+      olog(`Familiar egg round failed: ${errMessage(err)}`);
     }
   }
 

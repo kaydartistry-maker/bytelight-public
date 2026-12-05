@@ -7,6 +7,7 @@ import { AnimatePresence, motion, useAnimationControls, useReducedMotion } from 
 import { ArrowLeft, Cookie, Fingerprint, Heart, ImageIcon, MessageCircle, Palette, PawPrint, Sparkles } from 'lucide-react';
 import { AppShell } from './AppShell';
 import { FacesPanel, LoopStage } from './FamiliarFaces';
+import { BringEgg, EggRoom, Nest, loadEggs, type FamiliarEgg } from './FamiliarEggs';
 import { apiFetch } from '../bytelight';
 import type { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
@@ -76,6 +77,8 @@ export function FamiliarHouseApp({ onClose, themeConfig, themeMode }: { onClose:
   const [familiars, setFamiliars] = useState<Familiar[] | null>(null);
   const [diary, setDiary] = useState<DiaryEntry[]>([]);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [eggs, setEggs] = useState<FamiliarEgg[]>([]);
+  const [eggView, setEggView] = useState<{ id: string } | 'bring' | null>(null);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
@@ -83,7 +86,10 @@ export function FamiliarHouseApp({ onClose, themeConfig, themeMode }: { onClose:
       const r = await house<{ familiars: Familiar[]; diary: DiaryEntry[] }>();
       setFamiliars(r.familiars); setDiary(r.diary); setError('');
     } catch (e) { setError(e instanceof Error ? e.message : 'Something went wrong.'); }
+    // The nest is its own door: if it is new and not open yet, the house still shows.
+    try { setEggs(await loadEggs()); } catch { /* the nest stays as it was */ }
   }, []);
+  const hatched = useCallback((familiarId: string) => { setEggView(null); void load().then(() => setOpenId(familiarId)); }, [load]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { const t = setInterval(() => { if (!document.hidden) void load(); }, 60_000); return () => clearInterval(t); }, [load]);
 
@@ -91,14 +97,23 @@ export function FamiliarHouseApp({ onClose, themeConfig, themeMode }: { onClose:
   const changed = useCallback((f: Familiar) => setFamiliars((list) => list?.map((x) => (x.id === f.id ? f : x)) ?? list), []);
   const muted = colors.textMuted;
 
+  const nest = <Nest eggs={eggs} muted={muted} onOpen={(id) => setEggView({ id })} onBring={() => setEggView('bring')} />;
   let body: ReactNode = <p className={cn('p-6 text-sm', muted)}>Letting you in…</p>;
-  if (familiars && familiars.length === 0) {
-    body = <p className={cn('p-6 text-sm', muted)}>The house is quiet. Nobody has moved in yet.</p>;
+  if (eggView === 'bring') {
+    body = <BringEgg onClose={() => setEggView(null)} onBrought={(e) => { setEggs((list) => [...list, e]); setEggView({ id: e.id }); }} />;
+  } else if (eggView) {
+    body = <EggRoom id={eggView.id} onBack={() => { setEggView(null); void load(); }} onHatched={hatched} />;
+  } else if (familiars && familiars.length === 0) {
+    body = <div className="space-y-6 p-4">
+      <p className={cn('text-sm', muted)}>The house is quiet. Nobody has moved in yet.</p>
+      {nest}
+    </div>;
   } else if (familiars && open) {
     body = <Room familiar={open} muted={muted} onBack={() => { setOpenId(null); void load(); }}
       onChanged={changed} />;
   } else if (familiars) {
     body = <div className="space-y-6 p-4">
+      {nest}
       <div className="grid grid-cols-2 gap-3">
         {familiars.map((f) => <HouseCard key={f.id} familiar={f} onOpen={() => setOpenId(f.id)} />)}
       </div>
@@ -156,7 +171,13 @@ function Room({ familiar: f, muted, onBack, onChanged }: { familiar: Familiar; m
   const [sparks, setSparks] = useState<number | null>(null);
 
   const refresh = useCallback(async () => {
-    try { const r = await house<{ familiar: Familiar; diary: DiaryEntry[] }>(`/${f.id}`); setDiary(r.diary); onChanged(r.familiar); } catch { /* keep what we have */ }
+    try {
+      const r = await house<{ familiar: Familiar; diary: DiaryEntry[] }>(`/${f.id}`);
+      setDiary(r.diary); onChanged(r.familiar);
+      // Just out of the shell and not yet named: the first thing she sees is how it came out.
+      const first = r.diary[0];
+      if (!r.familiar.name && first?.kind === 'hatched' && first.line) setSaid((s) => s ?? { line: first.line!, outcome: 'loved', key: first.id });
+    } catch { /* keep what we have */ }
   }, [f.id, onChanged]);
   useEffect(() => { void refresh(); }, [refresh]);
 
@@ -279,6 +300,7 @@ function Diary({ entries, muted, name }: { entries: DiaryEntry[]; muted: string;
     const who = name ?? e.familiarName ?? 'them';
     let headline = '';
     if (e.kind === 'arrived') headline = `${who} moved in.`;
+    else if (e.kind === 'hatched') headline = `${who} hatched.`;
     else if (verb[e.kind]) headline = `${e.actorName} ${verb[e.kind]} ${who}.`;
     return <li key={e.id} className="rounded-xl bg-black/20 px-3 py-2 text-sm">
       {headline && <span className="font-medium">{headline} </span>}

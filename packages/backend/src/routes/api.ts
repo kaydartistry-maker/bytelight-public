@@ -33,6 +33,7 @@ import lettersRouter from './letters.js';
 import notesRouter from './notes.js';
 import artifactsRouter from './artifacts.js';
 import familiarsRouter from './familiars.js';
+import familiarEggsRouter from './familiar-eggs.js';
 import fieldNotesRouter from './field-notes.js';
 import statusesRouter from './statuses.js';
 import spotifyRouter from './spotify.js';
@@ -181,6 +182,8 @@ router.use(artifactsRouter);
 // The Familiar House: the owner's familiars, their rooms and the diary.
 // Moving in happens at /api/internal/familiars. After authMiddleware.
 router.use('/familiars', familiarsRouter);
+// The Familiar House's eggs: bring one, warm it, open it when it is ready.
+router.use('/familiar-eggs', familiarEggsRouter);
 // Field Notes — read-only page of the companions' daily notes.
 // Companions write via /api/internal/field-notes. After authMiddleware.
 router.use('/field-notes', fieldNotesRouter);

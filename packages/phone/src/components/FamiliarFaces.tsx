@@ -22,7 +22,7 @@ export interface FaceOwner {
 }
 
 type Slot = 'portrait' | 'loop';
-type Source = { galleryFile: string } | { fileId: string };
+export type Source = { galleryFile: string } | { fileId: string };
 
 /** One thing the picker can offer: where it lives, what it is, and how to show it small. */
 interface Pickable {
@@ -91,7 +91,7 @@ async function hang(owner: FaceOwner, slot: Slot, body: FormData | Source): Prom
  * 180. Anything big is redrawn at 1400 pixels before it leaves the phone.
  * If the phone cannot redraw it, the original goes as it is.
  */
-async function portraitSized(file: File): Promise<Blob> {
+export async function portraitSized(file: File): Promise<Blob> {
   if (file.size < 1_500_000 || !('createImageBitmap' in window)) return file;
   try {
     const bitmap = await createImageBitmap(file);
@@ -236,7 +236,7 @@ function fits(slot: Slot, p: Pickable): boolean {
   return p.animated;
 }
 
-function PictureSheet({ slot, onPick, onClose }: { slot: Slot; onPick: (p: Pickable) => void; onClose: () => void }) {
+export function PictureSheet({ slot, onPick, onClose, title }: { slot: Slot; onPick: (p: { source: Source; full: string }) => void; onClose: () => void; title?: string }) {
   const [shelf, setShelf] = useState<'studio' | 'house'>('studio');
   const [items, setItems] = useState<Pickable[] | null>(null);
   const [shown, setShown] = useState(PAGE);
@@ -265,7 +265,7 @@ function PictureSheet({ slot, onPick, onClose }: { slot: Slot; onPick: (p: Picka
       <div className="flex items-center justify-between px-4 pb-2 pt-4">
         <div>
           <div className="text-[10px] uppercase tracking-[0.35em]" style={{ color: GOLD }}>✦ {slot === 'portrait' ? 'A new face' : 'Something that moves'} ✦</div>
-          <div className="text-lg" style={SERIF}>{slot === 'portrait' ? 'Pick a portrait' : 'Pick a loop'}</div>
+          <div className="text-lg" style={SERIF}>{title ?? (slot === 'portrait' ? 'Pick a portrait' : 'Pick a loop')}</div>
         </div>
         <button type="button" onClick={onClose} aria-label="Close" className="rounded-full p-2 text-white/70"><X size={18} /></button>
       </div>

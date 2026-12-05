@@ -6,14 +6,19 @@
 //   PATCH /api/internal/familiars/:id             card fields, flair, temperament
 //   PUT   /api/internal/familiars/:id/portrait    {base64}
 //   PUT   /api/internal/familiars/:id/loop        {base64}  mp4, webm, gif or webp (about 37 MB at most this way)
-// Nothing here removes a familiar.
+//   GET   /api/internal/familiar-eggs             the eggs still in the nest
+//   POST  /api/internal/familiar-eggs             {as?, look?, giver?, base64?}  bring an egg
+//   POST  /api/internal/familiar-eggs/:id/warm    {as}  a companion holds it a while
+// Nothing here removes a familiar or an egg, and nothing here hatches one: that is the owner's moment.
 
 import { Router } from 'express';
 import { requireLocalhost } from '../../middleware/localhost.js';
 import {
-  createFamiliar, listFamiliars, setFamiliarPortrait, setFamiliarLoop, updateFamiliarCard, type FamiliarCard,
+  createFamiliar, listFamiliars, setFamiliarPortrait, setFamiliarLoop, updateFamiliarCard, sniffImageType, PORTRAIT_MAX_BYTES, type FamiliarCard,
 } from '../../services/db/familiars.js';
 import { familiarView } from '../familiars.js';
+import { eggView } from '../familiar-eggs.js';
+import { layEgg, listEggs, setEggPicture, warmEgg } from '../../services/db/familiar-eggs.js';
 import { errMessage } from '../../util/errors.js';
 
 const router = Router();
@@ -84,6 +89,31 @@ router.put('/internal/familiars/:id/loop', requireLocalhost, (req, res) => {
   } catch (error) {
     res.status(400).json({ error: errMessage(error) });
   }
+});
+
+const who = (v: unknown, fallback: string) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 40) : fallback);
+
+router.get('/internal/familiar-eggs', requireLocalhost, (_req, res) => {
+  res.json({ eggs: listEggs().map(eggView) });
+});
+
+router.post('/internal/familiar-eggs', requireLocalhost, (req, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const bytes = typeof body.base64 === 'string' && body.base64 ? Buffer.from(body.base64, 'base64') : null;
+  if (bytes && (!sniffImageType(bytes) || bytes.length > PORTRAIT_MAX_BYTES)) {
+    res.status(400).json({ error: 'An egg picture must be a png, jpeg or webp under 6 MB.' });
+    return;
+  }
+  const egg = layEgg(who(body.as, 'house'), { look: body.look, giver: body.giver });
+  res.json({ success: true, egg: eggView((bytes && setEggPicture(egg.id, bytes)) || egg) });
+});
+
+router.post('/internal/familiar-eggs/:id/warm', requireLocalhost, (req, res) => {
+  const as = who((req.body ?? {}).as, '');
+  if (!as) { res.status(400).json({ error: 'as is required: who is holding it?' }); return; }
+  const done = warmEgg(req.params.id, as, 'companion');
+  if (!done) { res.status(404).json({ error: 'no egg with that id' }); return; }
+  res.json({ success: true, egg: eggView(done.egg), counted: done.counted, line: done.line });
 });
 
 export default router;

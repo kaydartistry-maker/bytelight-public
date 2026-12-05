@@ -157,7 +157,7 @@ router.get('/:id/portrait', (req, res) => {
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: LOOP_MAX_BYTES } });
 
 /** The bytes a request brought: an upload, a Studio piece by name, or a house picture by id. */
-function incomingBytes(req: Request): Buffer | string {
+export function incomingBytes(req: Request): Buffer | string {
   if (req.file?.buffer?.length) return req.file.buffer;
   const galleryFile = (req.body ?? {}).galleryFile;
   if (typeof galleryFile === 'string' && galleryFile) {
@@ -185,7 +185,7 @@ function hang(res: Response, run: () => Familiar | null) {
   }
 }
 
-const single = (req: Request, res: Response, next: (err?: unknown) => void) =>
+export const single = (req: Request, res: Response, next: (err?: unknown) => void) =>
   upload.single('file')(req, res, (err: unknown) => {
     if (err) { res.status(400).json({ error: err instanceof Error && /too large/i.test(err.message) ? 'That one is over 40 MB.' : 'The upload did not come through.' }); return; }
     next();
