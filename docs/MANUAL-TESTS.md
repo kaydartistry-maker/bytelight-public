@@ -101,6 +101,9 @@ Do these after every UI-touching batch.
 ### 4b. Current Codex CLI shelf
 - [ ] Open the thread model picker → GPT-6.1 Sol, GPT-6 Astra, GPT-6 Sol, and GPT-6 Luna are visible in that order
 - [ ] In a disposable thread choose GPT-6.1 Sol, send one ordinary prompt, and confirm one normal reply arrives through the Codex CLI lane; restore the original model afterward
+- [ ] Open the thread model picker → the Codex (ChatGPT sign-in) group lists the GPT-6 models too; choose GPT-6.1 Sol there in a disposable thread, send one prompt, and confirm one normal reply; restore the original model afterward
+- [ ] With the Scribe set to Codex · GPT-6.1 Sol, wait for its next sweep (every 30 minutes) → the log shows it processing with no "not available through ChatGPT OAuth" error
+- [ ] After the upgrade, Settings → Providers still shows Codex signed in without signing in again
 
 ---
 
