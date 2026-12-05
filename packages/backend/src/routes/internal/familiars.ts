@@ -5,12 +5,13 @@
 //   POST  /api/internal/familiars                 {as?, card fields, temperament?, roomColors?, flair?}
 //   PATCH /api/internal/familiars/:id             card fields, flair, temperament
 //   PUT   /api/internal/familiars/:id/portrait    {base64}
+//   PUT   /api/internal/familiars/:id/loop        {base64}  mp4, webm, gif or webp (about 37 MB at most this way)
 // Nothing here removes a familiar.
 
 import { Router } from 'express';
 import { requireLocalhost } from '../../middleware/localhost.js';
 import {
-  createFamiliar, listFamiliars, setFamiliarPortrait, updateFamiliarCard, type FamiliarCard,
+  createFamiliar, listFamiliars, setFamiliarPortrait, setFamiliarLoop, updateFamiliarCard, type FamiliarCard,
 } from '../../services/db/familiars.js';
 import { familiarView } from '../familiars.js';
 import { errMessage } from '../../util/errors.js';
@@ -66,6 +67,18 @@ router.put('/internal/familiars/:id/portrait', requireLocalhost, (req, res) => {
   if (typeof b64 !== 'string' || !b64) { res.status(400).json({ error: 'base64 is required' }); return; }
   try {
     const f = setFamiliarPortrait(req.params.id, Buffer.from(b64, 'base64'));
+    if (!f) { res.status(404).json({ error: 'no familiar with that id' }); return; }
+    res.json({ success: true, familiar: familiarView(f) });
+  } catch (error) {
+    res.status(400).json({ error: errMessage(error) });
+  }
+});
+
+router.put('/internal/familiars/:id/loop', requireLocalhost, (req, res) => {
+  const b64 = (req.body ?? {}).base64;
+  if (typeof b64 !== 'string' || !b64) { res.status(400).json({ error: 'base64 is required' }); return; }
+  try {
+    const f = setFamiliarLoop(req.params.id, Buffer.from(b64, 'base64'));
     if (!f) { res.status(404).json({ error: 'no familiar with that id' }); return; }
     res.json({ success: true, familiar: familiarView(f) });
   } catch (error) {

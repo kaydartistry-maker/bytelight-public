@@ -7,7 +7,11 @@ import { initDb, getDb } from './init.js';
 import {
   createFamiliar, getFamiliar, listFamiliars, listFamiliarEvents, tickFamiliars, actOnFamiliar,
   isFamiliarAction, houseHour, setFamiliarRoom, setFamiliarPortrait, getFamiliarPortrait, updateFamiliarCard,
+  setFamiliarLoop, getFamiliarLoop, clearFamiliarLoop, setFamiliarLoopsDir, sniffLoopType,
 } from './familiars.js';
+import { mkdtempSync, existsSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { SETTLE_LINE } from '../familiar-chemistry.js';
 
 initDb(':memory:');
@@ -130,4 +134,33 @@ test('every action leaves a line in the diary in her own name and offering', () 
   const r = actOnFamiliar(f.id, 'owner', 'feed', { now: new Date(t0.getTime() + 60_000), roll: 0.5, lineRoll: 0 })!;
   assert.match(r.line, /^Bramble .*apple slices/);
   assert.equal(listFamiliarEvents(f.id)[0].detail.line, r.line);
+});
+
+test('a moving loop hangs, replaces the old one on disk, and comes down again', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'familiar-loops-'));
+  setFamiliarLoopsDir(dir);
+  const f = createFamiliar('owner', { name: 'Loop Sprite' }, {}, t0);
+  const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypmp42'), Buffer.alloc(32)]);
+  const gif = Buffer.concat([Buffer.from('GIF89a'), Buffer.alloc(32)]);
+  assert.equal(sniffLoopType(mp4), 'video/mp4');
+  assert.equal(sniffLoopType(gif), 'image/gif');
+  assert.equal(sniffLoopType(Buffer.from('not a picture at all')), null);
+
+  const a = setFamiliarLoop(f.id, mp4, t0)!;
+  assert.equal(a.loopType, 'video/mp4');
+  assert.ok(a.loopAt);
+  const first = getFamiliarLoop(f.id)!;
+  assert.ok(existsSync(first.path));
+
+  const b = setFamiliarLoop(f.id, gif, new Date(t0.getTime() + 1000))!;
+  assert.equal(b.loopType, 'image/gif');
+  assert.ok(!existsSync(first.path), 'the old clip is cleared away');
+  assert.equal(readdirSync(dir).length, 1);
+
+  assert.throws(() => setFamiliarLoop(f.id, Buffer.from('plain text, not a loop')));
+  const c = clearFamiliarLoop(f.id)!;
+  assert.equal(c.loopAt, null);
+  assert.equal(getFamiliarLoop(f.id), null);
+  assert.equal(readdirSync(dir).length, 0);
+  assert.equal(setFamiliarLoop('a-guess', gif), null);
 });

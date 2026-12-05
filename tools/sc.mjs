@@ -668,7 +668,7 @@ switch (cmd) {
   case 'familiar': {
     // The Familiar House (routes/internal/familiars.ts). Move a familiar in
     // from a JSON card, edit a card, or hang a portrait from an image file.
-    const usage = 'Usage: sc familiar list | sc familiar add /path/to/card.json | sc familiar edit <id> /path/to/changes.json | sc familiar portrait <id> /path/to/image';
+    const usage = 'Usage: sc familiar list | sc familiar add /path/to/card.json | sc familiar edit <id> /path/to/changes.json | sc familiar portrait <id> /path/to/image | sc familiar loop <id> /path/to/clip';
     const readJson = (file) => {
       try { return JSON.parse(readFileSync(file, 'utf8')); }
       catch (error) { console.error(`Error: cannot read JSON: ${error.message}`); process.exit(1); }
@@ -683,6 +683,13 @@ switch (cmd) {
     if (sub === 'list') { await get('familiars'); break; }
     if (sub === 'add' && args[1]) { await post('familiars', readJson(args[1])); break; }
     if (sub === 'edit' && args[1] && args[2]) { await send('PATCH', `familiars/${encodeURIComponent(args[1])}`, readJson(args[2])); break; }
+    if (sub === 'loop' && args[1] && args[2]) {
+      let base64;
+      try { base64 = readFileSync(args[2]).toString('base64'); }
+      catch (error) { console.error(`Error: cannot read clip: ${error.message}`); process.exit(1); }
+      await send('PUT', `familiars/${encodeURIComponent(args[1])}/loop`, { base64 });
+      break;
+    }
     if (sub === 'portrait' && args[1] && args[2]) {
       let base64;
       try { base64 = readFileSync(args[2]).toString('base64'); }

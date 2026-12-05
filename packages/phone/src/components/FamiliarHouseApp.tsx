@@ -4,8 +4,9 @@
 // were gone; the diary only tells you what they got up to.
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AnimatePresence, motion, useAnimationControls, useReducedMotion } from 'motion/react';
-import { ArrowLeft, Cookie, Fingerprint, Heart, MessageCircle, Palette, PawPrint, Sparkles } from 'lucide-react';
+import { ArrowLeft, Cookie, Fingerprint, Heart, ImageIcon, MessageCircle, Palette, PawPrint, Sparkles } from 'lucide-react';
 import { AppShell } from './AppShell';
+import { FacesPanel, LoopStage } from './FamiliarFaces';
 import { apiFetch } from '../bytelight';
 import type { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
@@ -20,6 +21,7 @@ export type Familiar = {
   favoriteOffering: string | null; habitat: string | null; threatLevel: string | null;
   householdNote: string | null; hatchedFrom: string | null;
   mood: Mood; moodWord: string; roomColors: string[]; portraitUrl: string | null; arrivedAt: string;
+  loopUrl: string | null; loopKind: 'video' | 'image' | null;
 };
 type DiaryEntry = {
   id: number; familiarId: string; familiarName?: string | null; actor: string; actorName: string;
@@ -146,7 +148,7 @@ function Room({ familiar: f, muted, onBack, onChanged }: { familiar: Familiar; m
   const [diary, setDiary] = useState<DiaryEntry[]>([]);
   const [said, setSaid] = useState<{ line: string; outcome: Outcome; key: number } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [painting, setPainting] = useState(false);
+  const [panel, setPanel] = useState<'room' | 'faces' | null>(null);
   const [error, setError] = useState('');
   const controls = useAnimationControls();
   const still = useReducedMotion();
@@ -189,12 +191,18 @@ function Room({ familiar: f, muted, onBack, onChanged }: { familiar: Familiar; m
   return <div className="min-h-full text-white" style={{ background: roomBackground(f.roomColors) }}>
     <div className="flex items-center justify-between px-4 pt-3">
       <button type="button" onClick={onBack} className="inline-flex items-center gap-1 rounded-xl px-2 py-1 text-sm text-white/80"><ArrowLeft size={16} /> The house</button>
-      <button type="button" onClick={() => setPainting((p) => !p)} className="inline-flex items-center gap-1 rounded-xl px-2 py-1 text-sm text-white/80" aria-expanded={painting}><Palette size={16} /> The room</button>
+      <div className="flex items-center gap-1">
+        <button type="button" onClick={() => setPanel((p) => (p === 'faces' ? null : 'faces'))} className="inline-flex items-center gap-1 rounded-xl px-2 py-1 text-sm text-white/80" aria-expanded={panel === 'faces'}><ImageIcon size={16} /> Faces</button>
+        <button type="button" onClick={() => setPanel((p) => (p === 'room' ? null : 'room'))} className="inline-flex items-center gap-1 rounded-xl px-2 py-1 text-sm text-white/80" aria-expanded={panel === 'room'}><Palette size={16} /> The room</button>
+      </div>
     </div>
 
-    {painting && <RoomPainter familiar={f} onSaved={(nf) => { onChanged(nf); setPainting(false); }} />}
+    {panel === 'room' && <RoomPainter familiar={f} onSaved={(nf) => { onChanged(nf); setPanel(null); }} />}
+    {panel === 'faces' && <FacesPanel<Familiar> owner={f} onHung={onChanged} />}
 
-    <div className="flex flex-col items-center px-4 pt-4 text-center">
+    <LoopStage owner={f} glow={MOOD_GLOW[f.mood]} />
+
+    <div className={cn('relative flex flex-col items-center px-4 text-center', f.loopUrl ? '-mt-16 pt-0' : 'pt-4')}>
       <div className="relative">
         <button type="button" aria-label={`Boop ${f.name ?? 'the familiar'}`} onClick={() => void act('boop')} disabled={busy} className="rounded-full">
           <Portrait familiar={f} size={180} controls={controls} />

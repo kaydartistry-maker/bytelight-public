@@ -6,6 +6,9 @@
 // The body math lives in services/familiar-chemistry.ts; this file only reads
 // it, moves it forward in time, and writes it back.
 
+import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { PROJECT_ROOT } from '../../config.js';
 import crypto from 'node:crypto';
 import { getDb } from './state.js';
 import {
@@ -54,6 +57,10 @@ export interface Familiar extends Required<FamiliarCard> {
   flair: FamiliarFlair;
   /** ISO time the portrait was hung, or null when there is none. */
   portraitAt: string | null;
+  /** ISO time the moving loop was hung, or null when there is none. */
+  loopAt: string | null;
+  /** What kind of loop: a video/* plays as a video, an image/* (gif, animated webp) as a picture. */
+  loopType: string | null;
   arrivedAt: string;
   tickedAt: string;
   updatedAt: string;
@@ -73,6 +80,7 @@ interface Row {
   temperament_words: string | null; gifts: string; favorite_offering: string | null; habitat: string | null;
   threat_level: string | null; household_note: string | null; hatched_from: string | null;
   room_colors: string; flair: string; portrait_at?: string | null;
+  loop_at?: string | null; loop_type?: string | null;
   temperament: string; chemistry: string; arrived_at: string; ticked_at: string; created_at: string; updated_at: string;
 }
 
@@ -149,6 +157,8 @@ function toFamiliar(r: Row): Familiar {
     roomColors: cleanColors(parseJson<unknown>(r.room_colors, [])),
     flair,
     portraitAt: r.portrait_at ?? null,
+    loopAt: r.loop_at ?? null,
+    loopType: r.loop_type ?? null,
     arrivedAt: r.arrived_at, tickedAt: r.ticked_at, updatedAt: r.updated_at,
   };
 }
@@ -181,7 +191,11 @@ export function createFamiliar(
   return getFamiliar(id)!;
 }
 
-const SELECT = 'SELECT f.*, (SELECT p.updated_at FROM familiar_portraits p WHERE p.familiar_id = f.id) AS portrait_at FROM familiars f';
+const SELECT = `SELECT f.*,
+  (SELECT p.updated_at FROM familiar_portraits p WHERE p.familiar_id = f.id) AS portrait_at,
+  (SELECT l.updated_at FROM familiar_loops l WHERE l.familiar_id = f.id) AS loop_at,
+  (SELECT l.type FROM familiar_loops l WHERE l.familiar_id = f.id) AS loop_type
+  FROM familiars f`;
 
 export function getFamiliar(id: unknown): Familiar | null {
   if (typeof id !== 'string' || !id) return null;
@@ -328,4 +342,65 @@ export function getFamiliarPortrait(id: unknown): { type: string; bytes: Buffer 
   if (typeof id !== 'string' || !id) return null;
   const row = getDb().prepare('SELECT type, bytes FROM familiar_portraits WHERE familiar_id = ?').get(id) as { type: string; bytes: Buffer } | undefined;
   return row ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// The moving loop: a short silent clip (or animated picture) of them at play.
+
+export const LOOP_TYPES = ['video/mp4', 'video/webm', 'image/gif', 'image/webp'] as const;
+export type LoopType = (typeof LOOP_TYPES)[number];
+export const LOOP_MAX_BYTES = 40 * 1024 * 1024;
+const LOOP_EXT: Record<LoopType, string> = { 'video/mp4': '.mp4', 'video/webm': '.webm', 'image/gif': '.gif', 'image/webp': '.webp' };
+
+/** Where loops live. A function so tests can point it somewhere temporary. */
+let loopsDir = join(PROJECT_ROOT, 'data', 'familiar-loops');
+export function setFamiliarLoopsDir(dir: string): void { loopsDir = dir; }
+
+/** What the bytes say they are: an mp4 or webm clip, or a gif or webp picture. */
+export function sniffLoopType(bytes: Buffer): LoopType | null {
+  if (bytes.length > 12 && bytes.toString('ascii', 4, 8) === 'ftyp') return 'video/mp4';
+  if (bytes.length > 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return 'video/webm';
+  if (bytes.length > 6 && bytes.toString('ascii', 0, 4) === 'GIF8') return 'image/gif';
+  if (bytes.length > 12 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+/** Hangs a loop, replacing any old one (whose file is cleared away). */
+export function setFamiliarLoop(id: unknown, bytes: Buffer, now = new Date()): Familiar | null {
+  const f = getFamiliar(id);
+  if (!f) return null;
+  const type = sniffLoopType(bytes);
+  if (!type || bytes.length > LOOP_MAX_BYTES) throw new Error('A loop must be an mp4, webm, gif or webp under 40 MB.');
+  mkdirSync(loopsDir, { recursive: true });
+  const filename = `${f.id}-${now.getTime()}${LOOP_EXT[type]}`;
+  writeFileSync(join(loopsDir, filename), bytes);
+  const old = getDb().prepare('SELECT filename FROM familiar_loops WHERE familiar_id = ?').get(f.id) as { filename: string } | undefined;
+  getDb().prepare(`INSERT INTO familiar_loops (familiar_id, type, filename, updated_at) VALUES (?, ?, ?, ?)
+    ON CONFLICT(familiar_id) DO UPDATE SET type = excluded.type, filename = excluded.filename, updated_at = excluded.updated_at`)
+    .run(f.id, type, filename, now.toISOString());
+  if (old && old.filename !== filename) removeLoopFile(old.filename);
+  return getFamiliar(f.id);
+}
+
+/** Takes the loop down; the still portrait is what shows again. */
+export function clearFamiliarLoop(id: unknown): Familiar | null {
+  const f = getFamiliar(id);
+  if (!f) return null;
+  const old = getDb().prepare('SELECT filename FROM familiar_loops WHERE familiar_id = ?').get(f.id) as { filename: string } | undefined;
+  getDb().prepare('DELETE FROM familiar_loops WHERE familiar_id = ?').run(f.id);
+  if (old) removeLoopFile(old.filename);
+  return getFamiliar(f.id);
+}
+
+/** The loop's file on disk and its kind, for serving (in pieces, for video). */
+export function getFamiliarLoop(id: unknown): { type: string; path: string } | null {
+  if (typeof id !== 'string' || !id) return null;
+  const row = getDb().prepare('SELECT type, filename FROM familiar_loops WHERE familiar_id = ?').get(id) as { type: string; filename: string } | undefined;
+  if (!row) return null;
+  const path = join(loopsDir, basename(row.filename));
+  return existsSync(path) ? { type: row.type, path } : null;
+}
+
+function removeLoopFile(filename: string): void {
+  try { unlinkSync(join(loopsDir, basename(filename))); } catch { /* already gone */ }
 }

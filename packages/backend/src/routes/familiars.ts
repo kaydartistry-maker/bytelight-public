@@ -6,15 +6,25 @@
 //   PUT  /api/familiars/:id/room        {habitat?, roomColors?}
 //   PUT  /api/familiars/:id/name        {name}  for one who arrived unnamed, or a rename
 //   GET  /api/familiars/:id/portrait    the portrait itself
+//   PUT  /api/familiars/:id/portrait    a new portrait: multipart 'file', {galleryFile} from the Studio, or {fileId} for a house picture
+//   GET  /api/familiars/:id/loop        the moving loop (served in pieces, for video)
+//   PUT  /api/familiars/:id/loop        a new loop: multipart 'file' (mp4, webm, gif, webp), {galleryFile} or {fileId}
+//   DELETE /api/familiars/:id/loop      take the loop down; the portrait shows again
 
-import { Router, type Response } from 'express';
+import { Router, type Request, type Response } from 'express';
+import { existsSync, readFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import multer from 'multer';
 import {
+  setFamiliarPortrait, setFamiliarLoop, clearFamiliarLoop, getFamiliarLoop, LOOP_MAX_BYTES,
   updateFamiliarCard, actOnFamiliar, getFamiliar, getFamiliarPortrait, isFamiliarAction, listFamiliarEvents, listFamiliars,
   setFamiliarRoom, type Familiar, type FamiliarEvent,
 } from '../services/db/familiars.js';
 import { listCompanions } from '../services/db/rooms.js';
 import { getDb } from '../services/db/init.js';
 import { getBytelightConfig } from '../config.js';
+import { getFile } from '../services/files.js';
+import { GALLERY_DIR } from '../services/image-gen.js';
 
 const router = Router();
 
@@ -38,6 +48,8 @@ export function familiarView(f: Familiar) {
     moodWord: f.moodWord,
     roomColors: f.roomColors,
     portraitUrl: f.portraitAt ? `/api/familiars/${encodeURIComponent(f.id)}/portrait?v=${encodeURIComponent(f.portraitAt)}` : null,
+    loopUrl: f.loopAt ? `/api/familiars/${encodeURIComponent(f.id)}/loop?v=${encodeURIComponent(f.loopAt)}` : null,
+    loopKind: f.loopType ? (f.loopType.startsWith('video/') ? 'video' : 'image') : null,
     arrivedAt: f.arrivedAt,
   };
 }
@@ -136,6 +148,76 @@ router.get('/:id/portrait', (req, res) => {
     'Content-Security-Policy': "default-src 'none'; sandbox",
   });
   res.end(p.bytes);
+});
+
+// Pictures come in three ways: a file from the phone, something painted (or
+// filmed) in the Studio, by its gallery name, or a house picture by its id.
+// Either way the bytes are copied in, so tidying the Studio or the file shelf
+// never takes a familiar's face with it.
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: LOOP_MAX_BYTES } });
+
+/** The bytes a request brought: an upload, a Studio piece by name, or a house picture by id. */
+function incomingBytes(req: Request): Buffer | string {
+  if (req.file?.buffer?.length) return req.file.buffer;
+  const galleryFile = (req.body ?? {}).galleryFile;
+  if (typeof galleryFile === 'string' && galleryFile) {
+    const path = join(GALLERY_DIR, basename(galleryFile));
+    if (!existsSync(path)) return 'That piece is not in the Studio any more.';
+    return readFileSync(path);
+  }
+  const fileId = (req.body ?? {}).fileId;
+  if (typeof fileId === 'string' && fileId) {
+    const file = getFile(fileId);
+    if (!file) return 'That picture is not in the house any more.';
+    return readFileSync(file.path);
+  }
+  return 'Send a picture, or pick one from the house.';
+}
+
+/** Hands an upload to the store and answers with the familiar, or a plain reason. */
+function hang(res: Response, run: () => Familiar | null) {
+  try {
+    const f = run();
+    if (!f) return missing(res);
+    res.json({ familiar: familiarView(f) });
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : 'That did not work.' });
+  }
+}
+
+const single = (req: Request, res: Response, next: (err?: unknown) => void) =>
+  upload.single('file')(req, res, (err: unknown) => {
+    if (err) { res.status(400).json({ error: err instanceof Error && /too large/i.test(err.message) ? 'That one is over 40 MB.' : 'The upload did not come through.' }); return; }
+    next();
+  });
+
+router.put('/:id/portrait', single, (req, res) => {
+  const bytes = incomingBytes(req);
+  if (typeof bytes === 'string') { res.status(400).json({ error: bytes }); return; }
+  hang(res, () => setFamiliarPortrait(req.params.id, bytes));
+});
+
+router.get('/:id/loop', (req, res) => {
+  const loop = getFamiliarLoop(req.params.id);
+  if (!loop) return missing(res);
+  res.set({
+    'Cache-Control': 'private, max-age=86400',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; sandbox",
+  });
+  res.type(loop.type);
+  // sendFile answers Range requests, which is how a phone plays a video
+  res.sendFile(loop.path, { acceptRanges: true });
+});
+
+router.put('/:id/loop', single, (req, res) => {
+  const bytes = incomingBytes(req);
+  if (typeof bytes === 'string') { res.status(400).json({ error: bytes }); return; }
+  hang(res, () => setFamiliarLoop(req.params.id, bytes));
+});
+
+router.delete('/:id/loop', (req, res) => {
+  hang(res, () => clearFamiliarLoop(req.params.id));
 });
 
 export default router;
