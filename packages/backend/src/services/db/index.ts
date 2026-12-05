@@ -22,6 +22,8 @@ export * from './tts.js';
 export * from './journal.js';
 export * from './letters.js';
 export * from './self-knowledge.js';
+// The Familiar House: familiars, their bodies and the diary.
+export * from './familiars.js';
 
 // Domain modules only main has
 export * from './provider-sessions.js';

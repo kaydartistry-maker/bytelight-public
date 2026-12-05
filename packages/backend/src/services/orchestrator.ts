@@ -70,6 +70,7 @@ import { errMessage } from '../util/errors.js';
 import { SPONTANEOUS_SELFIE_COMMAND } from './wake-picture-door.js';
 import { getTreehouseThread, treehouseMembers } from './treehouse.js';
 import { initializeTreehouse } from './treehouse-triggers.js';
+import { tickFamiliars } from './db/familiars.js';
 
 // --- Orchestrator log ---
 
@@ -696,6 +697,7 @@ export class Orchestrator {
       await this.checkTimers();
       await this.checkTriggers();
       await this.checkIntentions();
+      this.tickFamiliarHouse();
     }, 60 * 1000);
 
     olog('All schedules registered');
@@ -2051,6 +2053,19 @@ export class Orchestrator {
   }
 
   /** Every tick: close what she answered, nudge once what she didn't, rest the rest. */
+  /**
+   * The Familiar House tick: brings every familiar's body up to now. It runs
+   * on this one-minute timer; each familiar moves at most every five minutes.
+   * A failure here is logged and never stops the other checks.
+   */
+  private tickFamiliarHouse(): void {
+    try {
+      tickFamiliars(new Date(), getBytelightConfig().identity.timezone);
+    } catch (err) {
+      olog(`Familiar tick failed: ${errMessage(err)}`);
+    }
+  }
+
   private async checkIntentions(): Promise<void> {
     // A nudge can outlast the 60s tick; the next tick must not nudge again.
     if (this.intentionsBusy) return;

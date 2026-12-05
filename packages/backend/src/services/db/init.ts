@@ -482,6 +482,10 @@ export function initDb(dbPath: string): Database.Database {
     }
   }
 
+  // 057: the Familiar House, familiars and their diary (services/db/familiars.ts).
+  // CREATE IF NOT EXISTS.
+  runMigration(db, 'migrations/057_familiars.sql', { required: true });
+
   // 001 wrote push_subscriptions with a type list of web_push and apns, which
   // predates Android push, so an FCM device token from the app would be
   // refused by the CHECK constraint. SQLite cannot alter a constraint in
