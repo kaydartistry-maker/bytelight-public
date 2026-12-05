@@ -21,14 +21,14 @@ test('an id this pi-ai does not know comes back undefined, not a throw', () => {
 test('a turn keeps its system prompt and tools when folded into a transcript', () => {
   const tool = { name: 'look', description: 'look around', parameters: { type: 'object', properties: {} } };
   const raw = {
-    systemPrompt: 'You are Jace.',
+    systemPrompt: 'You are the companion.',
     messages: [{ role: 'user' as const, content: 'hi', timestamp: 1 }],
     tools: [tool],
   };
   const t = normalizeContext(raw as never);
   const sys = t.messages[0] as { role: string; content?: unknown; tools?: { name: string }[] };
   assert.equal(sys.role, 'system', 'the prompt leads as a system message');
-  assert.match(JSON.stringify(sys), /You are Jace\./);
+  assert.match(JSON.stringify(sys), /You are the companion\./);
   assert.match(JSON.stringify(sys), /"look"/, 'the tools ride with it');
   assert.equal((t.messages[1] as { role: string }).role, 'user', 'the conversation follows unchanged');
   assert.equal(raw.messages.length, 1, 'the running history is not touched');
