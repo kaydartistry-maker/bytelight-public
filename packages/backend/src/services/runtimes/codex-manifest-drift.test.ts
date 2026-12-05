@@ -26,12 +26,11 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-// pi-ai 0.80.6 moved the static catalog read `getModels` off the top-level
-// barrel into the `/compat` entrypoint.
-import { getModels } from '@earendil-works/pi-ai/compat';
+// The same Codex list the runtime and the model menu read (codex-catalog.ts).
+import { codexCatalog } from './codex-catalog.js';
 import { MODELS as SHARED_MODELS, RETIRED_CODEX_IDS } from '@bytelight/shared';
 
-const piAiCodexModels = getModels('openai-codex');
+const piAiCodexModels = codexCatalog();
 const sharedCodexEntries = SHARED_MODELS.filter((m) => m.provider === 'openai-codex');
 
 const piAiCodexIds = new Set(piAiCodexModels.map((m) => m.id));

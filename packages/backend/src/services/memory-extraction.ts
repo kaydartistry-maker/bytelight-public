@@ -60,7 +60,7 @@ import { proposeEdit } from './memory-proposals.js';
 import { applyCaughtChange, fileCaughtIntention, listOpenIntentions } from './db/intentions.js';
 import type { AgentService } from './agent.js';
 import { extractViaClaudeSdk } from './archivist-sdk.js';
-import { resolveHelperEngine, type HelperEngine } from './helper-engine.js';
+import { helperEngineForHouse, houseEngine, resolveHelperEngine, type HelperEngine } from './helper-engine.js';
 
 const MIN_MESSAGES = 8;
 const MAX_THREADS_PER_RUN = 3;
@@ -91,6 +91,8 @@ export interface MemoryExtractionStatus {
   lastSuccessAt: string | null;
   lastOutcome: 'ok' | 'error' | null;
   lastError: string | null;
+  /** Set when the last sweep ran on the house's engine because Codex refused the saved model. */
+  lastFallback: string | null;
   backlogMessages: number;
   backlogThreads: number;
 }
@@ -501,6 +503,7 @@ export function getMemoryExtractionStatus(): MemoryExtractionStatus {
     lastSuccessAt: getConfig('memext.last_success_at') || null,
     lastOutcome: outcome === 'ok' || outcome === 'error' ? outcome : null,
     lastError: getConfig('memext.last_error') || null,
+    lastFallback: getConfig('memext.last_fallback') || null,
     backlogMessages,
     backlogThreads,
   };
@@ -628,6 +631,68 @@ async function extractViaAntigravity(systemPrompt: string, prompt: string, model
 }
 
 /**
+ * True when a Codex error says the model itself was refused: retired, renamed,
+ * or not offered on this sign-in. The first pattern is the wording Codex really
+ * sent when gpt-5.4 and gpt-5.5 left ChatGPT-account access (image-gen.ts); the
+ * rest are the usual API spellings of the same refusal. A rate limit, a lost
+ * sign-in or a dropped connection is NOT this: those say nothing about the
+ * model, and moving a sweep to another engine over them would be a quiet
+ * cutover nobody asked for.
+ */
+export function isCodexModelRejection(message: string): boolean {
+  return /model[^.\n]{0,80}(not supported|does not exist|not found|has been (retired|deprecated)|is no longer available)/i.test(message)
+    || /model_not_found|unsupported_model|invalid[_ ]model|unknown model/i.test(message);
+}
+
+export interface ModelFallback {
+  /** provider/model that was refused. */
+  from: string;
+  /** provider/model that did the work instead. */
+  to: string;
+  /** What Codex said when it refused. */
+  reason: string;
+}
+
+/**
+ * Run an Archivist read on its saved engine, and when that engine is Codex and
+ * Codex refuses the model, try once more on the house's own engine.
+ *
+ * Found Dec 3 2026: an Archivist pinned to a Codex model failed every sweep
+ * from the day Codex stopped offering it, until somebody changed the setting.
+ * The saved choice is never rewritten here. The result names the engine that
+ * really ran, so the caller can say so where the owner will read it.
+ *
+ * One retry, on a different engine, and only for a refused model. If the house
+ * runs the same refused model there is nowhere to go and the first error stands.
+ */
+export async function extractWithModelFallback(opts: {
+  saved: Pick<HelperEngine, 'provider' | 'model' | 'source'>;
+  house: () => { provider: string; model: string };
+  run: (engine: { provider: string; model: string }) => Promise<string>;
+}): Promise<{ raw: string; ranOn: { provider: string; model: string }; fallback: ModelFallback | null }> {
+  const first = { provider: opts.saved.provider, model: opts.saved.model };
+  try {
+    return { raw: await opts.run(first), ranOn: first, fallback: null };
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    if (first.provider !== 'codex' || !isCodexModelRejection(reason)) throw err;
+    const second = opts.house();
+    if (second.provider === first.provider && second.model === first.model) throw err;
+    const from = `${first.provider}/${first.model}`;
+    const to = `${second.provider}/${second.model}`;
+    try {
+      return { raw: await opts.run(second), ranOn: second, fallback: { from, to, reason } };
+    } catch (err2) {
+      const detail = err2 instanceof Error ? err2.message : String(err2);
+      throw new Error(`${from} was refused (${reason}) and the house engine ${to} failed too: ${detail}`);
+    }
+  }
+}
+
+/** Fallbacks taken during the sweep in progress, written to the status when it ends. */
+let sweepFallbacks: string[] = [];
+
+/**
  * One stateless prompt on a helper engine (helper-engine.ts), for background
  * helpers other than the Archivist (the Scribe). No tools, no session.
  */
@@ -733,23 +798,38 @@ Output the JSON array of memory edit and follow-up operations now.`;
   mlog(`${activity.thread_name}: assessing ${batch.messages.length} new messages via ${provider}/${model} (seq ${batchStartSeq}–${batchMaxSeq}${backlogNote}, scopes: ${scopes.join(', ')})`);
 
   const systemPrompt = buildArchivistPrompt(userName, slugs, names);
-  let raw: string;
-  if (provider === 'sdk') {
-    // Backend-only on purpose — this provider is deliberately absent from the
-    // model picker. See archivist-sdk.ts for the billing question it carries.
-    const sdk = await extractViaClaudeSdk(systemPrompt, prompt, model);
-    raw = sdk.text;
-    mlog(
-      `sdk lane: ${model} reported cost ${sdk.costUsd === null ? 'nothing' : `$${sdk.costUsd.toFixed(4)}`}` +
-      ` in ${Math.round(sdk.durationMs / 1000)}s` +
-      (sdk.usage ? ` — usage ${JSON.stringify(sdk.usage)}` : ''),
-    );
-  } else if (provider === 'codex') {
-    raw = await extractViaCodex(systemPrompt, prompt, model, settings.effort, settings.thinking);
-  } else if (provider === 'antigravity') {
-    raw = await extractViaAntigravity(systemPrompt, prompt, model);
-  } else {
-    raw = await extractViaRouter(systemPrompt, prompt, model, provider);
+  const runOn = async (engine: { provider: string; model: string }): Promise<string> => {
+    if (engine.provider === 'sdk') {
+      // Backend-only on purpose — this provider is deliberately absent from the
+      // model picker. See archivist-sdk.ts for the billing question it carries.
+      const sdk = await extractViaClaudeSdk(systemPrompt, prompt, engine.model);
+      mlog(
+        `sdk lane: ${engine.model} reported cost ${sdk.costUsd === null ? 'nothing' : `$${sdk.costUsd.toFixed(4)}`}` +
+        ` in ${Math.round(sdk.durationMs / 1000)}s` +
+        (sdk.usage ? ` — usage ${JSON.stringify(sdk.usage)}` : ''),
+      );
+      return sdk.text;
+    }
+    if (engine.provider === 'codex') {
+      return extractViaCodex(systemPrompt, prompt, engine.model, settings.effort, settings.thinking);
+    }
+    if (engine.provider === 'antigravity') {
+      return extractViaAntigravity(systemPrompt, prompt, engine.model);
+    }
+    return extractViaRouter(systemPrompt, prompt, engine.model, engine.provider);
+  };
+  // A Codex model that Codex refuses gets one retry on the house's own engine
+  // (extractWithModelFallback). The saved choice is left as it was.
+  const read = await extractWithModelFallback({
+    saved: { provider, model, source: settings.source },
+    house: () => { const h = houseEngine(); return helperEngineForHouse(h.provider, h.model); },
+    run: runOn,
+  });
+  let raw = read.raw;
+  if (read.fallback) {
+    const note = `${read.fallback.from} was refused by Codex, so this ran on ${read.fallback.to} instead. The saved choice is unchanged. Codex said: ${read.fallback.reason}`;
+    mlog(`${activity.thread_name}: ${note}`);
+    if (!sweepFallbacks.includes(note)) sweepFallbacks.push(note);
   }
   // Reasoning models may prepend <think> blocks — drop them before parsing.
   raw = raw.replace(/<think>[\s\S]*?<\/think>/g, '');
@@ -776,6 +856,7 @@ export async function runMemoryExtraction(
   onlyThreadId?: string
 ): Promise<{ processed: number; applied: number; failed: number }> {
   setConfig('memext.last_attempt_at', new Date().toISOString());
+  sweepFallbacks = [];
   // THE BILLING WITNESS. Two comments in this codebase say a Claude path
   // outside the warm CLI lane bills metered credits; the other reading is that
   // the SDK rides the subscription. Rather than argue it, read the owner's weekly
@@ -835,6 +916,7 @@ export async function runMemoryExtraction(
 
   const finishedAt = new Date().toISOString();
   setConfig('memext.last_run_at', finishedAt);
+  setConfig('memext.last_fallback', sweepFallbacks.join(' | ').slice(0, 1200));
   if (failures.length > 0) {
     setConfig('memext.last_outcome', 'error');
     setConfig('memext.last_error', failures.join(' | ').slice(0, 1200));

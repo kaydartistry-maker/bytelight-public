@@ -1,10 +1,13 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // history-readers.ts — reading a chat export, one conversation at a time.
 //
-// An export can be hundreds of megabytes, so it is never read whole: the zip
-// is inflated as a stream, the conversations.json inside it is split into its
-// top-level elements as the bytes arrive, and each conversation is handed on
-// and let go before the next is read.
+// An export can be gigabytes, so it is never read whole. In a zip, the table
+// of contents at its end says where each file starts, so only the files that
+// hold conversations are read (a ChatGPT export is mostly pictures, and those
+// are never touched); a zip whose table can't be found is inflated as a
+// stream instead. The conversations JSON is split into its top-level elements
+// as the bytes arrive, and each conversation is handed on and let go before
+// the next is read.
 //
 // One reader per app. Each turns that app's conversation into the messages
 // the person actually kept, in order: Claude, ChatGPT, Gemini (Google
@@ -12,9 +15,9 @@
 // files today. An export from anywhere else is named and refused, never
 // guessed at.
 
-import { createReadStream } from 'node:fs';
+import { closeSync, createReadStream, fstatSync, openSync, readSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { Unzip, UnzipInflate } from 'fflate';
+import { Inflate, Unzip, UnzipInflate } from 'fflate';
 import type { PassageIn } from './history-passages.js';
 
 // ── Splitting a JSON array as it streams ─────────────────────────────────────
@@ -94,6 +97,13 @@ const MAX_WHOLE_BYTES = 300 * 1024 * 1024;
 const TOO_LARGE = 'That file is too large to read in one piece.';
 
 const TRUNCATED = 'That export ends partway through. It may not have finished downloading.';
+const NO_CHATS_IN_ZIP = 'There are no chats in that zip that this house knows how to find. Pick the export zip as it was emailed, or the conversations file inside it.';
+
+/** The first bytes of a file (to tell a zip from JSON). */
+function readHead(path: string): Buffer {
+  const fd = openSync(path, 'r');
+  try { return readAt(fd, 0, 4); } finally { closeSync(fd); }
+}
 
 /** One JSON array arriving in pieces, decoded and split as it comes. */
 function arrayReader(onElement: (raw: unknown) => void) {
@@ -178,6 +188,173 @@ function wholeReader(csv: boolean, onElement: (raw: unknown) => void) {
   };
 }
 
+// ── A zip's table of contents ────────────────────────────────────────────────
+
+/** One file in a zip, as its table of contents lists it. */
+export interface ZipEntry {
+  name: string;
+  /** 0 stored, 8 deflated. */
+  method: number;
+  flags: number;
+  compressedSize: number;
+  localHeaderOffset: number;
+}
+
+function readAt(fd: number, position: number, length: number): Buffer {
+  const buf = Buffer.alloc(length);
+  let got = 0;
+  while (got < length) {
+    const n = readSync(fd, buf, got, length - got, position + got);
+    if (n === 0) break;
+    got += n;
+  }
+  return got === length ? buf : buf.subarray(0, got);
+}
+
+const u64 = (b: Buffer, at: number) => Number(b.readBigUInt64LE(at));
+const MAX16 = 0xffff;
+const MAX32 = 0xffffffff;
+
+/**
+ * Every file a zip lists in its table of contents (the central directory at
+ * its end, the big-zip form included, which a zip over 4 GB uses), in the
+ * order listed. Null when there is no table to read, as in a download that
+ * stopped partway: the caller falls back to inflating the zip as a stream.
+ */
+export function zipEntries(path: string): ZipEntry[] | null {
+  const fd = openSync(path, 'r');
+  try {
+    const size = fstatSync(fd).size;
+    // The end record is 22 bytes plus a comment of up to 64 KB.
+    const tailLen = Math.min(size, 22 + MAX16);
+    const tail = readAt(fd, size - tailLen, tailLen);
+    let eocd = -1;
+    for (let i = tail.length - 22; i >= 0; i--) {
+      if (tail.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) return null;
+    let count = tail.readUInt16LE(eocd + 10);
+    let cdSize = tail.readUInt32LE(eocd + 12);
+    let cdOffset = tail.readUInt32LE(eocd + 16);
+    if (count === MAX16 || cdSize === MAX32 || cdOffset === MAX32) {
+      // The big-zip form: a locator just before the end record points at it.
+      const locAt = size - tailLen + eocd - 20;
+      if (locAt < 0) return null;
+      const loc = readAt(fd, locAt, 20);
+      if (loc.readUInt32LE(0) !== 0x07064b50) return null;
+      const z = readAt(fd, u64(loc, 8), 56);
+      if (z.length < 56 || z.readUInt32LE(0) !== 0x06064b50) return null;
+      count = u64(z, 32);
+      cdSize = u64(z, 40);
+      cdOffset = u64(z, 48);
+    }
+    if (cdOffset + cdSize > size) return null;
+    const cd = readAt(fd, cdOffset, cdSize);
+    const entries: ZipEntry[] = [];
+    let at = 0;
+    for (let i = 0; i < count; i++) {
+      if (at + 46 > cd.length || cd.readUInt32LE(at) !== 0x02014b50) return null;
+      const flags = cd.readUInt16LE(at + 8);
+      const method = cd.readUInt16LE(at + 10);
+      let compressedSize = cd.readUInt32LE(at + 20);
+      let uncompressedSize = cd.readUInt32LE(at + 24);
+      const nameLen = cd.readUInt16LE(at + 28);
+      const extraLen = cd.readUInt16LE(at + 30);
+      const commentLen = cd.readUInt16LE(at + 32);
+      let localHeaderOffset = cd.readUInt32LE(at + 42);
+      const name = cd.toString('utf-8', at + 46, at + 46 + nameLen);
+      // Sizes too big for the old form sit in the big-zip extra field, in order.
+      let x = at + 46 + nameLen;
+      const xEnd = x + extraLen;
+      while (x + 4 <= xEnd) {
+        const id = cd.readUInt16LE(x);
+        const len = cd.readUInt16LE(x + 2);
+        if (id === 0x0001) {
+          let v = x + 4;
+          if (uncompressedSize === MAX32) { uncompressedSize = u64(cd, v); v += 8; }
+          if (compressedSize === MAX32) { compressedSize = u64(cd, v); v += 8; }
+          if (localHeaderOffset === MAX32) { localHeaderOffset = u64(cd, v); }
+        }
+        x += 4 + len;
+      }
+      entries.push({ name, method, flags, compressedSize, localHeaderOffset });
+      at = xEnd + commentLen;
+    }
+    return entries;
+  } catch {
+    return null;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Where a zipped file's bytes begin: after its own local header. */
+function dataStart(fd: number, entry: ZipEntry): number {
+  const h = readAt(fd, entry.localHeaderOffset, 30);
+  if (h.length < 30 || h.readUInt32LE(0) !== 0x04034b50) throw new Error(TRUNCATED);
+  return entry.localHeaderOffset + 30 + h.readUInt16LE(26) + h.readUInt16LE(28);
+}
+
+/**
+ * Read the conversation files a zip's table lists, and only those, straight
+ * from where each one sits. Returns how many it read.
+ */
+async function readListedEntries(
+  path: string,
+  entries: ZipEntry[],
+  onElement: (raw: unknown) => void,
+  between?: () => Promise<void>,
+): Promise<number> {
+  const wanted = entries.filter((e) => EXPORT_ENTRY.test(e.name));
+  const fd = openSync(path, 'r');
+  let starts: number[];
+  let size: number;
+  try {
+    size = fstatSync(fd).size;
+    starts = wanted.map((e) => dataStart(fd, e));
+  } finally {
+    closeSync(fd);
+  }
+  for (let i = 0; i < wanted.length; i++) {
+    const entry = wanted[i];
+    const start = starts[i];
+    if (entry.flags & 1) throw new Error('That export is locked with a password.');
+    if (entry.method !== 0 && entry.method !== 8) throw new Error(NOT_AN_EXPORT);
+    if (start + entry.compressedSize > size) throw new Error(TRUNCATED);
+    const reader = WHOLE_ENTRY.test(entry.name) ? wholeReader(/\.csv$/i.test(entry.name), onElement) : arrayReader(onElement);
+    let failure: Error | null = null;
+    const inflate = entry.method === 8 ? new Inflate((data, final) => {
+      if (failure) return;
+      try { reader.feed(data, final); } catch (e) { failure = e as Error; }
+    }) : null;
+    if (entry.compressedSize > 0) {
+      const stream = createReadStream(path, { start, end: start + entry.compressedSize - 1, highWaterMark: 1 << 20 });
+      try {
+        for await (const chunk of stream as AsyncIterable<Buffer>) {
+          if (inflate) inflate.push(chunk);
+          else reader.feed(chunk, false);
+          if (failure) break;
+          if (between) await between();
+        }
+      } finally {
+        stream.destroy();
+      }
+    }
+    if (!failure) {
+      try {
+        if (inflate) inflate.push(new Uint8Array(0), true);
+        else reader.feed(new Uint8Array(0), true);
+      } catch (e) { failure = failure ?? (e as Error); }
+    }
+    if (failure) {
+      const f = failure as Error;
+      throw f instanceof SyntaxError ? new Error(`That export could not be read: ${f.message}`) : f;
+    }
+    if (between) await between();
+  }
+  return wanted.length;
+}
+
 /**
  * Hand every element of the export's conversations array to `onElement`,
  * one at a time. Takes a zip (the download as emailed; every conversations
@@ -189,6 +366,16 @@ function wholeReader(csv: boolean, onElement: (raw: unknown) => void) {
  * network) holds the reading back instead of letting chats pile up.
  */
 export async function readExportElements(path: string, onElement: (raw: unknown) => void, opts: { between?: () => Promise<void> } = {}): Promise<void> {
+  // A zip with a table of contents: read only the conversation files in it.
+  const head = readHead(path);
+  if (head[0] === 0x50 && head[1] === 0x4b) {
+    const entries = zipEntries(path);
+    if (entries) {
+      const found = await readListedEntries(path, entries, onElement, opts.between);
+      if (!found) throw new Error(NO_CHATS_IN_ZIP);
+      return;
+    }
+  }
   const stream = createReadStream(path, { highWaterMark: 1 << 20 });
   let zip: Unzip | null = null;
   let plain: { feed(bytes: Uint8Array, final: boolean): void } | null = null;
@@ -243,7 +430,7 @@ export async function readExportElements(path: string, onElement: (raw: unknown)
     const f = failure as Error;
     throw f instanceof SyntaxError ? new Error(`That export could not be read: ${f.message}`) : f;
   }
-  if (zip && !found) throw new Error('There are no chats in that zip that this house knows how to find. Pick the export zip as it was emailed, or the conversations file inside it.');
+  if (zip && !found) throw new Error(NO_CHATS_IN_ZIP);
   if (zip && finished < found) throw new Error(TRUNCATED);
 }
 

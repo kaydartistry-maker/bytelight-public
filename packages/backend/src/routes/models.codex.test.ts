@@ -31,6 +31,7 @@ import {
   type ModelInfo,
 } from './models.js';
 import type { CodexAuthSnapshot } from '../services/auth/codex-oauth.js';
+import { codexCatalogModel } from '../services/runtimes/codex-catalog.js';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────
 
@@ -49,8 +50,11 @@ describe('buildCodexCliCatalogEntries — subscription catalog', () => {
     assert.equal(astra.supports_tools, true);
   });
 
-  test('does not leak GPT-6 Astra into the OpenAI OAuth/API catalog', () => {
-    assert.equal(buildCodexCatalogEntries().some((entry) => entry.id === 'gpt-6-astra'), false);
+  test('GPT-6 Astra also comes through the ChatGPT sign-in door, as an included (subscription) model', () => {
+    const astra = buildCodexCatalogEntries().find((entry) => entry.id === 'gpt-6-astra');
+    assert.ok(astra, 'pi-ai 1.8 serves GPT-6 on the Codex door');
+    assert.equal(astra.provider, 'openai-codex');
+    assert.equal(astra.tier, 'included');
   });
 });
 
@@ -251,16 +255,23 @@ describe('buildCodexCatalogEntries — Codex catalog exposure', () => {
   const entries = buildCodexCatalogEntries();
   const ids = entries.map((m) => m.id).sort();
 
-  test('returns the Codex catalog (3 live entries; 4 retired 2026-11-17)', () => {
-    assert.equal(entries.length, 3, `expected 3 Codex catalog rows, got ${entries.length}`);
+  test('returns the Codex catalog (10 live entries at pi-ai 1.8.0)', () => {
+    assert.equal(entries.length, 10, `expected 10 Codex catalog rows, got ${entries.length}`);
   });
 
   test('contains every expected Codex model id', () => {
-    // Sorted (ids is `.sort()`ed above) — mirrors pi-ai 0.80.6 openai-codex registry.
+    // Sorted (ids is `.sort()`ed above) — mirrors pi-ai 1.8.0's Codex provider list.
     assert.deepEqual(ids, [
       'gpt-5.6-luna',
       'gpt-5.6-sol',
       'gpt-5.6-terra',
+      'gpt-6-astra',
+      'gpt-6-luna',
+      'gpt-6-sol',
+      'gpt-6.1-sol',
+      'gpt-6.1-terra',
+      'gpt-6.2-astra',
+      'gpt-6.2-sol',
     ]);
   });
 
@@ -290,10 +301,12 @@ describe('buildCodexCatalogEntries — Codex catalog exposure', () => {
   });
 
   test('catalog entries carry context_length sourced from pi-ai', () => {
-    const sol = entries.find((m) => m.id === 'gpt-5.6-sol');
-    assert.ok(sol, 'gpt-5.6-sol should be in the catalog');
-    assert.equal(sol.context_length, 372000,
-      'pi-ai registers gpt-5.6-sol with contextWindow 372000');
+    const sol = entries.find((m) => m.id === 'gpt-6.1-sol');
+    assert.ok(sol, 'gpt-6.1-sol should be in the catalog');
+    const fromPiAi = codexCatalogModel('gpt-6.1-sol')?.contextWindow;
+    assert.ok(fromPiAi && fromPiAi > 0, 'pi-ai gives gpt-6.1-sol a context window');
+    assert.equal(sol.context_length, fromPiAi,
+      'the catalog reports the context window pi-ai registers, not a copied number');
   });
 
   test('retired ChatGPT-account ids never reach the catalog', () => {

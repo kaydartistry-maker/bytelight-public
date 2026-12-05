@@ -33,11 +33,8 @@ import { homedir } from 'os';
 import { spawn } from 'child_process';
 import { dirname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
-import {
-  loginOpenAICodex,
-  refreshOpenAICodexToken,
-  type OAuthCredentials,
-} from '@earendil-works/pi-ai/oauth';
+import type { OAuthCredentials } from '@earendil-works/pi-ai/oauth';
+import { openaiCodexProvider } from '@earendil-works/pi-ai/providers/openai-codex';
 import { errMessage } from '../../util/errors.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -102,6 +99,63 @@ export class CodexAuthRequiredError extends Error {
 // (mutex'd refresh, late-callback guard, session timeout, manual-code
 // flow) is preserved 1:1.
 // ─────────────────────────────────────────────────────────────────────────
+
+// pi-ai 1.x dropped the standalone `loginOpenAICodex` /
+// `refreshOpenAICodexToken` functions; the same flows now live on the Codex
+// provider's `auth.oauth` (login / refresh). These two keep the old call
+// shapes, so the login session below is unchanged, and hand back the same
+// credential the file has always held ({ access, refresh, expires,
+// accountId }): pi-ai 1.x adds `type: 'oauth'`, which is dropped here so a
+// login saved by this version still reads on the version before it.
+
+interface CodexLoginCallbacks {
+  onAuth: (info: { url: string; instructions?: string }) => void;
+  onPrompt: (prompt: { message: string; placeholder?: string }) => Promise<string>;
+  onManualCodeInput?: () => Promise<string>;
+  onProgress?: (message: string) => void;
+  signal?: AbortSignal;
+}
+
+function codexOAuth() {
+  const oauth = openaiCodexProvider().auth.oauth;
+  if (!oauth) throw new Error('This pi-ai has no ChatGPT sign-in for Codex.');
+  return oauth;
+}
+
+function plainCredentials(cred: OAuthCredentials & { type?: string }): OAuthCredentials {
+  const { type: _type, ...rest } = cred;
+  return rest as OAuthCredentials;
+}
+
+type CodexOAuth = ReturnType<typeof codexOAuth>;
+
+async function loginOpenAICodex(cb: CodexLoginCallbacks, oauth: CodexOAuth = codexOAuth()): Promise<OAuthCredentials> {
+  const cred = await oauth.login({
+    signal: cb.signal ?? new AbortController().signal,
+    async prompt(p) {
+      // The house signs in through the browser; the device-code path is for terminals.
+      if (p.type === 'select') return 'browser';
+      if (p.type === 'manual_code' && cb.onManualCodeInput) return cb.onManualCodeInput();
+      return cb.onPrompt({ message: p.message, placeholder: 'placeholder' in p ? p.placeholder : undefined });
+    },
+    notify(e) {
+      if (e.type === 'auth_url') cb.onAuth({ url: e.url, instructions: e.instructions });
+      else if (e.type === 'progress' || e.type === 'info') cb.onProgress?.(e.message);
+    },
+  });
+  return plainCredentials(cred);
+}
+
+async function refreshOpenAICodexToken(refreshToken: string, oauth: CodexOAuth = codexOAuth()): Promise<OAuthCredentials> {
+  const cred = await oauth.refresh(
+    { type: 'oauth', access: '', refresh: refreshToken, expires: 0 },
+    new AbortController().signal,
+  );
+  return plainCredentials(cred);
+}
+
+/** Test seam: the two bridges, so a test can run them against a stand-in sign-in. */
+export const __CODEX_OAUTH_BRIDGE__ = { loginOpenAICodex, refreshOpenAICodexToken };
 
 const providers = {
   loginOpenAICodex,
@@ -558,6 +612,8 @@ export async function startCodexLogin(): Promise<CodexLoginSnapshot> {
         },
         onManualCodeInput: () => manualCodePromise,
         onProgress: (msg) => console.log('[CodexAuth]', msg),
+        // Cancelling the session also closes the port-1455 callback listener.
+        signal: session.abortController.signal,
       });
 
       // Gate before writing: pi-ai's browser-callback path can still

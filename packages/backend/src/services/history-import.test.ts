@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { after, beforeEach, describe, it } from 'node:test';
 import Database from 'better-sqlite3';
 import { strToU8, zipSync } from 'fflate';
-import { chatReader, claudeKeptPath, htmlToText, JsonArraySplitter, parseCsv, readChatGptChat, readClaudeChat, readExportElements, readGrokChat, readLettaAgent } from './history-readers.js';
+import { chatReader, claudeKeptPath, htmlToText, JsonArraySplitter, parseCsv, readChatGptChat, readClaudeChat, readExportElements, readGrokChat, readLettaAgent, zipEntries } from './history-readers.js';
 import { HOUSE_VOICE, importStatus, previewExport, resetImportStatus, startImport } from './history-import.js';
 import { PassageStore, snippetAround } from './history-passages.js';
 
@@ -120,6 +120,44 @@ describe('reading a Claude export', () => {
     const seen: string[] = [];
     await readExportElements(path, (raw) => seen.push((raw as { uuid: string }).uuid));
     assert.deepEqual(seen, ['aaa', 'bbb']);
+  });
+
+  it('reads only the conversation files a zip lists, past pictures stored or squeezed', async () => {
+    const path = join(dir, 'pictures.zip');
+    const picture = new Uint8Array(3 * 1024 * 1024).map((_, i) => (i * 7919) % 251);
+    writeFileSync(path, zipSync({
+      'file-001.jpg': [picture, { level: 0 }],
+      'conversations-000.json': [strToU8(JSON.stringify([claudeChat('aaa', '2026-10-07T10:00:00Z')])), { level: 9 }],
+      'dalle/file-002.png': [picture, { level: 6 }],
+      'conversations-001.json': [strToU8(JSON.stringify([claudeChat('bbb', '2026-11-02T10:00:00Z')])), { level: 0 }],
+    }));
+    const listed = zipEntries(path)!;
+    assert.deepEqual(listed.map((e) => e.name), ['file-001.jpg', 'conversations-000.json', 'dalle/file-002.png', 'conversations-001.json']);
+    const seen: string[] = [];
+    await readExportElements(path, (raw) => seen.push((raw as { uuid: string }).uuid));
+    assert.deepEqual(seen, ['aaa', 'bbb']);
+  });
+
+  it('a zip cut off before its table of contents falls back to the stream reader, which says it stopped', async () => {
+    const full = zipSync({ 'conversations.json': [strToU8(exportJson), { level: 0 }], 'file-001.jpg': [new Uint8Array(4096), { level: 0 }] });
+    const path = join(dir, 'cut.zip');
+    writeFileSync(path, full.subarray(0, full.length - 200)); // the table is at the end; it's gone
+    assert.equal(zipEntries(path), null);
+    const seen: string[] = [];
+    await assert.rejects(readExportElements(path, (raw) => seen.push((raw as { uuid: string }).uuid)));
+    assert.deepEqual(seen, ['aaa', 'bbb'], 'the chats before the cut were still read');
+    const early = join(dir, 'early.zip');
+    writeFileSync(early, full.subarray(0, 120));
+    await assert.rejects(readExportElements(early, () => {}));
+  });
+
+  it('a table that points past the end of the file says it stopped', async () => {
+    const full = Buffer.from(zipSync({ 'conversations.json': [strToU8(exportJson), { level: 0 }] }));
+    const eocd = full.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+    full.writeUInt32LE(full.length + 10, eocd + 16); // the table says it starts beyond the file
+    const path = join(dir, 'lying.zip');
+    writeFileSync(path, full);
+    assert.equal(zipEntries(path), null);
   });
 
   it('says so when the zip has no conversations, or the file stops partway', async () => {

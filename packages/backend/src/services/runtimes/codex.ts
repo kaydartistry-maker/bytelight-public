@@ -57,13 +57,13 @@ import {
   type Tool as PiTool,
   type ToolCall,
 } from '@earendil-works/pi-ai';
-// pi-ai 0.80.6 moved the static catalog read (`getModel`) and the legacy
-// per-provider stream alias (`streamOpenAICodexResponses`) off the top-level
-// barrel into the `/compat` entrypoint. Types stay on the main entrypoint.
-import {
-  streamOpenAICodexResponses as realStreamOpenAICodexResponses,
-  getModel as realGetModel,
-} from '@earendil-works/pi-ai/compat';
+// pi-ai 1.x: the Codex stream lives on its own API entrypoint and takes a
+// normalized transcript (the system prompt and tools folded into a leading
+// system message) instead of a raw Context. The model list comes from the
+// Codex provider (codex-catalog.ts). Types stay on the main entrypoint.
+import { stream as streamCodexResponses } from '@earendil-works/pi-ai/api/openai-codex-responses';
+import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript';
+import { codexCatalogModel } from './codex-catalog.js';
 import type { ProviderId, RuntimeId, ThinkingEffort } from '@bytelight/shared';
 import {
   CodexAuthRequiredError,
@@ -127,6 +127,24 @@ export const CODEX_CAPABILITIES = {
 // runner (`tsx --test` on Node 20) lacks ES module mocking, so this is
 // the canonical substitution shape across the codebase.
 // ─────────────────────────────────────────────────────────────────────────
+
+// The seam keeps the shapes the runtime and its tests have always used: a
+// stream that takes the raw Context (normalized here, at the edge, so the
+// running history the tool loop appends to stays a plain Context), and a
+// `getModel(provider, id)` lookup.
+type CodexStreamOptions = Parameters<typeof streamCodexResponses>[2];
+
+function realStreamOpenAICodexResponses(
+  model: Model<'openai-codex-responses'>,
+  context: Context,
+  options?: CodexStreamOptions,
+) {
+  return streamCodexResponses(model, normalizeContext(context), options);
+}
+
+function realGetModel(_provider: 'openai-codex', id: string): Model<'openai-codex-responses'> | undefined {
+  return codexCatalogModel(id);
+}
 
 const providers = {
   streamOpenAICodexResponses: realStreamOpenAICodexResponses,

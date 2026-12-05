@@ -1,7 +1,10 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // history-import-routes.ts — the import door for old chats (services/history-import.ts).
 //
-//   POST /memory/old-windows/upload    the export, as a file from the phone
+//   POST /memory/old-windows/upload    the export, as a file from the phone, in one piece
+//   POST /memory/old-windows/pieces    { name, size } → an id, to send the export in pieces
+//   PUT  /memory/old-windows/pieces/:id?offset=N   one piece (raw bytes) → how much the house holds
+//   GET  /memory/old-windows/pieces/:id            → how much the house holds (to resume)
 //   POST /memory/old-windows/preview   { upload | path, month? }  → what is in it; writes nothing
 //   POST /memory/old-windows/import    { upload | path, month? }  → starts the import
 //   GET  /memory/old-windows/import    → where the import is
@@ -11,12 +14,14 @@
 // Reading the chats back writes nothing. The chats are read from wherever the
 // house keeps them (services/history-store.ts: the local file, or the brain).
 //
-// A very large export may be too big to send through a tunnel, so the person
-// can instead name a file already on the house's machine (`path`). An upload
-// lands under a name the house makes, in a folder of its own, and is removed
-// once its import finishes well; a named file is never removed.
+// A large export is too big to send through a tunnel in one piece, so the
+// phone sends it in pieces (services/history-upload.ts); once whole it has an
+// upload name like any other. A file already on the house's machine can also
+// be named (`path`). An upload lands under a name the house makes, in a folder
+// of its own, and is removed once its import finishes well; a named file is
+// never removed.
 
-import type { Router } from 'express';
+import type { Response, Router } from 'express';
 import multer from 'multer';
 import { mkdirSync } from 'node:fs';
 import { extname, isAbsolute, join } from 'node:path';
@@ -25,6 +30,7 @@ import { PROJECT_ROOT } from '../config.js';
 import { embed } from '../services/embeddings.js';
 import { HOUSE_VOICE, importStatus, previewExport, startImport } from '../services/history-import.js';
 import { openHistoryStore, type HistoryStore } from '../services/history-store.js';
+import { PIECE_BYTES, pieceState, startPieces, UploadError, writePiece } from '../services/history-upload.js';
 
 const UPLOAD_DIR = join(PROJECT_ROOT, 'data', 'uploads', 'history-import');
 const UPLOAD_NAME = /^export-[a-f0-9]{16}\.(zip|json|af|csv)$/;
@@ -85,6 +91,30 @@ export function registerHistoryImportRoutes(router: Router): void {
       if (!req.file) return res.status(400).json({ error: 'Pick the export zip, the conversations file inside it, a Copilot activity CSV, or a Letta agent file (.af).' });
       res.json({ upload: req.file.filename, bytes: req.file.size });
     });
+  });
+
+  const pieceError = (res: Response, err: unknown) => {
+    if (err instanceof UploadError) return res.status(err.status).json({ error: err.message, ...(err.received !== undefined ? { received: err.received } : {}) });
+    console.warn('[old-windows] piece failed:', err instanceof Error ? err.message : err);
+    return res.status(500).json({ error: 'The house could not keep that piece.' });
+  };
+
+  router.post('/memory/old-windows/pieces', (req, res) => {
+    const b = (req.body ?? {}) as { name?: unknown; size?: unknown };
+    try {
+      const state = startPieces(UPLOAD_DIR, { name: typeof b.name === 'string' ? b.name : '', size: Number(b.size) });
+      res.json({ ...state, piece: PIECE_BYTES });
+    } catch (err) { pieceError(res, err); }
+  });
+
+  router.get('/memory/old-windows/pieces/:id', (req, res) => {
+    try { res.json({ ...pieceState(UPLOAD_DIR, req.params.id), piece: PIECE_BYTES }); } catch (err) { pieceError(res, err); }
+  });
+
+  router.put('/memory/old-windows/pieces/:id', async (req, res) => {
+    try {
+      res.json(await writePiece(UPLOAD_DIR, req.params.id, Number(req.query.offset), req));
+    } catch (err) { pieceError(res, err); }
   });
 
   router.post('/memory/old-windows/preview', async (req, res) => {

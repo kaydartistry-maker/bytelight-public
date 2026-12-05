@@ -24,10 +24,10 @@
  *     CodexRuntime dispatch, not the Claude SDK.
  *
  * Codex catalog source of truth:
- *   The 7 Codex entries below mirror `node_modules/@earendil-works/pi-ai/
- *   dist/models.generated.js` block `"openai-codex"` at pi-ai 0.80.6. If
- *   pi-ai is upgraded and adds/removes/renames Codex models, the drift
- *   test fails loudly — sync the entries here before merging.
+ *   The 10 Codex entries below mirror pi-ai's Codex provider list
+ *   (`openaiCodexProvider().getModels()`) at pi-ai 1.8.0. If pi-ai is
+ *   upgraded and adds/removes/renames Codex models, the drift test fails
+ *   loudly — sync the entries here before merging.
  *
  * What is intentionally still NOT here:
  *   - Codex-specific legacy aliases in `LEGACY_BARE_ID_ALIASES` (gpt-5*,
@@ -309,9 +309,16 @@ export const MODELS: readonly ModelEntry[] = [
   claudeEntry('opus', 'Opus (latest, auto-updates)', ['interactive', 'autonomous'], '2.1.111'),
   claudeEntry('sonnet', 'Sonnet (latest, auto-updates)', ['interactive', 'autonomous', 'memory']),
   claudeEntry('haiku', 'Haiku (latest, auto-updates)', ['interactive', 'autonomous', 'pulse', 'memory']),
-  // Codex (ChatGPT OAuth) — mirrors pi-ai 0.80.6 `openai-codex` provider
-  // registry, minus RETIRED_CODEX_IDS (below). Drift-tested in
+  // Codex (ChatGPT OAuth) — mirrors pi-ai 1.8.0's Codex provider list,
+  // minus RETIRED_CODEX_IDS (below). Drift-tested in
   // codex-manifest-drift.test.ts.
+  codexEntry('gpt-6.2-astra', 'GPT-6.2 Astra', ['interactive', 'autonomous']),
+  codexEntry('gpt-6.2-sol', 'GPT-6.2 Sol', ['interactive', 'autonomous']),
+  codexEntry('gpt-6.1-terra', 'GPT-6.1 Terra', ['interactive', 'autonomous']),
+  codexEntry('gpt-6.1-sol', 'GPT-6.1 Sol', ['interactive', 'autonomous']),
+  codexEntry('gpt-6-astra', 'GPT-6 Astra', ['interactive', 'autonomous']),
+  codexEntry('gpt-6-sol', 'GPT-6 Sol', ['interactive', 'autonomous']),
+  codexEntry('gpt-6-luna', 'GPT-6 Luna', ['interactive', 'autonomous']),
   // GPT-5.6 Sol and Terra leave Codex on 2026-12-23 (OpenAI's notice); drop
   // them here and in the codex-cli rows below once they're gone.
   codexEntry('gpt-5.6-sol', 'GPT-5.6 Sol', ['interactive', 'autonomous']),
@@ -331,8 +338,8 @@ export const MODELS: readonly ModelEntry[] = [
   codexCliEntry('gpt-5.6-sol', 'GPT-5.6 Sol (Codex CLI)', ['interactive', 'autonomous']),
   codexCliEntry('gpt-5.6-terra', 'GPT-5.6 Terra (Codex CLI)', ['interactive', 'autonomous']),
   codexCliEntry('gpt-5.6-luna', 'GPT-5.6 Luna (Codex CLI)', ['interactive', 'autonomous']),
-  // Subscription-backed additions. Deliberately CLI-only: ChatGPT account
-  // access must never be mistaken for an OpenAI API/BYOK entitlement.
+  // The GPT-6 family on the warm daemon. Like the codexEntry rows, these
+  // ride the ChatGPT account, never an OpenAI API/BYOK entitlement.
   // GPT-6.2 needs Codex CLI >= 0.172.0; older clients are not told it exists.
   codexCliEntry('gpt-6.2-astra', 'GPT-6.2 Astra (Codex CLI)', ['interactive', 'autonomous']),
   codexCliEntry('gpt-6.2-sol', 'GPT-6.2 Sol (Codex CLI)', ['interactive', 'autonomous']),
@@ -351,18 +358,13 @@ export const MODELS: readonly ModelEntry[] = [
 ] as const;
 
 /**
- * Codex ids OpenAI retired for ChatGPT-account access: every call 400s with
- * "model is not supported when using Codex with a ChatGPT account" (probed
- * one by one on the VM, 2026-11-17). pi-ai still registers them, so they are
- * left out of MODELS on purpose and the drift test skips them. When pi-ai
- * drops one, delete it here too.
+ * Codex ids OpenAI retired for ChatGPT-account access while pi-ai still
+ * registers them: left out of MODELS on purpose, and the drift test skips
+ * them. When pi-ai drops one, delete it here too. (pi-ai 1.8.0 dropped the
+ * last four, gpt-5.3-codex-spark / 5.4 / 5.4-mini / 5.5, retired here
+ * 2026-11-17, so the list is empty until OpenAI retires another.)
  */
-export const RETIRED_CODEX_IDS: readonly string[] = [
-  'gpt-5.3-codex-spark',
-  'gpt-5.4',
-  'gpt-5.4-mini',
-  'gpt-5.5',
-];
+export const RETIRED_CODEX_IDS: readonly string[] = [];
 
 /**
  * Map of model id → minimum Claude Code version. Derived from `MODELS`.

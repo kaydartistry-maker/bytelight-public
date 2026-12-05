@@ -101,6 +101,9 @@ Do these after every UI-touching batch.
 ### 4b. Current Codex CLI shelf
 - [ ] Open the thread model picker → GPT-6.1 Sol, GPT-6 Astra, GPT-6 Sol, and GPT-6 Luna are visible in that order
 - [ ] In a disposable thread choose GPT-6.1 Sol, send one ordinary prompt, and confirm one normal reply arrives through the Codex CLI lane; restore the original model afterward
+- [ ] Open the thread model picker → the Codex (ChatGPT sign-in) group lists the GPT-6 models too; choose GPT-6.1 Sol there in a disposable thread, send one prompt, and confirm one normal reply; restore the original model afterward
+- [ ] With the Scribe set to Codex · GPT-6.1 Sol, wait for its next sweep (every 30 minutes) → the log shows it processing with no "not available through ChatGPT OAuth" error
+- [ ] After the upgrade, Settings → Providers still shows Codex signed in without signing in again
 
 ---
 
@@ -120,6 +123,8 @@ Do these after every UI-touching batch.
 - [ ] Pick one month → **Bring in** → a progress bar; leaving the screen and coming back shows it still going. Done says how many messages came in.
 - [ ] Bring the same export in again → *Everything in that export was already here.*
 - [ ] A ChatGPT export → the preview says ChatGPT, with its chats and drafts left out; bringing it in works the same way.
+- [ ] **A big export, from the phone, through the tunnel** (over 100 MB; a ChatGPT zip of a few GB is the real test) → **Choose the export** → a bar climbs with *X of Y GB · N%* and *Keep this screen open*. Lock the phone partway, unlock, choose the same file again → it carries on from where it was, not from 0%. When it reaches 100% → *Reading what is inside…* → the preview.
+- [ ] A house whose disk can't hold the export (plus 1 GB) → a message saying how much is free and how much it needs; nothing is sent.
 - [ ] A Google Takeout (My Activity → Gemini Apps, JSON) → the preview says Gemini, chats gathered back together. A Letta .af → the preview says Letta, one chat per day. A Grok export zip → the preview says Grok. A Copilot activity CSV → the preview says Copilot, each conversation in order.
 - [ ] **With a brain (Neuralis) connected:** the preview says *Kept word for word in your brain, not on this machine.* After an import, `data/history-passages.db` does not exist, and **Read old chats** lists the chats the brain already held before this import too.
 - [ ] **With no brain set up:** the preview says *Kept word for word on this machine*, and the words land in `data/history-passages.db`.

@@ -31,6 +31,13 @@ import {
 // Drift vs. the installed pi-ai package is enforced by the backend
 // drift test, not this file.
 const EXPECTED_CODEX_IDS = [
+  'gpt-6.2-astra',
+  'gpt-6.2-sol',
+  'gpt-6.1-terra',
+  'gpt-6.1-sol',
+  'gpt-6-astra',
+  'gpt-6-sol',
+  'gpt-6-luna',
   'gpt-5.6-sol',
   'gpt-5.6-terra',
   'gpt-5.6-luna',
@@ -96,7 +103,8 @@ describe('model-manifest — Codex (ChatGPT OAuth) catalog presence', () => {
   });
 
   test('retired ChatGPT-account ids are not on the shelf', () => {
-    for (const dead of RETIRED_CODEX_IDS) {
+    // The ids retired 2026-11-17 stay off even now pi-ai no longer lists them.
+    for (const dead of [...RETIRED_CODEX_IDS, 'gpt-5.3-codex-spark', 'gpt-5.4', 'gpt-5.4-mini', 'gpt-5.5']) {
       assert.equal(MODELS.find((m) => m.id === dead), undefined, `${dead} is retired and must not be offered`);
     }
   });
@@ -165,17 +173,24 @@ describe('model-manifest — gpt-5-nano is never Codex-selectable', () => {
 });
 
 describe('model-manifest — BYOK / Codex separation', () => {
-  test('the GPT-6 shelf is exposed only through the subscription-backed Codex CLI lane', () => {
-    const expected = ['gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna'];
+  test('the GPT-6 shelf is exposed only through the two ChatGPT-subscription lanes', () => {
+    // Since pi-ai 1.8 the house's own Codex door serves GPT-6 too; it still
+    // rides the ChatGPT login, never an OpenAI API (BYOK) entitlement.
+    const expected = ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna'];
     for (const id of expected) {
       const entries = MODELS.filter((m) => m.id === id);
-      assert.equal(entries.length, 1, `${id} should have exactly one static manifest entry`);
-      assert.equal(entries[0]?.provider, 'codex-cli');
-      assert.equal(entries[0]?.runtime, 'codex-cli');
-      assert.equal(entries[0]?.ref, `codex-cli/${id}`);
-      assert.equal(entries[0]?.auth.type, 'none', 'the daemon owns ChatGPT CLI login');
-      assert.ok(entries[0]?.tierHints.includes('interactive'));
-      assert.ok(entries[0]?.tierHints.includes('autonomous'));
+      assert.deepEqual(entries.map((m) => m.provider).sort(), ['codex-cli', 'openai-codex'], `${id} lanes`);
+      const cli = entries.find((m) => m.provider === 'codex-cli')!;
+      assert.equal(cli.runtime, 'codex-cli');
+      assert.equal(cli.ref, `codex-cli/${id}`);
+      assert.equal(cli.auth.type, 'none', 'the daemon owns ChatGPT CLI login');
+      const door = entries.find((m) => m.provider === 'openai-codex')!;
+      assert.equal(door.runtime, 'codex');
+      assert.equal(door.auth.type, 'codex-oauth', 'the house door uses the ChatGPT sign-in');
+      for (const m of entries) {
+        assert.ok(m.tierHints.includes('interactive'));
+        assert.ok(m.tierHints.includes('autonomous'));
+      }
     }
   });
 

@@ -33,9 +33,8 @@ import {
   type ProviderId,
   type RuntimeId,
 } from '@bytelight/shared';
-// pi-ai 0.80.6 moved the static catalog read `getModel` off the top-level
-// barrel into the `/compat` entrypoint.
-import { getModel as getPiModel } from '@earendil-works/pi-ai/compat';
+// The Codex model list as this pi-ai knows it (its Codex provider).
+import { codexCatalogModel } from '../services/runtimes/codex-catalog.js';
 import {
   getCodexAuthSnapshot,
   type CodexAuthSnapshot,
@@ -93,7 +92,7 @@ export function buildCodexCatalogEntries(): ModelInfo[] {
   const out: ModelInfo[] = [];
   const sharedCodexEntries = SHARED_MODELS.filter((m) => m.provider === 'openai-codex');
   for (const entry of sharedCodexEntries) {
-    const piModel = getPiModel('openai-codex', entry.id as never);
+    const piModel = codexCatalogModel(entry.id);
     if (!piModel) continue;
     out.push({
       id: entry.id,
@@ -122,7 +121,7 @@ export function buildCodexCliCatalogEntries(): ModelInfo[] {
   const out: ModelInfo[] = [];
   const sharedEntries = SHARED_MODELS.filter((m) => m.provider === 'codex-cli');
   for (const entry of sharedEntries) {
-    const piModel = getPiModel('openai-codex', entry.id as never);
+    const piModel = codexCatalogModel(entry.id);
     out.push({
       id: entry.id,
       name: entry.label,
