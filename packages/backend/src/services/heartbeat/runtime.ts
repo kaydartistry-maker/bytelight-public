@@ -227,6 +227,10 @@ interface LaneState {
   consumedOffset: number;
   activityOffset: number;
   unresolved: string[];
+  /** The ledgered turns that were a guest's (turn-audience.ts). A late reply
+   *  to one of them is still delivered, but its status tags are dropped, the
+   *  same as on a live guest turn: a guest never moves the Status widget. */
+  guestTurns: string[];
   /** Consecutive routed turns that timed out with zero chunks AND zero tool
    *  activity — the mute-zombie shape (session ticks but cannot speak). */
   silentTimeouts: number;
@@ -337,6 +341,7 @@ function laneStateFor(key: string, session: HeartbeatSession): LaneState {
       consumedOffset: session.outboxSize(),
       activityOffset: session.activitySize(),
       unresolved: [],
+      guestTurns: [],
       silentTimeouts: 0,
       boundThreadId: null,
       turnActive: false,
@@ -397,6 +402,8 @@ export interface OutboxDelivery {
   thinking: string | null;
   more: boolean;
   kind: OutboxDeliveryKind;
+  /** A late reply to a guest's turn: delivered, but its status tags never apply. */
+  guest?: boolean;
 }
 
 export interface OutboxClassification {
@@ -411,6 +418,7 @@ export interface OutboxClassification {
 function classifyOutboxLines(
   lines: readonly string[],
   unresolved: readonly string[],
+  guestTurns: readonly string[] = [],
 ): OutboxClassification {
   const ledger = [...unresolved];
   const deliveries: OutboxDelivery[] = [];
@@ -439,16 +447,19 @@ function classifyOutboxLines(
     const more = parsed.more === true;
 
     let kind: OutboxDeliveryKind;
+    let answers: string | null = null;
     if (tid !== null && ledger.includes(tid)) {
       ledger.splice(ledger.indexOf(tid), 1);
       kind = 'late';
+      answers = tid;
     } else if (tid === null && ledger.length > 0) {
-      ledger.shift(); // no id — assume it answers the oldest owed turn
+      answers = ledger.shift() ?? null; // no id — assume it answers the oldest owed turn
       kind = 'late';
     } else {
       kind = 'proactive';
     }
-    deliveries.push({ content, thinking, more, kind });
+    const guest = answers !== null && guestTurns.includes(answers);
+    deliveries.push({ content, thinking, more, kind, ...(guest ? { guest: true } : {}) });
     endsWithMore = more;
   }
   return { deliveries, unresolved: ledger, endsWithMore };
@@ -1210,8 +1221,9 @@ export class InteractiveCliRuntime implements AgentRuntime {
     {
       const swept = session.readOutboxFrom(state.consumedOffset);
       state.consumedOffset = swept.newOffset;
-      const classified = classifyOutboxLines(swept.lines, state.unresolved);
+      const classified = classifyOutboxLines(swept.lines, state.unresolved, state.guestTurns);
       state.unresolved = classified.unresolved;
+      state.guestTurns = state.guestTurns.filter((t) => state!.unresolved.includes(t));
       state.idleHoldSince = null; // whatever the watcher was holding for, we own it now
       const deliverNow = classified.deliveries;
       if (deliverNow.length > 0) {
@@ -1233,7 +1245,10 @@ export class InteractiveCliRuntime implements AgentRuntime {
             // (see provision.ts prompt contract) → kind 'authored'.
             yield { type: 'thinking_delta', text: l.thinking, kind: 'authored' };
           }
-          yield { type: 'text_delta', text: joined(l.content) };
+          // A late reply to a guest's turn rides into THIS turn, whose
+          // audience decides whether tags apply. Drop its tags here so a
+          // guest's reply never moves the Status widget through the owner's turn.
+          yield { type: 'text_delta', text: joined(l.guest ? extractStatusTags(l.content).text : l.content) };
           emittedText = true;
         }
       }
@@ -1689,11 +1704,16 @@ export class InteractiveCliRuntime implements AgentRuntime {
               // A late reply that never sends its
               // final chunk leaves the entry behind, which costs one extra
               // delivery attempt and never a drop.
-              if (!more) state.unresolved = state.unresolved.filter((t) => t !== tid);
+              const guestLate = state.guestTurns.includes(tid);
+              if (!more) {
+                state.unresolved = state.unresolved.filter((t) => t !== tid);
+                state.guestTurns = state.guestTurns.filter((t) => t !== tid);
+              }
               if (thinking) {
                 yield { type: 'thinking_delta', text: thinking, kind: 'authored' };
               }
-              yield { type: 'text_delta', text: joined(content) };
+              // A guest's late reply never carries its status tags into this turn.
+              yield { type: 'text_delta', text: joined(guestLate ? extractStatusTags(content).text : content) };
               emittedText = true;
             } else {
               // Not owed, so it was written after that turn's final line. This
@@ -1739,6 +1759,8 @@ export class InteractiveCliRuntime implements AgentRuntime {
     state.consumedOffset = offset;
     state.unresolved.push(turnId);
     if (state.unresolved.length > MAX_UNRESOLVED) state.unresolved.shift();
+    if (input.audience?.kind === 'guest') state.guestTurns.push(turnId);
+    state.guestTurns = state.guestTurns.filter((t) => state!.unresolved.includes(t));
 
     if (emittedText) {
       // Something already reached the UI — end the turn gracefully; the
@@ -1876,7 +1898,7 @@ function idleWatchTick(): void {
     // Classify WITHOUT committing: if we end up holding for a mid-flight
     // chunked reply, the next tick re-reads and re-classifies from the same
     // offset (the classifier is pure).
-    const classified = classifyOutboxLines(lines, state.unresolved);
+    const classified = classifyOutboxLines(lines, state.unresolved, state.guestTurns);
     if (classified.endsWithMore) {
       if (state.idleHoldSince === null) {
         state.idleHoldSince = Date.now();
@@ -1891,6 +1913,7 @@ function idleWatchTick(): void {
     // move together, and no other consumer can interleave a read in between.
     state.consumedOffset = newOffset;
     state.unresolved = classified.unresolved;
+    state.guestTurns = state.guestTurns.filter((t) => state!.unresolved.includes(t));
     if (classified.deliveries.length === 0) continue;
 
     const threadId = state.boundThreadId;
@@ -1944,7 +1967,8 @@ async function deliverIdleOutbox(
   const statusUpdates: StatusTagUpdate[] = [];
   for (let d of deliveries) {
     const tagged = extractStatusTags(d.content);
-    statusUpdates.push(...tagged.updates);
+    // A late reply to a guest's turn: tags are taken out, never applied.
+    if (!d.guest) statusUpdates.push(...tagged.updates);
     if (tagged.updates.length > 0) d = { ...d, content: tagged.text };
     // A delivery that was only a tag leaves nothing to show.
     if (!d.content && !d.thinking) continue;

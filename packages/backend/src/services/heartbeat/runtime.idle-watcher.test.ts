@@ -73,6 +73,30 @@ test('id-less line answers the oldest owed turn (sweep parity)', () => {
   assert.deepEqual(out.unresolved, ['newer']);
 });
 
+test("a late reply to a guest's turn is marked guest; the owner's and proactive lines are not", () => {
+  const out = classifyOutboxLines(
+    [
+      JSON.stringify({ turn_id: 'g1', content: 'for the guest [companion-a mood: smug]' }),
+      JSON.stringify({ turn_id: 'o1', content: 'for the owner' }),
+      JSON.stringify({ turn_id: 'nobody', content: 'between turns' }),
+    ],
+    ['g1', 'o1'],
+    ['g1'],
+  );
+  assert.equal(out.deliveries.length, 3);
+  assert.equal(out.deliveries[0].guest, true);
+  assert.equal(out.deliveries[1].guest, undefined);
+  assert.equal(out.deliveries[2].kind, 'proactive');
+  assert.equal(out.deliveries[2].guest, undefined);
+});
+
+test("an id-less line that answers a guest's ledgered turn is marked guest", () => {
+  const out = classifyOutboxLines([JSON.stringify({ content: 'late, no id' })], ['g1', 'o1'], ['g1']);
+  assert.equal(out.deliveries[0].kind, 'late');
+  assert.equal(out.deliveries[0].guest, true);
+  assert.deepEqual(out.unresolved, ['o1']);
+});
+
 test('not-owed lines are proactive deliveries — the July 22 shape', () => {
   // turn_id of a turn that completed cleanly (not on the ledger) — this is
   // exactly what background-task findings look like.
