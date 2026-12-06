@@ -6,6 +6,20 @@ byte-light is a fork of [Resonant](https://github.com/codependentai/resonant), t
 
 ---
 
+## 2026-12-05 — the Familiar House, Discord pictures, hold-to-save
+
+- **The Familiar House** (migrations 057–062). A home for the household's familiars: small creatures that live in the house between visits. Each has a body that reacts (hunger, sleep, joy, calm, trust and more) on a house tick, a room of its own, care actions with reactions, and a diary. It arrives empty; move your own familiars in with `sc familiar add` (see TOOLS). There is **no neglect**: a familiar never sickens, sulks or loses trust because nobody visited; it gets on with its life and is glad when you come back.
+  - **Faces.** A portrait from anywhere (Studio, gallery, upload) and an optional looping clip to watch them play.
+  - **Eggs.** Eggs only ever get warmer: the owner, the companions and the familiars all warm them, and a ready egg waits for the owner to hatch it. Hatching dreams up who is inside and paints a portrait; the owner names them.
+  - **Shiny things.** Familiars pick up words they overhear, find trinkets, keep a hoard, and leave gifts for the owner's cabinet; gifts go both ways.
+  - **Keepers and games.** The companions can be keepers, with tug and Crooked Dice, and each familiar keeps a game of its own.
+  - **Each other.** Familiars form bonds, visit one another, and squabble over a contested treasure.
+- **Discord pictures.** Every Discord picture goes through one module: opened safely, in parallel, kept small, and never holding up a message. Tool results can carry pictures on every lane; text-only router models get none.
+- **Discord emoji.** Repeated emoji come through whole, and hand posts (`sc discord send`) draw real emoji.
+- **Hold to save.** On iPhone, holding a chat photo or Spellbook render brings up iOS's own Save menu; Spellbook renders save by holding them, and gallery pictures honour `?download=1`.
+- **Guest turns** no longer change the Status widget.
+- **New apps join the end of the home grid**; an arranged order never moves.
+
 ## 2026-12-02 — Studio, Discord, rooms, library
 
 - **Studio, OpenArt live.** The OpenArt model menu reads OpenArt's live catalog: a model sheet with Pictures / Video tabs, NEW badges, starred favorites first, the plan's credits and a cost line on Generate, video tiles that play, and **Animate this** on gallery pictures. OpenArt needs a one-time `codex mcp login openart` on the house (see GETTING-STARTED, Step 5); until then the sheet says it isn't signed in. The Gemini (Antigravity) engine stays.

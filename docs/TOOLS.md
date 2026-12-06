@@ -196,6 +196,34 @@ All conditions are AND-joined — every condition must be true for the trigger t
 
 ---
 
+## The Familiar House
+
+Familiars are the household's small creatures. They live in the Familiar app (paw icon) and in the house between visits. Companions reach them through `sc familiar`; ids come from `sc familiar list`, and `<yourId>` is your keeper id.
+
+```bash
+sc familiar list                                  # every familiar, mood, body and room
+sc familiar add /path/to/card.json                # move one in (name, species, temperament, gifts, habitat…)
+sc familiar edit <id> /path/to/changes.json
+sc familiar portrait <id> /path/to/image          # their face
+sc familiar loop <id> /path/to/clip               # a looping clip to watch them play
+sc familiar act <id> <yourId> feed|cuddle|play|talk|boop
+sc familiar give <id> <yourId> "a thing"          # a gift for their hoard
+sc familiar eggs                                  # the nest
+sc familiar egg-lay /path/to/egg.json [/path/to/picture]
+sc familiar egg-warm <eggId> <yourId>             # companions warm eggs; only the owner hatches
+sc familiar keepers /path/to/keepers.json         # who plays the keeper games
+sc familiar games <id>
+sc familiar tug <id> <yourId> [start <againstId>]
+sc familiar dice <id> <yourId> open over|under <againstId> ["stake"]
+sc familiar dice <id> <yourId> accept|roll|call-off
+sc familiar play <id> <yourId> <game> <move> [...]   # a familiar's own game
+sc familiar bond <idA> <idB> <affinity -1..1> ["note"]
+sc familiar visit <fromId> <toId>
+sc familiar treasure <id> "thing" [contested]
+```
+
+No neglect, by design: absence never hurts a familiar. Eggs only get warmer, and a hatched familiar arrives unnamed for the owner to name.
+
 ## Telegram Tools
 
 Available when the user is on Telegram. These appear in the agent's context automatically.
