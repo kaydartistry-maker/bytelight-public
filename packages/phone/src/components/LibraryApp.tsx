@@ -955,6 +955,12 @@ function KindleNotebook({ bookId, onBack, themeConfig, themeMode }: {
   );
 }
 
+/** Whether a paragraph only repeats the chapter's title ("Chapter I." under the heading "Chapter I."). */
+export function repeatsTitle(paragraph: string, title: string): boolean {
+  const words = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return words(paragraph) !== '' && words(paragraph) === words(title);
+}
+
 function Reader({ bookId, startListening = false, onBack, themeConfig, themeMode }: {
   bookId: number;
   /** Opened from the now-playing bar: land on the listening view. */
@@ -1333,6 +1339,8 @@ function Reader({ bookId, startListening = false, onBack, themeConfig, themeMode
                 she highlights, so the reader opts back in (iOS needs the prefix). */}
             <h2 className="mb-6 mt-2 text-center text-lg font-semibold leading-snug">{chapter.title}</h2>
             {paragraphs.map((p, i) => {
+              // Many books open each chapter with its own name; the heading above already says it.
+              if (i === 0 && repeatsTitle(p, chapter.title)) return null;
               const aloud = reading !== null && i >= reading.from && i <= reading.to;
               return (
                 <p

@@ -109,3 +109,11 @@ test('the notebook card groups highlights under Kindle\'s chapter headings and d
   assert.equal(shortTitle('Flock (The Ravenhood Book 1)'), 'Flock');
   assert.equal(shortTitle('Plain Title'), 'Plain Title');
 });
+
+test('a chapter that opens with its own name shows the name once', async () => {
+  const { repeatsTitle } = await import('../components/LibraryApp');
+  assert.equal(repeatsTitle('Chapter I.', 'Chapter I.'), true);
+  assert.equal(repeatsTitle('CHAPTER I', 'Chapter I.'), true);
+  assert.equal(repeatsTitle('It is a truth universally acknowledged', 'Chapter I.'), false);
+  assert.equal(repeatsTitle('', ''), false);
+});
