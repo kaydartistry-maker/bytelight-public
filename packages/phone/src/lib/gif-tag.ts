@@ -4,9 +4,14 @@
 
 const GIF_TAG = /\[GIF\]:\s*(https?:\/\/\S+)/;
 
-/** The words before the GIF and its link, or null when there is no GIF here. */
+/**
+ * The words around the GIF and its link, or null when there is no GIF here.
+ * Words typed after the link are kept too, joined after the ones before it.
+ */
 export function splitGifTag(text: string): { text: string; url: string } | null {
   const m = GIF_TAG.exec(text);
   if (!m) return null;
-  return { text: text.slice(0, m.index).trim(), url: m[1].trim() };
+  const before = text.slice(0, m.index).trim();
+  const after = text.slice(m.index + m[0].length).trim();
+  return { text: [before, after].filter(Boolean).join('\n'), url: m[1].trim() };
 }

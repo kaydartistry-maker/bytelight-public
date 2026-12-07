@@ -256,17 +256,35 @@ function hostOf(url: string): string {
 export const MAX_GIF_BYTES = 8 * 1024 * 1024;
 const GIF_FETCH_TIMEOUT_MS = 8000;
 
+/** Most redirect hops a GIF link may take before the fetch gives up. */
+const MAX_GIF_REDIRECTS = 3;
+
 /**
- * Fetch a GIF link's bytes: Giphy and Tenor only, no redirects off those
- * hosts, size-capped, short timeout. Null on anything else.
+ * Fetch a GIF link's bytes: Giphy and Tenor only, size-capped, short timeout.
+ * Redirects are followed by hand, one hop at a time, and every hop must stay
+ * on Giphy or Tenor BEFORE it is requested, so a bounced link never reaches
+ * another host at all. Null on anything else.
  */
 export async function fetchGifBytes(url: string, fetchImpl: typeof fetch = fetch): Promise<Buffer | null> {
   if (!isAllowedGifUrl(url)) return null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), GIF_FETCH_TIMEOUT_MS);
   try {
-    const res = await fetchImpl(url, { signal: controller.signal, redirect: 'follow' });
-    if (!res.ok || !res.body) return null;
+    let current = url;
+    let res: Response | null = null;
+    for (let hop = 0; hop <= MAX_GIF_REDIRECTS; hop++) {
+      res = await fetchImpl(current, { signal: controller.signal, redirect: 'manual' });
+      if (res.status < 300 || res.status >= 400) break;
+      const location = res.headers.get('location');
+      await res.body?.cancel().catch(() => {});
+      if (!location || hop === MAX_GIF_REDIRECTS) return null;
+      let next: string;
+      try { next = new URL(location, current).toString(); } catch { return null; }
+      if (!isAllowedGifUrl(next)) return null;
+      current = next;
+      res = null;
+    }
+    if (!res || !res.ok || !res.body) return null;
     if (res.url && !isAllowedGifUrl(res.url)) return null;
     const declared = Number(res.headers.get('content-length'));
     if (Number.isFinite(declared) && declared > MAX_GIF_BYTES) return null;

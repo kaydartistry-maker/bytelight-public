@@ -246,4 +246,41 @@ describe('GIF links from the picker', () => {
     assert.equal(await fetchGifBytes(GIPHY, respond(small, { url: 'https://example.com/x.gif' })), null);
     assert.equal(await fetchGifBytes('https://example.com/x.gif', respond(small)), null);
   });
+
+  test('every redirect hop is checked before it is requested, at most three', async () => {
+    const small = new Uint8Array([7, 8, 9]);
+    const asked: string[] = [];
+    // A little web: each URL either redirects (Location) or answers with bytes.
+    const web = (routes: Record<string, string | Uint8Array>) => (async (input: string | URL) => {
+      const url = String(input);
+      asked.push(url);
+      const r = routes[url];
+      if (r === undefined) return new Response(null, { status: 404 });
+      if (typeof r === 'string') return new Response(null, { status: 302, headers: { location: r } });
+      return new Response(Buffer.from(r), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    // Giphy -> Giphy CDN: followed, bytes arrive.
+    asked.length = 0;
+    assert.deepEqual(
+      await fetchGifBytes(GIPHY, web({ [GIPHY]: 'https://media2.giphy.com/a.gif', 'https://media2.giphy.com/a.gif': small })),
+      Buffer.from(small),
+    );
+    assert.deepEqual(asked, [GIPHY, 'https://media2.giphy.com/a.gif']);
+
+    // Giphy -> somewhere else: refused, and the other host is never asked.
+    asked.length = 0;
+    assert.equal(await fetchGifBytes(GIPHY, web({ [GIPHY]: 'http://169.254.169.254/latest', 'http://169.254.169.254/latest': small })), null);
+    assert.deepEqual(asked, [GIPHY]);
+
+    // A relative Location resolves against the hop it came from.
+    asked.length = 0;
+    assert.deepEqual(await fetchGifBytes(GIPHY, web({ [GIPHY]: '/b.gif', 'https://i.giphy.com/b.gif': small })), Buffer.from(small));
+
+    // A redirect loop gives up after three hops.
+    asked.length = 0;
+    const a = 'https://media.giphy.com/1.gif', b = 'https://media.giphy.com/2.gif';
+    assert.equal(await fetchGifBytes(a, web({ [a]: b, [b]: a })), null);
+    assert.equal(asked.length, 4);
+  });
 });
