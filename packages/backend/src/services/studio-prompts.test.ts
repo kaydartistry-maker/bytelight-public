@@ -5,9 +5,9 @@ import { enhanceInstruction, parsePromptGame, promptGameInstruction, StudioPromp
 
 test('prompt game: asks for three comma-style prompts that use all her words, with her look as context only', () => {
   const text = promptGameInstruction('celadon, lunaria, tarnished silver', 'deep velvet shadows, film grain');
-  assert.match(text, /comma-separated style used for Midjourney/);
-  assert.match(text, /exactly three distinct prompt strings/);
-  assert.match(text, /Use all supplied words naturally in each/);
+  assert.match(text, /short descriptive phrases joined by commas/);
+  assert.match(text, /JSON array of exactly three strings/);
+  assert.match(text, /Work every one of the supplied words into each prompt/);
   assert.match(text, /<user-material>celadon, lunaria, tarnished silver<\/user-material>/);
   assert.match(text, /<look>deep velvet shadows, film grain<\/look>/);
   assert.doesNotMatch(promptGameInstruction('moth'), /<look>/, 'no look picked, no look line');
@@ -20,7 +20,7 @@ test('prompt game: three different prompts come back; anything else asks her to 
   assert.throws(() => parsePromptGame('not json'), /Try again/);
   assert.throws(() => parsePromptGame('["one", "two"]'), /Try again/);
   assert.throws(() => parsePromptGame('["same", "Same", "other"]'), /Try again/, 'three must be different');
-  assert.throws(() => parsePromptGame('["a moth --ar 2:3", "b", "c"]'), /Try again/, 'no Midjourney flags');
+  assert.throws(() => parsePromptGame('["a moth --ar 2:3", "b", "c"]'), /Try again/, 'no render flags');
 });
 
 test('enhance: keeps her scene, adds detail, and never adds a style of its own on top of her look', () => {
