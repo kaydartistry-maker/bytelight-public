@@ -500,6 +500,8 @@ export function initDb(dbPath: string): Database.Database {
     const cols = (db.prepare('PRAGMA table_info(familiar_trinkets)').all() as Array<{ name: string }>).map((c) => c.name);
     if (!cols.includes('contested')) db.exec('ALTER TABLE familiar_trinkets ADD COLUMN contested INTEGER NOT NULL DEFAULT 0');
   }
+  // 063: a written description beside each reference drawer's photos.
+  runMigration(db, 'migrations/063_drawer_descriptions.sql', { required: true });
 
   // 001 wrote push_subscriptions with a type list of web_push and apns, which
   // predates Android push, so an FCM device token from the app would be

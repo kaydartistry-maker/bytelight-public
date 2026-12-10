@@ -57,6 +57,8 @@ export interface RefDrawer {
   isDefault: boolean;
   emoji?: string;
   refs: Array<{ filename: string; url: string }>;
+  /** Her written physical description of this drawer's person; '' when none. */
+  description?: string;
 }
 
 export interface StudioAppProps {
@@ -93,6 +95,9 @@ export interface GenerationControlsProps extends StudioPanelProps {
   selectedSettings: string[];
   /** One tap on a drawer chip: off -> person -> setting/prop -> off. */
   cycleReference: (slug: string) => void;
+  /** People cast who go as their description instead of their photos. */
+  wordSubjects: string[];
+  toggleWords: (slug: string) => void;
   /** Take a drawer out of either role. */
   removeReference: (slug: string) => void;
   oneOffRefs: OneOffRef[];
@@ -222,6 +227,7 @@ export interface RefsPanelProps extends StudioPanelProps {
   handleRefFileChange: (slug: string, e: ChangeEvent<HTMLInputElement>) => void;
   deleteRefImage: (slug: string, filename: string) => Promise<void>;
   renameDrawer: (slug: string, label: string, emoji?: string) => Promise<boolean>;
+  saveDrawerDescription: (slug: string, description: string) => Promise<boolean>;
   deleteDrawer: (slug: string) => Promise<void>;
   newDrawerName: string;
   setNewDrawerName: (v: string) => void;

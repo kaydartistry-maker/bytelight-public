@@ -20,6 +20,9 @@ export function useStudioState({
 }: UseStudioStateParams) {
   const [drawers, setDrawers] = useState<RefDrawer[]>([]);
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
+  // People cast who go as their written description, not their photos.
+  // Photos are the default; this only holds who she tapped "words" on.
+  const [wordSubjects, setWordSubjects] = useState<string[]>([]);
   const [oneOffRefs, setOneOffRefs] = useState<OneOffRef[]>([]);
   const oneOffRefsRef = useRef<OneOffRef[]>([]);
   const oneOffUploadRef = useRef<Promise<void>>(Promise.resolve());
@@ -444,6 +447,36 @@ export function useStudioState({
 
   // Rename a custom drawer: PATCH /api/studio/drawers/:slug with { label, emoji }.
   // The backend refuses the default drawers; the panel only offers custom ones.
+  const toggleWords = (slug: string) => {
+    setWordSubjects((current) => current.includes(slug) ? current.filter((s) => s !== slug) : [...current, slug]);
+  };
+  // Words only ever ride a person who is cast and has a description saved.
+  useEffect(() => {
+    setWordSubjects((current) => {
+      const next = current.filter((slug) => selectedSubjects.includes(slug) && Boolean(drawers.find((d) => d.slug === slug)?.description));
+      return next.length === current.length ? current : next;
+    });
+  }, [selectedSubjects, drawers]);
+
+  const saveDrawerDescription = async (slug: string, description: string): Promise<boolean> => {
+    try {
+      const r = await apiFetch(`/api/studio/drawers/${encodeURIComponent(slug)}/description`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ description }),
+      });
+      const data = await r.json().catch(() => ({}));
+      if (r.ok) {
+        setDrawers((current) => current.map((d) => d.slug === slug ? { ...d, description: typeof data.description === 'string' ? data.description : '' } : d));
+        return true;
+      }
+      setError(data.error || 'Could not save the description.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save the description.');
+    }
+    return false;
+  };
+
   const renameDrawer = async (slug: string, label: string, emoji?: string): Promise<boolean> => {
     try {
       const r = await apiFetch(`/api/studio/drawers/${slug}`, {
@@ -560,6 +593,7 @@ export function useStudioState({
           styleId: selectedStyle || undefined,
           lookId: selectedStyle || undefined,
           subjects: selectedSubjects.length > 0 ? selectedSubjects : undefined,
+          wordSubjects: wordSubjects.length > 0 ? wordSubjects.filter((slug) => selectedSubjects.includes(slug)) : undefined,
           oneOffRefs: oneOffRefs.map((reference) => reference.token),
           size,
           backend,
@@ -909,6 +943,7 @@ export function useStudioState({
     backend, setBackend,
     drawers, setDrawers,
     selectedSubjects, setSelectedSubjects,
+    wordSubjects, toggleWords,
     oneOffRefs, setOneOffRefs: replaceOneOffRefs, addOneOffRefs,
     viewMode, setViewMode,
     codexModel, setCodexModel,
@@ -963,6 +998,7 @@ export function useStudioState({
     toggleSubject,
     cycleReference,
     removeReference,
+    saveDrawerDescription,
     loadDrawers,
     uploadRefImage,
     deleteRefImage,

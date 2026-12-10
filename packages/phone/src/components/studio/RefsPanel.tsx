@@ -1,10 +1,65 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Upload, Trash2, Loader2, Pencil, Plus, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { refThumbSrc } from '../../lib/thumb';
 import type { RefsPanelProps } from './types';
 import { ACCENT_TEXT_COLOR_BY_THEME } from './constants';
+
+const MAX_DESCRIPTION = 1200;
+
+/** A drawer's written physical description, beside its photos. Saves when she
+ *  taps Save; a blank box clears it. Photos stay the default in Create. */
+function DescriptionBox({ slug, label, saved, onSave, colors }: {
+  slug: string;
+  label: string;
+  saved: string;
+  onSave: (slug: string, description: string) => Promise<boolean>;
+  colors: RefsPanelProps['colors'];
+}) {
+  const [text, setText] = useState(saved);
+  const [saving, setSaving] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
+  useEffect(() => { setText(saved); }, [saved]);
+  const changed = text.trim() !== saved.trim();
+  const save = async () => {
+    if (saving || !changed) return;
+    setSaving(true);
+    try {
+      if (await onSave(slug, text)) {
+        setJustSaved(true);
+        setTimeout(() => setJustSaved(false), 1800);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="mt-3 space-y-1">
+      <label className={cn("block text-xs font-medium", colors.textMain)} htmlFor={`desc-${slug}`}>Description</label>
+      <textarea
+        id={`desc-${slug}`}
+        value={text}
+        maxLength={MAX_DESCRIPTION}
+        rows={3}
+        onChange={(e) => setText(e.target.value)}
+        placeholder={`What ${label} looks like, in words. Used only when you tap "words" in Create.`}
+        className={cn("w-full resize-y rounded-lg border bg-transparent px-2 py-1.5 text-xs", colors.panelBorder, colors.textMain)}
+      />
+      <div className="flex items-center justify-between gap-2">
+        <span className={cn("text-[11px]", colors.textMuted)}>{text.length}/{MAX_DESCRIPTION}</span>
+        <button
+          type="button"
+          onClick={() => void save()}
+          disabled={saving || !changed}
+          className={cn("rounded-lg border px-2 py-1 text-xs disabled:opacity-40", colors.panelBorder, colors.textMain)}
+        >
+          {saving ? 'Saving…' : justSaved ? 'Saved' : 'Save'}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export function RefsPanel({
   colors,
@@ -15,6 +70,7 @@ export function RefsPanel({
   handleRefFileChange,
   deleteRefImage,
   renameDrawer,
+  saveDrawerDescription,
   deleteDrawer,
   newDrawerName,
   setNewDrawerName,
@@ -233,6 +289,7 @@ export function RefsPanel({
             ) : (
               <p className={cn("text-sm text-center py-4", colors.textMuted)}>No references yet</p>
             )}
+            <DescriptionBox slug={drawer.slug} label={drawer.label} saved={drawer.description ?? ''} onSave={saveDrawerDescription} colors={colors} />
           </div>
         );
       })}

@@ -41,6 +41,7 @@ import {
 } from '../services/image-gen.js';
 import { getOpenArtCatalog, type OpenArtMedia } from '../services/openart-catalog.js';
 import { resolveCreateLook } from '../services/spellbook-store.js';
+import { applyWordSubjects, deleteDrawerDescription, listDrawerDescriptions, saveDrawerDescription } from '../services/drawer-descriptions.js';
 import { lookLine } from '../services/spellbook.js';
 import { sendPictureFile } from '../services/image-thumbs.js';
 
@@ -239,12 +240,14 @@ router.delete('/studio/folders/:id', async (req, res) => {
 router.get('/studio/refs', async (_req, res) => {
   try {
     const drawers = listDrawers();
+    const descriptions = listDrawerDescriptions();
     const out = await Promise.all(
       drawers.map(async (d) => ({
         slug: d.slug,
         label: d.label,
         isDefault: d.isDefault,
         emoji: d.emoji,
+        description: descriptions.get(d.slug) ?? '',
         refs: (await listReferences(d.slug)).map((f) => ({ filename: f, url: refUrl(d.slug, f) })),
       })),
     );
@@ -282,11 +285,23 @@ router.patch('/studio/drawers/:slug', (req, res) => {
 router.delete('/studio/drawers/:slug', async (req, res) => {
   try {
     const removed = await deleteDrawer(req.params.slug);
+    if (removed) deleteDrawerDescription(req.params.slug);
     res.json({ success: removed });
   } catch (error) {
     if (error instanceof ImageGenError) { res.status(400).json({ error: error.message }); return; }
     console.error('[studio] drawer delete error:', error);
     res.status(500).json({ error: 'Failed to delete drawer' });
+  }
+});
+
+// A drawer's written physical description, beside its photos. Blank clears it.
+router.put('/studio/drawers/:slug/description', (req, res) => {
+  try {
+    res.json({ description: saveDrawerDescription(req.params.slug, (req.body as { description?: unknown })?.description) });
+  } catch (error) {
+    if (error instanceof ImageGenError) { res.status(400).json({ error: error.message }); return; }
+    console.error('[studio] drawer description error:', error);
+    res.status(500).json({ error: 'Failed to save the description' });
   }
 });
 
@@ -437,12 +452,15 @@ router.get('/studio/gallery/:filename', async (req, res) => {
 
 router.post('/studio/generate', async (req, res) => {
   try {
-    const { prompt: typedPrompt, lookId, subjects, oneOffRefs, size, customWidth, customHeight, threadId, messageId, async: useAsync, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, openartModel, openartMedia, openartMode, galleryRefs, world: rawWorld, settings: rawSettings } = req.body as {
+    const { prompt: typedPrompt, lookId, subjects, wordSubjects, oneOffRefs, size, customWidth, customHeight, threadId, messageId, async: useAsync, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, openartModel, openartMedia, openartMode, galleryRefs, world: rawWorld, settings: rawSettings } = req.body as {
       prompt?: string;
       /** A Spellbook look picked in Create: its recipe goes on the end of the
        *  prompt, its style pictures ride along as style references. */
       lookId?: string;
       subjects?: string[];
+      /** People she cast and tapped "words" on: sent as their saved
+       *  description instead of their photos. Photos are the default. */
+      wordSubjects?: string[];
       oneOffRefs?: string[];
       size?: string;
       customWidth?: number;
@@ -477,8 +495,11 @@ router.post('/studio/generate', async (req, res) => {
     const settingsInput = parsedSettings.picks.length ? parsedSettings.picks : undefined;
     const galleryInput = Array.isArray(galleryRefs) ? galleryRefs.filter((x) => typeof x === 'string').slice(0, 2) : undefined;
     const modeInput = typeof openartMode === 'string' && /^[a-z0-9]+$/i.test(openartMode) ? openartMode : undefined;
+    const cast = applyWordSubjects(typedPrompt, subjects, wordSubjects);
+    const scene = cast.scene;
+    const photoSubjects = cast.subjects;
     const look = resolveCreateLook(lookId);
-    const prompt = look ? `${typedPrompt.trim()}${lookLine(look)}` : typedPrompt;
+    const prompt = look ? `${scene.trim()}${lookLine(look)}` : scene;
     const styleRefs = look?.styleImages?.length ? look.styleImages : undefined;
     const lookMeta = look ? { sourcePrompt: typedPrompt.trim(), styleId: look.id } : {};
     if (size === 'custom' && (!Number.isFinite(customWidth) || !Number.isFinite(customHeight) || customWidth! < 256 || customWidth! > 2048 || customHeight! < 256 || customHeight! > 2048)) {
@@ -490,7 +511,7 @@ router.post('/studio/generate', async (req, res) => {
     if (useAsync !== false) {
       const metadata = { threadId, messageId, prompt, size, customWidth, customHeight, subjects };
       const jobId = startGenerateJob(
-        { prompt, subjects, oneOffRefs, styleRefs, size, customWidth, customHeight, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, openartModel, openartMedia, openartMode: modeInput, galleryRefs: galleryInput, settings: settingsInput },
+        { prompt, subjects: photoSubjects, oneOffRefs, styleRefs, size, customWidth, customHeight, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, openartModel, openartMedia, openartMode: modeInput, galleryRefs: galleryInput, settings: settingsInput },
         async (result) => {
           const { width, height } = galleryDimensions(metadata.size, metadata.customWidth, metadata.customHeight);
           await recordGalleryMeta(result.filename, {
@@ -513,7 +534,7 @@ router.post('/studio/generate', async (req, res) => {
     }
 
     // Sync mode (legacy, for local/LAN use where timeout isn't an issue)
-    const result = await generateImage({ prompt, subjects, oneOffRefs, styleRefs, size, customWidth, customHeight, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, openartModel, openartMedia, openartMode: modeInput, galleryRefs: galleryInput, settings: settingsInput });
+    const result = await generateImage({ prompt, subjects: photoSubjects, oneOffRefs, styleRefs, size, customWidth, customHeight, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, openartModel, openartMedia, openartMode: modeInput, galleryRefs: galleryInput, settings: settingsInput });
     const { width, height } = galleryDimensions(size, customWidth, customHeight);
 
     // Always record gallery meta with prompt

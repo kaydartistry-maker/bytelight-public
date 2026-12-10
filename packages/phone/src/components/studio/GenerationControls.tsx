@@ -119,7 +119,7 @@ export function GenerationControls({
   size, setSize,
   customWidth, setCustomWidth,
   customHeight, setCustomHeight,
-  drawers, selectedSubjects, selectedSettings, cycleReference, removeReference, oneOffRefs, setOneOffRefs, addOneOffRefs, showSubjects, setShowSubjects,
+  drawers, selectedSubjects, selectedSettings, cycleReference, wordSubjects, toggleWords, removeReference, oneOffRefs, setOneOffRefs, addOneOffRefs, showSubjects, setShowSubjects,
   prompt, setPrompt,
   selectedStyle, setSelectedStyle,
   onNewLook,
@@ -136,7 +136,8 @@ export function GenerationControls({
   const media = pickedKey?.media ?? 'image';
   const animating = !!animateStart && media === 'video';
   const refCount = countRenderRefs({
-    subjectRefCounts: selectedSubjects.map((slug) => drawers.find((d) => d.slug === slug)?.refs.length ?? 0),
+    // Someone sent as words sends no photos.
+    subjectRefCounts: selectedSubjects.filter((slug) => !wordSubjects.includes(slug)).map((slug) => drawers.find((d) => d.slug === slug)?.refs.length ?? 0),
     oneOffs: oneOffRefs.length,
     settings: selectedSettings.length + (settingUpload ? 1 : 0),
     start: animating,
@@ -335,7 +336,8 @@ export function GenerationControls({
                 <div className="flex gap-1.5 flex-wrap py-2">
                   {drawers.map(d => {
                     const role = refRole(d.slug, picks);
-                    return (
+                    const asWords = role === 'person' && wordSubjects.includes(d.slug);
+                    const chip = (
                       <RefPickChip
                         key={d.slug}
                         role={role}
@@ -350,6 +352,24 @@ export function GenerationControls({
                           {d.refs.length > 0 && <span className="opacity-50">({d.refs.length})</span>}
                         </span>
                       </RefPickChip>
+                    );
+                    // Cast as a person with a description saved: a small "words" switch
+                    // beside the chip. Off (photos) unless she taps it.
+                    if (role !== 'person' || !d.description) return chip;
+                    return (
+                      <span key={d.slug} className="flex items-center gap-1">
+                        {chip}
+                        <button
+                          type="button"
+                          onClick={() => toggleWords(d.slug)}
+                          aria-pressed={asWords}
+                          title={asWords ? `${d.label}: sent as their description. Tap for photos.` : `${d.label}: sent as photos. Tap to send their description instead.`}
+                          className={cn('rounded-full border px-2 py-1 text-[11px]', asWords ? 'font-semibold' : cn(colors.panelBorder, colors.textMuted))}
+                          style={asWords ? { borderColor: colors.accent, color: colors.accent, backgroundColor: `color-mix(in srgb, ${colors.accent} 14%, transparent)` } : undefined}
+                        >
+                          words
+                        </button>
+                      </span>
                     );
                   })}
                   <label

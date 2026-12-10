@@ -81,6 +81,7 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
     creatingDrawer,
     refInputRefs,
     cycleReference, removeReference,
+    wordSubjects, toggleWords, saveDrawerDescription,
     loadDrawers,
     deleteRefImage,
     createDrawer,
@@ -310,6 +311,7 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
           handleRefFileChange={handleRefFileChange}
           deleteRefImage={deleteRefImage}
           renameDrawer={renameDrawer}
+          saveDrawerDescription={saveDrawerDescription}
           deleteDrawer={deleteDrawer}
           newDrawerName={newDrawerName}
           setNewDrawerName={setNewDrawerName}
@@ -357,6 +359,8 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
             selectedSubjects={selectedSubjects}
             selectedSettings={selectedSettings}
             cycleReference={cycleReference}
+            wordSubjects={wordSubjects}
+            toggleWords={toggleWords}
             removeReference={removeReference}
             oneOffRefs={oneOffRefs}
             setOneOffRefs={setOneOffRefs}
