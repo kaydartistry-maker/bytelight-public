@@ -102,6 +102,8 @@ export interface ImageGenSettings {
   openartModel: string;
   monthlyBudgetUsd: number;
   hasOpenaiKey: boolean;
+  /** Pictures made in chat wear her default look (on unless she turns it off). */
+  chatWearsLook: boolean;
 }
 
 export function getImageGenSettings(): ImageGenSettings {
@@ -119,6 +121,7 @@ export function getImageGenSettings(): ImageGenSettings {
     openartModel: getConfig('image_gen.openart_model') || 'nano-banana-2-lite',
     monthlyBudgetUsd: getConfigNumber('image_gen.monthly_budget_usd', 0),
     hasOpenaiKey: !!getConfig('image_gen.openai_api_key'),
+    chatWearsLook: getConfigBool('image_gen.chat_wears_look', true),
   };
 }
 

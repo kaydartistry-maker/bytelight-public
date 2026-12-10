@@ -433,7 +433,7 @@ switch (cmd) {
   }
 
   case 'image': {
-    // sc image "<prompt>" [--subjects companion-a,companion-b,user] [--size square|portrait|landscape] [--caption "..."]
+    // sc image "<prompt>" [--subjects companion-a,companion-b,user] [--size square|portrait|landscape] [--caption "..."] [--look <id>|none]
     // Generates an image (gpt-image-2) and drops it straight into the current thread.
     // Single pass: flags may come before or after the prompt, and a stray flag in
     // the prompt slot (e.g. `sc image --help`) must never fire a real render.
@@ -441,6 +441,7 @@ switch (cmd) {
     let prompt = null;
     let wantUsage = false;
     for (let i = 0; i < args.length; i++) {
+      if (args[i] === '--look' && args[i + 1]) { body.look = args[++i]; continue; }
       if (args[i] === '--subjects' && args[i + 1]) { body.subjects = args[++i].split(',').map((s) => s.trim()).filter(Boolean); }
       else if (args[i] === '--size' && args[i + 1]) { body.size = args[++i]; }
       else if (args[i] === '--caption' && args[i + 1]) { body.caption = args[++i]; }
@@ -449,7 +450,8 @@ switch (cmd) {
       else if (!prompt && !args[i].startsWith('-')) { prompt = args[i]; }
     }
     if (wantUsage || !prompt) {
-      console.log('Usage: sc image "<prompt>" [--subjects name1,name2] [--size square|portrait|landscape] [--caption "..."]');
+      console.log('Usage: sc image "<prompt>" [--subjects name1,name2] [--size square|portrait|landscape] [--caption "..."] [--look <id>|none]');
+      console.log('  --look = a look id, or none for a plain picture. Omitted: the default look (unless chat pictures are set to plain).');
       console.log('  --subjects = any reference drawer (companion-a, companion-b, user, or custom ones) — pulls their photos for likeness.');
       console.log('  Off unless enabled in the Studio drawer. Free on the Codex/subscription lane.');
       break;

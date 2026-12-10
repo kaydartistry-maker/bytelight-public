@@ -20,6 +20,8 @@ export interface StudioSettings {
   hasOpenaiKey: boolean;
   antigravityModel?: string;
   openartModel?: string;
+  /** Pictures made in chat wear her default look. */
+  chatWearsLook: boolean;
 }
 
 export const ENGINE_HINTS: Record<StudioEngine, string> = {
@@ -64,6 +66,7 @@ export function parseStudioSettings(value: unknown): { settings: StudioSettings 
       hasOpenaiKey: s.hasOpenaiKey === true,
       antigravityModel: typeof s.antigravityModel === 'string' ? s.antigravityModel : undefined,
       openartModel: typeof s.openartModel === 'string' ? s.openartModel : undefined,
+      chatWearsLook: s.chatWearsLook !== false,
     },
   };
 }

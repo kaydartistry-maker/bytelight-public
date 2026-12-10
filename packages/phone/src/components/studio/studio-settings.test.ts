@@ -15,6 +15,8 @@ test('settings parse the GET shape and never carry a key value', () => {
   assert.equal(parsed.settings?.backend, 'openai');
   assert.equal(parsed.settings?.hasOpenaiKey, true);
   assert.equal('openai_api_key' in (parsed.settings ?? {}), false);
+  assert.equal(parsed.settings?.chatWearsLook, true, 'chat pictures wear her look unless she turns it off');
+  assert.equal(parseStudioSettings({ settings: { chatWearsLook: false } }).settings?.chatWearsLook, false);
 });
 
 test('unknown engines and malformed bodies fall back safely', () => {

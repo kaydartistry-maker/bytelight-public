@@ -551,10 +551,12 @@ export function createInternalRoutes(): Router {
       }
     }
 
-    // Pictures made in chat wear her default look, like every other door,
-    // unless a look is named ('none' for none). Its recipe goes on the end,
-    // its style pictures ride along as style references.
-    const look = lookArg === 'none' ? null : resolveLook(lookArg);
+    // Its recipe goes on the end, its style pictures ride along as style references.
+    // Named look: that look. 'none': plain. Nothing named: her default look,
+    // unless she has switched chat pictures to plain in Studio settings.
+    const look = lookArg === 'none' ? null
+      : lookArg ? resolveLook(lookArg)
+      : getImageGenSettings().chatWearsLook ? resolveLook(undefined) : null;
     const lookedPrompt = look ? `${prompt.trim()}${lookLine(look)}` : prompt;
     const styleRefs = look?.styleImages?.length ? look.styleImages : undefined;
     const note = missingLookNote(look);

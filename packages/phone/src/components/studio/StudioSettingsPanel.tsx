@@ -129,6 +129,25 @@ export function StudioSettingsPanel({ colors, themeMode, onEngineSwitched }: Stu
           </section>
 
           <section className={block}>
+            <div className="flex items-center justify-between">
+              <span className={label}>Chat pictures wear my look</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.chatWearsLook}
+                aria-label="Chat pictures wear my default look"
+                disabled={saving}
+                onClick={() => void putSettings({ chat_wears_look: !settings.chatWearsLook })}
+                className={cn('relative h-6 w-11 rounded-full border transition-colors disabled:opacity-50', colors.panelBorder)}
+                style={settings.chatWearsLook ? { backgroundColor: colors.accent } : undefined}
+              >
+                <span className={cn('absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all', settings.chatWearsLook ? 'left-6' : 'left-0.5')} />
+              </button>
+            </div>
+            <p className={hint}>When on, pictures we make in chat wear your default look. Off, they go out plain unless we name a look.</p>
+          </section>
+
+          <section className={block}>
             <span className={label}>Engine</span>
             <div className="flex flex-wrap gap-1.5">
               {STUDIO_ENGINES.map((engine) => {
