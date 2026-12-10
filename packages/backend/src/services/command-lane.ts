@@ -30,6 +30,17 @@ import {
   type SessionUsage,
 } from './heartbeat/transcript-usage.js';
 import { getCompanionSetting, upsertCompanionSetting } from './db/companion-settings.js';
+import {
+  presetDirsFor,
+  readCodexLaneMcp,
+  readPresets,
+  readWarmLaneMcp,
+  recentHelpers,
+  warmLaneDir,
+  type HelperPreset,
+  type LaneMcpServer,
+  type SentHelper,
+} from './command-lane-readers.js';
 
 export interface CommandLane {
   /** The runtime the turn dispatches to (claude-sdk, claude-cli, codex-cli, ...). */
@@ -113,8 +124,8 @@ export function resolveCommandLane(
 
 /** The commands that only work on the Claude SDK lane today. */
 export const SDK_ONLY_COMMANDS = new Set(['status', 'cost', 'mcp', 'compact', 'clear', 'subagents']);
-/** Of those, the ones the warm Claude lane now answers itself (Slice 2). */
-export const WARM_LANE_COMMANDS = new Set(['status', 'cost', 'clear']);
+/** Of those, the ones the warm Claude lane answers itself (all of them since Slice 3). */
+export const WARM_LANE_COMMANDS = new Set(['status', 'cost', 'clear', 'compact', 'mcp', 'subagents']);
 
 /** The honest line for an SDK-only command on another lane. */
 export function notWiredMessage(command: string, lane: CommandLane): string {
@@ -146,6 +157,14 @@ export interface LaneLevers {
   readUsage: (key: string) => Promise<LaneUsage | null>;
   /** The thread-scope model row, the same write PUT /companion-settings/thread makes. */
   writeThreadModel: (threadId: string, providerId: ProviderId, modelId: string) => void;
+  /** MCP servers the warm Claude lane launches with (names and kinds only). */
+  warmMcp: (key: string) => LaneMcpServer[];
+  /** MCP servers the Codex lane's daemon launches with. */
+  codexMcp: () => LaneMcpServer[];
+  /** Helper presets the warm Claude lane's session can see. */
+  warmPresets: (key: string) => HelperPreset[];
+  /** The last helpers the warm lane sent, or null when there's no transcript. */
+  recentHelpers: (key: string) => SentHelper[] | null;
 }
 
 export async function readLaneUsage(key: string): Promise<LaneUsage | null> {
@@ -187,4 +206,27 @@ export const defaultLaneLevers: LaneLevers = {
   requestRestart: (key) => getHeartbeatSession(key).requestRestart(),
   readUsage: readLaneUsage,
   writeThreadModel: writeThreadModelSetting,
+  warmMcp: (key) => readWarmLaneMcp(key),
+  codexMcp: () => readCodexLaneMcp(getBytelightConfig().agent.mcp_json_path),
+  warmPresets: (key) => readPresets(presetDirsFor(warmLaneDir(key))),
+  recentHelpers: (key) => recentHelpers(key),
 };
+
+export type WarmCompactionOutcome = 'compacted' | 'recycled';
+
+/**
+ * THE SEAM for a real compaction on the warm Claude lane.
+ *
+ * Today it recycles the session (the same lever as /clear) and says so. A
+ * slash command given as the CLI's initial prompt IS run as a command (tested
+ * out of band on 2.1.337: `claude '/compact'` in an empty folder answered
+ * "Error: No messages to compact" without calling the model), so a resumed
+ * relaunch whose prompt is /compact could compact for real. Not wired: the
+ * lane's resume prompt is what starts its inbox loop, and whether that loop
+ * survives a launch that only compacts has not been verified. Swap a verified
+ * version in here and return 'compacted'.
+ */
+export function compactWarmLane(key: string, levers: Pick<LaneLevers, 'requestRestart'>): WarmCompactionOutcome {
+  levers.requestRestart(key);
+  return 'recycled';
+}

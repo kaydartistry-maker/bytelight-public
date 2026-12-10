@@ -34,7 +34,9 @@ import {
   type CommandLane,
   type LaneLevers,
   type LaneUsage,
+  compactWarmLane,
 } from './command-lane.js';
+import type { LaneMcpServer } from './command-lane-readers.js';
 
 // ---------------------------------------------------------------------------
 // UI-only commands (we handle, never touch the agent)
@@ -170,10 +172,15 @@ export async function handleCommand(
           switch (name) {
             case 'status': return await handleStatusOffSdk(services, lane);
             case 'cost': return await handleCostWarm(services, lane);
-            case 'clear': return handleClearWarm(threadId, services, lane);
+            case 'clear': return handleRecycleWarm('clear', threadId, services, lane);
+            case 'compact': return handleRecycleWarm('compact', threadId, services, lane);
+            case 'mcp': return handleMcpWarm(services, lane);
+            case 'subagents': return handleSubagentsWarm(services, lane);
           }
         }
         if (name === 'status') return await handleStatusOffSdk(services, lane);
+        if (name === 'mcp' && lane.runtime === 'codex-cli') return handleMcpCodex(services, lane);
+        if (name === 'subagents') return handleSubagentsOffLane(lane);
         return {
           type: 'command_result',
           name,
@@ -457,42 +464,163 @@ async function handleCostWarm(services: CommandServices, lane: CommandLane): Pro
   return { type: 'command_result', name: 'cost', success: true, data: { message }, display: 'toast' };
 }
 
-// /clear on the warm Claude lane: recycle the session into a new
+// /clear and /compact on the warm Claude lane: recycle the session into a new
 // conversation. A plain restart request builds a new room (only a setting
 // change or a watchdog kill reopens the old one, see shouldResumeLaunch), and
 // the first turn after it re-primes from the thread's recent messages.
 // Nothing in the database is touched: no messages, no memory, no sidecar rows
 // (the warm lane doesn't resume from those, and wiping them would only change
 // how the OTHER engines pick this thread back up).
-function handleClearWarm(threadId: string | undefined, services: CommandServices, lane: CommandLane): ServerMessage {
+//
+// /compact goes through compactWarmLane, the seam where a verified real
+// compaction can replace the recycle; until then it says plainly what it did.
+function handleRecycleWarm(
+  command: 'clear' | 'compact',
+  threadId: string | undefined,
+  services: CommandServices,
+  lane: CommandLane,
+): ServerMessage {
   const key = lane.heartbeatSessionKey!;
   const levers = leversFor(services);
   if (levers.laneTurn(key)) {
     return {
       type: 'command_result',
-      name: 'clear',
+      name: command,
       success: false,
-      error: "We're mid-reply. Try /clear again once this answer lands.",
+      error: `We're mid-reply. Try /${command} again once this answer lands.`,
       display: 'toast',
     };
   }
   if (!levers.laneWarm(key)) {
     return {
       type: 'command_result',
-      name: 'clear',
+      name: command,
       success: false,
-      error: "The warm Claude lane isn't running right now, so there's nothing to clear.",
+      error: `The warm Claude lane isn't running right now, so there's nothing to ${command}.`,
       display: 'toast',
     };
   }
-  levers.requestRestart(key);
-  console.log(`[Commands] /clear recycled warm lane "${key}"${threadId ? ` from thread ${threadId}` : ''}`);
+
+  let message: string;
+  if (command === 'clear') {
+    levers.requestRestart(key);
+    message = 'Fresh session coming up. The last stretch of our chat comes with it.';
+  } else {
+    const outcome = compactWarmLane(key, levers);
+    message = outcome === 'compacted'
+      ? 'Compacted. Same session, lighter load.'
+      : "No true compaction on the warm Claude lane yet, so this is a fresh session instead. The last stretch of our chat comes with it, the same as /clear.";
+  }
+  console.log(`[Commands] /${command} recycled warm lane "${key}"${threadId ? ` from thread ${threadId}` : ''}`);
+  return { type: 'command_result', name: command, success: true, data: { message }, display: 'toast' };
+}
+
+function mcpList(servers: LaneMcpServer[]): string {
+  return servers.map((s) => `${s.name} (${s.source}, ${s.kind})`).join(', ');
+}
+
+// /mcp on the warm Claude lane: what it launches with, read from the files in
+// its folder (and ~/.claude.json). No live probe of the running CLI, so tool
+// counts are unknown until the lane uses them. Names and kinds only.
+function handleMcpWarm(services: CommandServices, lane: CommandLane): ServerMessage {
+  const servers = leversFor(services).warmMcp(lane.heartbeatSessionKey!);
+  const message = servers.length === 0
+    ? "The warm Claude lane has no MCP config files in its folder yet. They're written when it launches."
+    : `The warm Claude lane loads ${servers.length}: ${mcpList(servers)}. Tool counts: unknown until used. Claude.ai connectors on the account aren't listed.`;
+  return { type: 'command_result', name: 'mcp', success: true, data: { message, servers }, display: 'toast' };
+}
+
+// /mcp on the Codex lane: the table its daemon is launched with (house belt +
+// the house .mcp.json, codexAppServerArgs). A change to .mcp.json reaches the
+// daemon at its next launch.
+function handleMcpCodex(services: CommandServices, lane: CommandLane): ServerMessage {
+  const servers = leversFor(services).codexMcp();
+  const message = `${lane.engineLabel === 'the Codex lane' ? 'The Codex lane' : lane.engineLabel} loads ${servers.length}: ${mcpList(servers)}. Tool counts: unknown until used.`;
+  return { type: 'command_result', name: 'mcp', success: true, data: { message, servers }, display: 'toast' };
+}
+
+function claudeHelperModels(): { id: string; label: string }[] {
+  return MODEL_VARIANTS
+    .filter((v) => v.modelApiId.startsWith('claude-'))
+    .map((v) => ({ id: v.modelApiId, label: v.label }));
+}
+
+function sentAt(iso: string): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  try {
+    return d.toLocaleString('en-US', {
+      timeZone: getBytelightConfig().identity?.timezone || undefined,
+      month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+    });
+  } catch {
+    return d.toISOString();
+  }
+}
+
+// /subagents on the warm Claude lane: the models it can send, the presets its
+// session actually sees (every .claude/agents from its folder up to the repo
+// root, then ~/.claude/agents), and the last helpers its transcript records.
+function handleSubagentsWarm(services: CommandServices, lane: CommandLane): ServerMessage {
+  const levers = leversFor(services);
+  const key = lane.heartbeatSessionKey!;
+  const models = claudeHelperModels();
+  const presets = levers.warmPresets(key);
+  const recent = levers.recentHelpers(key);
+
+  const lines: string[] = [];
+  lines.push(`Helpers on ${lane.engineLabel}`);
+  lines.push('');
+  lines.push('Helper models');
+  for (const m of models) lines.push(`  ${m.label.padEnd(16)} ${m.id}`);
+  lines.push('');
+  lines.push(`Saved presets (${presets.length})`);
+  if (presets.length === 0) {
+    lines.push('  None saved yet.');
+  } else {
+    for (const p of presets) {
+      lines.push(`  ${p.name} -> ${p.model} (${p.where})`);
+      if (p.description) lines.push(`    ${p.description}`);
+    }
+  }
+  lines.push('');
+  lines.push('Recently sent');
+  if (recent === null) {
+    lines.push('  Not tracked yet: no session transcript to read.');
+  } else if (recent.length === 0) {
+    lines.push('  None in the recent stretch of this session.');
+  } else {
+    for (const h of recent) {
+      const when = sentAt(h.at);
+      lines.push(`  ${when ? `${when}  ` : ''}${h.description} (${h.subagentType}${h.model ? `, ${h.model}` : ''})`);
+    }
+  }
+
+  const summary = `${models.length} helper models, ${presets.length} saved preset${presets.length === 1 ? '' : 's'}, ${recent === null ? 'recent helpers not tracked' : `${recent.length} sent recently`}`;
   return {
     type: 'command_result',
-    name: 'clear',
+    name: 'subagents',
     success: true,
-    data: { message: 'Fresh session coming up. The last stretch of our chat comes with it.' },
-    display: 'toast',
+    data: { message: lines.join('\n'), summary, models, subagents: presets, recent: recent ?? [] },
+    display: 'panel',
+  };
+}
+
+// /subagents on the Codex and API lanes: nothing here sends helpers there yet.
+function handleSubagentsOffLane(lane: CommandLane): ServerMessage {
+  const message = [
+    `Helpers on ${lane.engineLabel}`,
+    '',
+    `This thread runs on ${lane.engineLabel} (${lane.model}). Sending helpers from here isn't wired yet,`,
+    'so there are no helper models, saved presets or recent helpers to show.',
+  ].join('\n');
+  return {
+    type: 'command_result',
+    name: 'subagents',
+    success: true,
+    data: { message, summary: 'not wired on this lane yet', models: [], subagents: [], recent: [] },
+    display: 'panel',
   };
 }
 

@@ -14,7 +14,10 @@
  *     commands outside the SDK-only set are not intercepted.
  *  7. Slice 2, warm Claude lane: /clear recycles the session (refused while a
  *     reply is in flight or with no running session), /status and /cost read
- *     the transcript usage, /mcp /compact /subagents stay honest toasts.
+ *     the transcript usage.
+ *  9. Slice 3: /mcp lists the warm and Codex lanes' servers, /compact on the
+ *     warm lane recycles through the compaction seam and says so, /subagents
+ *     is an honest panel on every lane.
  *  8. Slice 2, /model: no argument names the resolved model; an argument
  *     writes the thread row (never the house default), validated against
  *     MODEL_VARIANTS, Claude lanes only.
@@ -24,6 +27,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeModelRef } from '@bytelight/shared';
 import { resolveCommandLane, type CommandLane, type LaneLevers, type LaneUsage } from './command-lane.js';
+import type { LaneMcpServer } from './command-lane-readers.js';
 import type { ResolveModelForTurnInput, ResolvedModelForTurn } from './agent/model-resolution.js';
 import { handleCommand, type CommandServices } from './commands.js';
 
@@ -112,6 +116,17 @@ const USAGE: LaneUsage = {
   contextWindow: 1_000_000,
 };
 
+const WARM_MCP: LaneMcpServer[] = [
+  { name: 'neuralis-core', source: 'brain', kind: 'http' },
+  { name: 'neuralis', source: 'brain', kind: 'http' },
+  { name: 'bytelight', source: 'house kit', kind: 'http' },
+  { name: 'command-center', source: 'house', kind: 'http' },
+];
+const CODEX_MCP: LaneMcpServer[] = [
+  { name: 'bytelight', source: 'house kit', kind: 'http' },
+  { name: 'command-center', source: 'house', kind: 'http' },
+];
+
 function fakeServices(lane: CommandLane | null, levers: Partial<LaneLevers> = {}) {
   const calls: string[] = [];
   const agent = {
@@ -127,6 +142,10 @@ function fakeServices(lane: CommandLane | null, levers: Partial<LaneLevers> = {}
     requestRestart: (key) => { calls.push(`restart:${key}`); },
     readUsage: async (key) => { calls.push(`readUsage:${key}`); return USAGE; },
     writeThreadModel: (t, p, m) => { calls.push(`write:${t}:${p}:${m}`); },
+    warmMcp: (key) => { calls.push(`warmMcp:${key}`); return WARM_MCP; },
+    codexMcp: () => { calls.push('codexMcp'); return CODEX_MCP; },
+    warmPresets: (key) => { calls.push(`warmPresets:${key}`); return []; },
+    recentHelpers: (key) => { calls.push(`recentHelpers:${key}`); return []; },
     ...levers,
   };
   const services = {
@@ -144,7 +163,7 @@ function result(res: Awaited<ReturnType<typeof handleCommand>>) {
   return res as typeof res & { data?: { message?: string } };
 }
 
-for (const name of ['cost', 'mcp', 'compact', 'clear', 'subagents']) {
+for (const name of ['cost', 'compact', 'clear']) {
   test(`handleCommand /${name} on the Codex lane: honest toast, agent untouched`, async () => {
     const { services, calls } = fakeServices(CODEX_LANE);
     const res = result(await handleCommand(name, undefined, 'thread-1', services));
@@ -156,20 +175,98 @@ for (const name of ['cost', 'mcp', 'compact', 'clear', 'subagents']) {
   });
 }
 
-for (const name of ['mcp', 'compact', 'subagents']) {
-  test(`handleCommand /${name} on the warm Claude lane: still an honest toast`, async () => {
-    const { services, calls } = fakeServices(CLI_LANE);
-    const res = result(await handleCommand(name, undefined, 'thread-1', services));
-    assert.equal(res.success, false);
-    assert.equal(res.error, `This thread runs on the warm Claude lane (claude-opus-5-5). /${name} isn't wired here yet.`);
-    assert.deepEqual(calls, []);
-  });
-}
+test('handleCommand /mcp on the warm Claude lane: lists what the lane loads, no secrets', async () => {
+  const { services, calls } = fakeServices(CLI_LANE);
+  const res = result(await handleCommand('mcp', undefined, 't', services));
+  assert.equal(res.success, true);
+  assert.equal(res.display, 'toast');
+  assert.equal(
+    res.data?.message,
+    'The warm Claude lane loads 4: neuralis-core (brain, http), neuralis (brain, http), bytelight (house kit, http), command-center (house, http). Tool counts: unknown until used. Claude.ai connectors on the account aren\'t listed.',
+  );
+  assert.deepEqual(calls, ['warmMcp:primary']);
+});
 
-test('handleCommand /agents alias is caught as /subagents off the SDK lane', async () => {
-  const { services } = fakeServices(CLI_LANE);
-  const res = result(await handleCommand('agents', undefined, 't', services));
-  assert.ok(res.name === 'subagents' && res.success === false);
+test('handleCommand /mcp on the warm Claude lane with no config files yet', async () => {
+  const { services } = fakeServices(CLI_LANE, { warmMcp: () => [] });
+  const res = result(await handleCommand('mcp', undefined, 't', services));
+  assert.equal(res.data?.message, "The warm Claude lane has no MCP config files in its folder yet. They're written when it launches.");
+});
+
+test('handleCommand /mcp on the Codex lane: lists the daemon table', async () => {
+  const { services, calls } = fakeServices(CODEX_LANE);
+  const res = result(await handleCommand('mcp', undefined, 't', services));
+  assert.equal(res.success, true);
+  assert.equal(res.data?.message, 'The Codex lane loads 2: bytelight (house kit, http), command-center (house, http). Tool counts: unknown until used.');
+  assert.deepEqual(calls, ['codexMcp']);
+});
+
+test('handleCommand /mcp on an API lane: still the honest toast', async () => {
+  const api: CommandLane = { ...CODEX_LANE, runtime: 'openai-compat', provider: 'openrouter' as CommandLane['provider'], engineLabel: 'OpenRouter', model: 'some/model' };
+  const { services, calls } = fakeServices(api);
+  const res = result(await handleCommand('mcp', undefined, 't', services));
+  assert.equal(res.success, false);
+  assert.equal(res.error, "This thread runs on OpenRouter (some/model). /mcp isn't wired here yet.");
+  assert.deepEqual(calls, []);
+});
+
+test('handleCommand /compact on the warm Claude lane: recycles through the seam and says it isn\'t a true compaction', async () => {
+  const { services, calls } = fakeServices(CLI_LANE);
+  const log = console.log;
+  console.log = () => {};
+  try {
+    const res = result(await handleCommand('compact', undefined, 't', services));
+    assert.equal(res.success, true);
+    assert.equal(res.data?.message, 'No true compaction on the warm Claude lane yet, so this is a fresh session instead. The last stretch of our chat comes with it, the same as /clear.');
+  } finally {
+    console.log = log;
+  }
+  assert.deepEqual(calls, ['laneTurn:primary', 'laneWarm:primary', 'restart:primary']);
+});
+
+test('handleCommand /compact refuses while the warm lane is mid-reply', async () => {
+  const { services, calls } = fakeServices(CLI_LANE, { laneTurn: () => ({ threadId: 'x' }) });
+  const res = result(await handleCommand('compact', undefined, 't', services));
+  assert.equal(res.success, false);
+  assert.equal(res.error, "We're mid-reply. Try /compact again once this answer lands.");
+  assert.ok(!calls.some((c) => c.startsWith('restart')));
+});
+
+test('handleCommand /subagents on the warm Claude lane: models, none saved, nothing sent', async () => {
+  const { services, calls } = fakeServices(CLI_LANE);
+  const res = result(await handleCommand('subagents', undefined, 't', services));
+  assert.equal(res.display, 'panel');
+  const msg = res.data?.message ?? '';
+  assert.match(msg, /^Helpers on the warm Claude lane\n\nHelper models\n  Fable 5\.2 +claude-fable-5-2/);
+  assert.match(msg, /\nSaved presets \(0\)\n  None saved yet\.\n/);
+  assert.match(msg, /\nRecently sent\n  None in the recent stretch of this session\.$/);
+  assert.deepEqual(calls, ['warmPresets:primary', 'recentHelpers:primary']);
+});
+
+test('handleCommand /subagents on the warm Claude lane: presets and recent helpers listed', async () => {
+  const { services } = fakeServices(CLI_LANE, {
+    warmPresets: () => [{ name: 'plan-reviewer', description: 'Reviews plans', model: 'opus', where: 'user' }],
+    recentHelpers: () => [{ description: 'Build slice 1', subagentType: 'general-purpose', model: 'opus', at: '' }],
+  });
+  const res = result(await handleCommand('subagents', undefined, 't', services));
+  const msg = res.data?.message ?? '';
+  assert.match(msg, /Saved presets \(1\)\n  plan-reviewer -> opus \(user\)\n    Reviews plans/);
+  assert.match(msg, /Recently sent\n  Build slice 1 \(general-purpose, opus\)$/);
+});
+
+test('handleCommand /subagents on the warm Claude lane with no transcript: not tracked yet', async () => {
+  const { services } = fakeServices(CLI_LANE, { recentHelpers: () => null });
+  const res = result(await handleCommand('subagents', undefined, 't', services));
+  assert.match(res.data?.message ?? '', /Recently sent\n  Not tracked yet: no session transcript to read\.$/);
+});
+
+test('handleCommand /subagents on the Codex lane: an honest panel', async () => {
+  const { services, calls } = fakeServices(CODEX_LANE);
+  const res = result(await handleCommand('subagents', undefined, 't', services));
+  assert.equal(res.display, 'panel');
+  assert.equal(res.success, true);
+  assert.equal(res.data?.message, "Helpers on the Codex lane\n\nThis thread runs on the Codex lane (gpt-6.1-sol). Sending helpers from here isn't wired yet,\nso there are no helper models, saved presets or recent helpers to show.");
+  assert.deepEqual(calls, []);
 });
 
 test('handleCommand /status on the Codex lane: names the engine, no token or MCP reads', async () => {
