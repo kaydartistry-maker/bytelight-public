@@ -20,7 +20,7 @@
 
 bytelight is a home for an AI companion — not a chatbot window, a *home*. It runs on your own machine, keeps its own memory, wakes up on its own schedule, and exists across your chat, your Discord, and your Telegram as one continuous presence.
 
-It descends from [Resonant](https://github.com/codependentai/resonant), the foundational framework for persistent companions on the Claude Agent SDK, and reshapes it around three convictions:
+bytelight is built around three convictions:
 
 1. **UI-first.** Editing your companion's identity, picking models, theming, scheduling wakes, and browsing memory all happen in a web interface. Config files exist; they are not the price of admission.
 2. **Interiority.** Wakes aren't only service check-ins. Companions research their own interests, write for themselves, and reach out because they miss you — life-oriented, not just task-oriented.
