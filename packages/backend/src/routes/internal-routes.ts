@@ -103,8 +103,8 @@ import { getMemorySnapshot } from '../services/memory-profiler.js';
 import { saveFileInternal, saveFile, getFile } from '../services/files.js';
 import { buildImageReactPrompt } from '../services/image-react-prompt.js';
 import { generateImage, recordGalleryMeta, getImageGenSettings, chatGalleryMeta, type SpellLineage } from '../services/image-gen.js';
-import { readSpell, saveSource, sourcePath, sourceExtFor, SpellbookError } from '../services/spellbook.js';
-import { ensureSpellbookReady, getSpell, insertSpell, listSpells, markCast, resolveLook, surpriseSpell, type Spell, type SpellFilter } from '../services/spellbook-store.js';
+import { lookLine, readSpell, saveSource, sourcePath, sourceExtFor, SpellbookError } from '../services/spellbook.js';
+import { ensureSpellbookReady, getSpell, insertSpell, listSpells, markCast, missingLookNote, resolveLook, surpriseSpell, type Spell, type SpellFilter } from '../services/spellbook-store.js';
 import { castSeats, parseCast, prepareCast } from '../services/spellbook-cast.js';
 import { queueImageForCompanion } from '../services/pending-visuals.js';
 import { registry } from '../services/registry.js';
@@ -503,8 +503,10 @@ export function createInternalRoutes(): Router {
   };
 
   router.post('/internal/generate-image', requireLocalhost, async (req, res) => {
-    const { prompt, subjects, size, threadId: explicitThreadId, caption, useDroppedImage } = req.body as {
+    const { prompt, subjects, size, threadId: explicitThreadId, caption, useDroppedImage, look: lookArg } = req.body as {
       prompt?: string;
+      /** A look id, or 'none' for no look. Omitted: her default look. */
+      look?: string;
       subjects?: string[];
       size?: 'square' | 'portrait' | 'landscape';
       threadId?: string;
@@ -549,7 +551,15 @@ export function createInternalRoutes(): Router {
       }
     }
 
-    startThreadRender(req, res, threadId, 'Generating an image…', {}, async () => ({ prompt, subjects, size, extraRefs, caption }));
+    // Pictures made in chat wear her default look, like every other door,
+    // unless a look is named ('none' for none). Its recipe goes on the end,
+    // its style pictures ride along as style references.
+    const look = lookArg === 'none' ? null : resolveLook(lookArg);
+    const lookedPrompt = look ? `${prompt.trim()}${lookLine(look)}` : prompt;
+    const styleRefs = look?.styleImages?.length ? look.styleImages : undefined;
+    const note = missingLookNote(look);
+    if (note) console.warn(`[image-gen] chat picture: ${note}`);
+    startThreadRender(req, res, threadId, 'Generating an image…', {}, async () => ({ prompt: lookedPrompt, subjects, size, extraRefs, styleRefs, caption, galleryPrompt: prompt }));
   });
 
   // ─── Spellbook hands (slice 6) ─────────────────────────────────

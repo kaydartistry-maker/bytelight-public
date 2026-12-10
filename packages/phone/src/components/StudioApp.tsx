@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { SpellbookPanel } from './studio/SpellbookPanel';
+import { StudioLooksPanel } from './studio/StudioLooksPanel';
 import { SegmentedControl } from '../ui';
 import { GifApp } from './GifApp';
 import { CutoutApp } from './CutoutApp';
@@ -37,6 +38,7 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
   const [section, setSection] = useState<StudioSection>('create');
   // Create's "New look" tile opens the Spellbook straight into the Looks editor.
   const [spellbookStart, setSpellbookStart] = useState<'new' | null>(null);
+  const [looksStart, setLooksStart] = useState<'new' | null>(null);
 
   const {
     backend, setBackend,
@@ -81,7 +83,7 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
     creatingDrawer,
     refInputRefs,
     cycleReference, removeReference,
-    wordSubjects, toggleWords, saveDrawerDescription,
+    wordSubjects, toggleWords, defaultLookApplied, saveDrawerDescription,
     loadDrawers,
     deleteRefImage,
     createDrawer,
@@ -148,14 +150,15 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
 
   const changeSection = (next: StudioSection) => {
     setSpellbookStart(null);
+    setLooksStart(null);
     setViewMode('generate');
     setSection(next);
   };
 
   const openNewLook = () => {
-    setSpellbookStart('new');
+    setLooksStart('new');
     setViewMode('generate');
-    setSection('spellbook');
+    setSection('looks');
   };
 
   const sectionTabs = (
@@ -163,6 +166,7 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
       <SegmentedControl
         options={[
           { value: 'create', label: 'Create' },
+          { value: 'looks', label: 'Looks' },
           { value: 'spellbook', label: 'Spellbook' },
           { value: 'gif', label: 'GIF Lab' },
           { value: 'cutout', label: 'Cutout' },
@@ -360,6 +364,7 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
             selectedSettings={selectedSettings}
             cycleReference={cycleReference}
             wordSubjects={wordSubjects}
+            defaultLookApplied={defaultLookApplied}
             toggleWords={toggleWords}
             removeReference={removeReference}
             oneOffRefs={oneOffRefs}
@@ -446,6 +451,10 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
             <CutoutApp active={section === 'cutout'} themeConfig={themeConfig} themeMode={themeMode} />
           </div>
         </>
+      )}
+
+      {viewMode === 'generate' && section === 'looks' && (
+        <StudioLooksPanel colors={colors} themeMode={themeMode} topSlot={sectionTabs} startWith={looksStart} onBack={() => changeSection('create')} />
       )}
 
       {viewMode === 'generate' && section === 'spellbook' && (

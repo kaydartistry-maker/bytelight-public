@@ -6,7 +6,7 @@
 // Looks are the one home for styles: Studio Create picks from this list too.
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, ImagePlus, Loader2, Plus, Star, Trash2, Wand2, X } from 'lucide-react';
+import { ArrowLeft, Check, Copy, ImagePlus, Loader2, Plus, Star, Trash2, Wand2, X } from 'lucide-react';
 import { apiFetch } from '../../../bytelight';
 import { cn } from '../../../lib/utils';
 import type { ThemeColors } from '../../../lib/theme';
@@ -23,9 +23,11 @@ interface Props {
   onNote: (n: string) => void;
   /** Open straight into the editor for this look id, or 'new'. */
   startWith?: string | null;
+  /** What the back arrow says it goes back to (Spellbook, or Create in the Studio's Looks tab). */
+  backLabel?: string;
 }
 
-export function SpellbookLooks({ colors, accentStyle, looks, onBack, onChanged, onNote, startWith }: Props) {
+export function SpellbookLooks({ colors, accentStyle, looks, onBack, onChanged, onNote, startWith, backLabel = 'Back to the Spellbook' }: Props) {
   const [editing, setEditing] = useState<Look | 'new' | null>(() => (startWith === 'new' ? 'new' : looks.find((l) => l.id === startWith) ?? null));
 
   const reload = async () => {
@@ -59,7 +61,7 @@ export function SpellbookLooks({ colors, accentStyle, looks, onBack, onChanged, 
   return (
     <div className="bytelight-app-body min-h-0 flex-1 overflow-y-auto p-4 pb-10">
       <div className="mb-4 flex items-center gap-3">
-        <button type="button" onClick={onBack} aria-label="Back to the Spellbook" className={cn('rounded-xl border p-2', colors.panelBorder, colors.textMain)}><ArrowLeft className="h-4 w-4" /></button>
+        <button type="button" onClick={onBack} aria-label={backLabel} className={cn('rounded-xl border p-2', colors.panelBorder, colors.textMain)}><ArrowLeft className="h-4 w-4" /></button>
         <h3 className={cn('flex-1 text-lg font-semibold', colors.textMain)}>Looks</h3>
         <button type="button" onClick={() => setEditing('new')} className="flex items-center gap-1 rounded-xl px-3 py-2 text-sm font-semibold" style={accentStyle}><Plus className="h-4 w-4" /> New look</button>
       </div>
@@ -105,7 +107,7 @@ function LookEditor({ colors, accentStyle, look, onBack, onSaved, onNote }: {
   const [added, setAdded] = useState<File[]>([]);
   const [previews, setPreviews] = useState<string[]>([]);
   const [makeDefault, setMakeDefault] = useState(look?.isDefault ?? false);
-  const [busy, setBusy] = useState<'' | 'reading' | 'saving' | 'deleting'>('');
+  const [busy, setBusy] = useState<'' | 'reading' | 'saving' | 'deleting' | 'copying'>('');
   const [error, setError] = useState('');
   const input = useRef<HTMLInputElement>(null);
 
@@ -161,6 +163,17 @@ function LookEditor({ colors, accentStyle, look, onBack, onSaved, onNote }: {
     catch (e) { setError(e instanceof Error ? e.message : 'Could not delete it.'); setBusy(''); }
   };
 
+  // A copy to make a variation from: same recipe, its own copies of the pictures.
+  const duplicate = async () => {
+    if (!look || busy) return;
+    setBusy('copying'); setError('');
+    try {
+      await jsonOrError(await apiFetch(`/api/studio/spellbook/looks/${encodeURIComponent(look.id)}/duplicate`, { method: 'POST' }));
+      onNote(`Copied "${look.name}"`);
+      await onSaved();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not copy it.'); setBusy(''); }
+  };
+
   const field = cn('w-full rounded-xl border bg-transparent px-3 py-2 text-sm outline-none', colors.panelBorder, colors.textMain);
   const label = cn('mb-2 block text-[11px] font-semibold uppercase tracking-[0.14em]', colors.textMuted);
 
@@ -169,6 +182,7 @@ function LookEditor({ colors, accentStyle, look, onBack, onSaved, onNote }: {
       <div className="mb-4 flex items-center gap-3">
         <button type="button" onClick={onBack} disabled={!!busy} aria-label="Back to looks" className={cn('rounded-xl border p-2 disabled:opacity-40', colors.panelBorder, colors.textMain)}><ArrowLeft className="h-4 w-4" /></button>
         <h3 className={cn('flex-1 text-lg font-semibold', colors.textMain)}>{look ? 'Edit look' : 'New look'}</h3>
+        {look && <button type="button" onClick={duplicate} disabled={!!busy} aria-label="Duplicate look" title="Duplicate" className={cn('rounded-xl border p-2 disabled:opacity-40', colors.panelBorder, colors.textMain)}>{busy === 'copying' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Copy className="h-4 w-4" />}</button>}
         {look && !look.builtin && <button type="button" onClick={remove} disabled={!!busy} aria-label="Delete look" className={cn('rounded-xl border p-2 text-red-400 disabled:opacity-40', colors.panelBorder)}><Trash2 className="h-4 w-4" /></button>}
       </div>
 

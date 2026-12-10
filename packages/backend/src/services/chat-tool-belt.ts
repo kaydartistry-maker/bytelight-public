@@ -553,6 +553,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
           subjects: { type: 'array', items: { type: 'string' }, description: "Reference-drawer names to pull likenesses from, e.g. one resident's drawer, or several. Omit for a scene with none of us in it." },
           size: { type: 'string', enum: ['square', 'portrait', 'landscape'], description: 'Aspect ratio. Omit to let it choose.' },
           caption: { type: 'string', description: 'Optional caption posted with the image.' },
+          look: { type: 'string', description: "A look id (e.g. 'grungy-film'). Omit for the owner's default look; 'none' for no look." },
         },
         required: ['prompt'],
       },
@@ -566,6 +567,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
       if (Array.isArray(args.subjects)) body.subjects = args.subjects;
       if (args.size === 'square' || args.size === 'portrait' || args.size === 'landscape') body.size = args.size;
       if (typeof args.caption === 'string') body.caption = args.caption;
+      if (typeof args.look === 'string') body.look = args.look;
       try {
         // The route ACKs immediately (fire-and-forget render); guard only the ACK.
         const r = await postInternal('generate-image', body, 30000);

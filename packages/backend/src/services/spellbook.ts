@@ -45,7 +45,7 @@ export function isLookId(v: unknown): v is keyof typeof LOOKS {
  *  the dropped picture's own style": nothing is layered on at render time.
  *  styleImages: the look's style pictures on disk, sent to the engine as
  *  style references at render time (empty or absent means words only). */
-export interface ResolvedLook { id: string; name: string; recipe: string; keepPicture: boolean; styleImages?: string[] }
+export interface ResolvedLook { id: string; name: string; recipe: string; keepPicture: boolean; styleImages?: string[]; /** Style pictures the look lists that are gone from disk. */ missingImages?: number }
 
 export function builtinLook(id: string): ResolvedLook | null {
   if (!isLookId(id)) return null;

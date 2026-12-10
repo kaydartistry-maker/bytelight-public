@@ -40,7 +40,7 @@ import {
   parseSettingPicks,
 } from '../services/image-gen.js';
 import { getOpenArtCatalog, type OpenArtMedia } from '../services/openart-catalog.js';
-import { resolveCreateLook } from '../services/spellbook-store.js';
+import { missingLookNote, resolveCreateLook } from '../services/spellbook-store.js';
 import { applyWordSubjects, deleteDrawerDescription, listDrawerDescriptions, saveDrawerDescription } from '../services/drawer-descriptions.js';
 import { lookLine } from '../services/spellbook.js';
 import { sendPictureFile } from '../services/image-thumbs.js';
@@ -502,6 +502,7 @@ router.post('/studio/generate', async (req, res) => {
     const prompt = look ? `${scene.trim()}${lookLine(look)}` : scene;
     const styleRefs = look?.styleImages?.length ? look.styleImages : undefined;
     const lookMeta = look ? { sourcePrompt: typedPrompt.trim(), styleId: look.id } : {};
+    const lookNote = missingLookNote(look) || undefined;
     if (size === 'custom' && (!Number.isFinite(customWidth) || !Number.isFinite(customHeight) || customWidth! < 256 || customWidth! > 2048 || customHeight! < 256 || customHeight! > 2048)) {
       res.status(400).json({ error: 'custom dimensions must be between 256 and 2048 pixels' });
       return;
@@ -529,7 +530,7 @@ router.post('/studio/generate', async (req, res) => {
           });
         },
       );
-      res.json({ jobId });
+      res.json({ jobId, note: lookNote });
       return;
     }
 
@@ -560,6 +561,7 @@ router.post('/studio/generate', async (req, res) => {
       model: result.model,
       durationMs: result.durationMs,
       costUsd: result.costUsd,
+      note: lookNote,
     });
   } catch (error) {
     if (error instanceof ImageGenError) {

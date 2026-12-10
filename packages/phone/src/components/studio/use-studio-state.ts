@@ -23,6 +23,8 @@ export function useStudioState({
   // People cast who go as their written description, not their photos.
   // Photos are the default; this only holds who she tapped "words" on.
   const [wordSubjects, setWordSubjects] = useState<string[]>([]);
+  // Create starts on her default look, once per visit; after that her pick stands.
+  const defaultLookApplied = useRef(false);
   const [oneOffRefs, setOneOffRefs] = useState<OneOffRef[]>([]);
   const oneOffRefsRef = useRef<OneOffRef[]>([]);
   const oneOffUploadRef = useRef<Promise<void>>(Promise.resolve());
@@ -618,7 +620,8 @@ export function useStudioState({
         throw new Error(data.error || `HTTP ${startRes.status}`);
       }
 
-      const { jobId } = await startRes.json();
+      const { jobId, note } = await startRes.json();
+      if (typeof note === 'string' && note) setNotice(note);
       if (!jobId) throw new Error('No job ID returned');
 
       // Job submitted — the polling effect will handle completion
@@ -943,7 +946,7 @@ export function useStudioState({
     backend, setBackend,
     drawers, setDrawers,
     selectedSubjects, setSelectedSubjects,
-    wordSubjects, toggleWords,
+    wordSubjects, toggleWords, defaultLookApplied,
     oneOffRefs, setOneOffRefs: replaceOneOffRefs, addOneOffRefs,
     viewMode, setViewMode,
     codexModel, setCodexModel,

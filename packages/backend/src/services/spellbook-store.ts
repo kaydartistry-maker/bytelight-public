@@ -334,7 +334,19 @@ export function lookStylePaths(l: Pick<Look, 'images'>): string[] {
 }
 
 function toResolved(l: Look): ResolvedLook {
-  return { id: l.id, name: l.name, recipe: l.recipe, keepPicture: l.keepPicture, styleImages: l.keepPicture ? [] : lookStylePaths(l) };
+  const styleImages = l.keepPicture ? [] : lookStylePaths(l);
+  // A missing picture never stops a render; it is counted so she can be told.
+  const missingImages = l.keepPicture ? 0 : l.images.length - styleImages.length;
+  return { id: l.id, name: l.name, recipe: l.recipe, keepPicture: l.keepPicture, styleImages, ...(missingImages > 0 ? { missingImages } : {}) };
+}
+
+/** The note she sees when a look is missing some of its style pictures, or ''. */
+export function missingLookNote(look: Pick<ResolvedLook, 'name' | 'missingImages'> | null | undefined): string {
+  const n = look?.missingImages ?? 0;
+  if (!n) return '';
+  return n === 1
+    ? `One of ${look!.name}'s style pictures is missing, so it was made without it.`
+    : `${n} of ${look!.name}'s style pictures are missing, so it was made without them.`;
 }
 
 /** The look a cast uses: the one asked for, else the default. */
@@ -376,6 +388,23 @@ export function updateLook(id: string, patch: { name?: string; recipe?: string; 
     new Date().toISOString(), id,
   );
   return getLook(id);
+}
+
+/** A copy of a look to make a variation from: same recipe, its own copies of
+ *  the style pictures, never the default, never a starting look. */
+export async function duplicateLook(id: string): Promise<Look | null> {
+  const cur = getLook(id);
+  if (!cur) return null;
+  const images: string[] = [];
+  for (const img of cur.images) {
+    const from = lookImagePath(img);
+    if (!from) continue;
+    const name = `look-${Date.now()}-${crypto.randomBytes(4).toString('hex')}${extname(img)}`;
+    await fs.copyFile(from, join(LOOK_IMAGES_DIR, name));
+    images.push(name);
+  }
+  const base = cur.name.slice(0, 35);
+  return createLook({ name: `${base} copy`, recipe: cur.recipe, images, keepPicture: cur.keepPicture });
 }
 
 export function setDefaultLook(id: string): Look | null {

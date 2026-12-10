@@ -7,7 +7,7 @@ import type { AnimateStart } from './use-studio-state';
 
 export type ThemeMode = 'light' | 'dark';
 export type ViewMode = 'generate' | 'edit' | 'draw' | 'refs' | 'settings';
-export type StudioSection = 'create' | 'spellbook' | 'gif' | 'cutout' | 'gallery';
+export type StudioSection = 'create' | 'looks' | 'spellbook' | 'gif' | 'cutout' | 'gallery';
 export type Backend = 'codex' | 'antigravity' | 'openart';
 export type DrawTool = 'brush' | 'eraser';
 export type AspectRatioValue =
@@ -95,6 +95,9 @@ export interface GenerationControlsProps extends StudioPanelProps {
   selectedSettings: string[];
   /** One tap on a drawer chip: off -> person -> setting/prop -> off. */
   cycleReference: (slug: string) => void;
+  /** Set once her default look has been picked for Create, so choosing
+   *  "no look" afterwards sticks for the rest of the visit. */
+  defaultLookApplied: MutableRefObject<boolean>;
   /** People cast who go as their description instead of their photos. */
   wordSubjects: string[];
   toggleWords: (slug: string) => void;

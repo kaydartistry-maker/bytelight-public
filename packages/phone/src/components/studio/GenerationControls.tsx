@@ -119,7 +119,7 @@ export function GenerationControls({
   size, setSize,
   customWidth, setCustomWidth,
   customHeight, setCustomHeight,
-  drawers, selectedSubjects, selectedSettings, cycleReference, wordSubjects, toggleWords, removeReference, oneOffRefs, setOneOffRefs, addOneOffRefs, showSubjects, setShowSubjects,
+  drawers, selectedSubjects, selectedSettings, cycleReference, wordSubjects, toggleWords, defaultLookApplied, removeReference, oneOffRefs, setOneOffRefs, addOneOffRefs, showSubjects, setShowSubjects,
   prompt, setPrompt,
   selectedStyle, setSelectedStyle,
   onNewLook,
@@ -173,6 +173,16 @@ export function GenerationControls({
     const byName = looks.find((l) => l.name.toLowerCase() === selectedStyle.toLowerCase());
     setSelectedStyle(byName?.id ?? '');
   }, [looks, selectedStyle, setSelectedStyle]);
+
+  // Her default look really is the default: Create opens on it, once per
+  // visit. Picking another, or none, afterwards is hers to keep.
+  useEffect(() => {
+    if (defaultLookApplied.current || !looks.length) return;
+    defaultLookApplied.current = true;
+    if (selectedStyle) return;
+    const fallback = looks.find((l) => l.isDefault);
+    if (fallback) setSelectedStyle(fallback.id);
+  }, [looks, selectedStyle, setSelectedStyle, defaultLookApplied]);
 
   const pick = (id: string) => { setSelectedStyle(id); setShowStylePicker(false); };
 

@@ -157,3 +157,38 @@ describe('Style reference instruction', () => {
     assert.match(STYLE_REFERENCE_INSTRUCTION, /Never copy the people/);
   });
 });
+
+describe('Looks for the whole Studio (duplicate, missing pictures)', () => {
+  it('duplicates a look with its own copies of the pictures, never as the default', async () => {
+    const { duplicateLook, lookImagePath } = await import('./spellbook-store.js');
+    const img = await saveLookImage(PNG, 'image/png');
+    const orig = createLook({ name: 'Velvet Night', recipe: 'deep velvet shadows, film grain', images: [img] });
+    const copy = await duplicateLook(orig.id);
+    assert.ok(copy);
+    assert.notEqual(copy.id, orig.id);
+    assert.equal(copy.name, 'Velvet Night copy');
+    assert.equal(copy.recipe, orig.recipe);
+    assert.equal(copy.isDefault, false);
+    assert.equal(copy.images.length, 1);
+    assert.notEqual(copy.images[0], img, 'its own file, so deleting one never empties the other');
+    assert.ok(lookImagePath(copy.images[0]));
+    await deleteLook(orig.id);
+    assert.ok(lookImagePath(copy.images[0]), 'the copy keeps its picture after the original is deleted');
+    assert.equal(await duplicateLook('no-such-look'), null);
+  });
+
+  it('a look with a missing picture still resolves, counts it, and says so in plain words', async () => {
+    const { missingLookNote } = await import('./spellbook-store.js');
+    const img = await saveLookImage(PNG, 'image/png');
+    const gone = 'look-1700000000000-deadbeef.png';
+    const look = createLook({ name: 'Opal', recipe: 'opal sheen', images: [img, gone] });
+    const resolved = resolveCreateLook(look.id);
+    assert.ok(resolved);
+    assert.equal(resolved.styleImages?.length, 1, 'the picture that exists still rides along');
+    assert.equal(resolved.missingImages, 1);
+    assert.match(missingLookNote(resolved), /One of Opal's style pictures is missing/);
+    const whole = createLook({ name: 'Whole', recipe: 'r', images: [img] });
+    assert.equal(missingLookNote(resolveCreateLook(whole.id)), '');
+    assert.equal(missingLookNote(null), '');
+  });
+});

@@ -14,7 +14,7 @@ import {
 import {
   ensureSpellbookReady, insertSpell, getSpell, listSpells, updateSpell, deleteSpell, surpriseSpell,
   tagCounts, filterCounts, rendersBySpell, resolveLook, listLooks, getLook, createLook, updateLook,
-  setDefaultLook, setLookFavorite, deleteLook, saveLookImage, lookImagePath, MAX_LOOK_IMAGES,
+  setDefaultLook, setLookFavorite, deleteLook, duplicateLook, saveLookImage, lookImagePath, MAX_LOOK_IMAGES,
   type Spell, type SpellFilter, type Look, type SpellRender,
 } from '../services/spellbook-store.js';
 import { castSeats, parseCast, parseSettings, prepareCast, startStudioCast, sourceUrl, SIZES } from '../services/spellbook-cast.js';
@@ -236,6 +236,14 @@ router.put('/studio/spellbook/looks/:id', upload.array('images', MAX_LOOK_IMAGES
     if (req.body?.makeDefault === 'true') setDefaultLook(cur.id);
     res.json({ look: lookOut(getLook(cur.id) ?? look as Look) });
   } catch (error) { sendError(res, error, 'edit look'); }
+});
+
+router.post('/studio/spellbook/looks/:id/duplicate', async (req, res) => {
+  try {
+    const look = await duplicateLook(String(req.params.id));
+    if (!look) { res.status(404).json({ error: 'That look is gone.' }); return; }
+    res.json({ look: lookOut(look) });
+  } catch (error) { sendError(res, error, 'duplicate look'); }
 });
 
 router.post('/studio/spellbook/looks/:id/default', (req, res) => {
