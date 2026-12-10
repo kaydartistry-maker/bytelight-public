@@ -1,6 +1,7 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Command system — registry for the dropdown, handlers for UI-only commands.
 // Skills, custom commands, /compact, /clear all pass through to the Agent SDK as prompt text.
+// On any other lane the SDK-only commands answer honestly instead (command-lane.ts).
 
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
@@ -27,6 +28,12 @@ import { Orchestrator } from './orchestrator.js';
 import { getBytelightConfig } from '../config.js';
 import type { ConnectionRegistry } from '../types.js';
 import { errMessage } from '../util/errors.js';
+import {
+  resolveCommandLane,
+  notWiredMessage,
+  SDK_ONLY_COMMANDS,
+  type CommandLane,
+} from './command-lane.js';
 
 // ---------------------------------------------------------------------------
 // UI-only commands (we handle, never touch the agent)
@@ -127,6 +134,8 @@ export interface CommandServices {
   agent: AgentService;
   orchestrator?: Orchestrator;
   registry: ConnectionRegistry;
+  /** Test seam: which lane a thread runs on. Defaults to resolveCommandLane. */
+  resolveLane?: (threadId: string | undefined) => CommandLane | null;
 }
 
 const UI_COMMAND_NAMES = new Set(UI_COMMANDS.filter(c => !c.clientOnly).map(c => c.name));
@@ -144,6 +153,22 @@ export async function handleCommand(
   if (name === 'agents') name = 'subagents';
 
   try {
+    // SDK-only commands on another lane: say so, never pretend. When the
+    // lane can't be resolved, keep today's behavior.
+    if (SDK_ONLY_COMMANDS.has(name)) {
+      const lane = (services.resolveLane ?? resolveCommandLane)(threadId);
+      if (lane && !lane.sdk) {
+        if (name === 'status') return await handleStatusOffSdk(services, lane);
+        return {
+          type: 'command_result',
+          name,
+          success: false,
+          error: notWiredMessage(name, lane),
+          display: 'toast',
+        };
+      }
+    }
+
     if (UI_COMMAND_NAMES.has(name)) {
       switch (name) {
         case 'new': return handleNew(args, threadId);
@@ -305,6 +330,34 @@ async function handleStatus(services: CommandServices): Promise<ServerMessage> {
     `Tokens: ${tokenSummary}`,
     `Queue: ${services.agent.getQueueDepth()}`,
     `Tasks: ${orchestratorTasks.length}`,
+  ].join(' | ');
+
+  return {
+    type: 'command_result',
+    name: 'status',
+    success: true,
+    data: { message },
+    display: 'toast',
+  };
+}
+
+// /status off the SDK lane: the house-level numbers are real on every lane;
+// MCP and token counts are SDK session state, so they are left out rather
+// than shown as 0/0 or 'no session'.
+async function handleStatusOffSdk(services: CommandServices, lane: CommandLane): Promise<ServerMessage> {
+  const mem = process.memoryUsage();
+  const orchestratorTasks = services.orchestrator ? await services.orchestrator.getStatus() : [];
+  const uptimeH = Math.floor(process.uptime() / 3600);
+  const uptimeM = Math.floor((process.uptime() % 3600) / 60);
+
+  const message = [
+    `Engine: ${lane.engineLabel} (${lane.model})`,
+    `Uptime: ${uptimeH}h ${uptimeM}m`,
+    `Mem: ${Math.round(mem.heapUsed / 1024 / 1024)}MB`,
+    `Presence: ${services.agent.getPresenceStatus()}`,
+    `Queue: ${services.agent.getQueueDepth()}`,
+    `Tasks: ${orchestratorTasks.length}`,
+    'Tokens and MCP: not wired for this lane yet',
   ].join(' | ');
 
   return {
