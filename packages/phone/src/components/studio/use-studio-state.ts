@@ -552,6 +552,8 @@ export function useStudioState({
     try {
       // If using Codex backend, pass the model so we use that for enhancement
       const body: Record<string, string> = { prompt: prompt.trim() };
+      // Her picked look rides along so Enhance never adds a style of its own.
+      if (selectedStyle) body.lookId = selectedStyle;
       if (backend === 'codex' && codexModel) {
         body.backend = 'codex';
         body.codexModel = codexModel;

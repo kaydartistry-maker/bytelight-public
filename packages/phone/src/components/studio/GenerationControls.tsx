@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Sparkles, Loader2, Plus, X, User, Palette, Wand2, Star, ChevronRight, Film, Mountain } from 'lucide-react';
+import { Sparkles, Loader2, Plus, X, User, Palette, Wand2, Star, ChevronRight, Film, Mountain, Dices } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { apiFetch } from '../../bytelight';
 import type { Look } from './spellbook/shared';
@@ -14,6 +14,7 @@ import {
 } from './openart';
 import { thumbSrc } from '../../lib/thumb';
 import { RefPickChip, refRoleTitle } from './RefPickChip';
+import { PromptGamePanel, PromptPreview } from './PromptTools';
 import { MAX_SETTINGS, refRole } from './ref-picks';
 
 /** How many pictures a render would send, as the house counts them: up to
@@ -185,6 +186,20 @@ export function GenerationControls({
   }, [looks, selectedStyle, setSelectedStyle, defaultLookApplied]);
 
   const pick = (id: string) => { setSelectedStyle(id); setShowStylePicker(false); };
+  const [showGame, setShowGame] = useState(false);
+  // Exactly what Generate would send right now, for Preview.
+  const previewRequest = () => {
+    const art = backend === 'openart' ? parseOpenArtKey(openartModel) : null;
+    return {
+      prompt,
+      subjects: selectedSubjects.length ? selectedSubjects : undefined,
+      wordSubjects: wordSubjects.length ? wordSubjects.filter((slug) => selectedSubjects.includes(slug)) : undefined,
+      lookId: selectedStyle || undefined,
+      backend,
+      ...(backend === 'codex' ? { codexModel } : {}),
+      ...(art ? { openartModel: art.id } : {}),
+    };
+  };
 
   return (
     <div className={cn("p-4 rounded-2xl border backdrop-blur-md space-y-4", colors.panelBg, colors.panelBorder)}>
@@ -473,6 +488,16 @@ export function GenerationControls({
           <label className={cn("text-xs font-medium uppercase tracking-wide", colors.textMuted)}>Prompt</label>
           <div className="flex items-center gap-2">
             <button
+              type="button"
+              onClick={() => setShowGame((v) => !v)}
+              aria-pressed={showGame}
+              className={cn("flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border transition-colors", showGame ? "" : cn(colors.panelBorder, colors.textMuted))}
+              style={showGame ? { borderColor: colors.accent, color: colors.accent } : undefined}
+              title="Prompt game: a few words in, three prompts out"
+            >
+              <Dices className="w-3 h-3" />
+            </button>
+            <button
               onClick={handleEnhance}
               disabled={!prompt.trim() || enhancing}
               className={cn("flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border transition-colors disabled:opacity-50", colors.panelBorder, colors.textMuted)}
@@ -490,6 +515,16 @@ export function GenerationControls({
             </button>
           </div>
         </div>
+        {showGame && (
+          <PromptGamePanel
+            colors={colors}
+            accentText={ACCENT_TEXT_COLOR_BY_THEME[themeMode]}
+            lookId={selectedStyle || undefined}
+            codexModel={backend === 'codex' ? codexModel : undefined}
+            onUse={(p) => { setPrompt(p); setShowGame(false); }}
+            onClose={() => setShowGame(false)}
+          />
+        )}
         <AnimatePresence>
           {showStylePicker && (
             <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden mb-2">
@@ -556,6 +591,7 @@ export function GenerationControls({
             : `Costs ${cost} ✦${refCount > 0 && !mode?.mode.startsWith('text2') ? ' with references' : ''}${balance !== null && cost !== null ? ` · you'll have ${(balance - cost).toLocaleString()} left` : ''}${mode?.affordable === false ? ' · not enough credits' : ''}`}
         </p>
       )}
+      <PromptPreview colors={colors} request={previewRequest} disabled={!prompt.trim()} />
       {refNote && <p className="-mt-1 text-center text-[11px]" style={{ color: '#f5c96a' }}>{refNote}</p>}
       {notice && <p className={cn('text-center text-[11px]', colors.textMuted)}>{notice}</p>}
 

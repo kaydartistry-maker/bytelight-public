@@ -41,6 +41,7 @@ import {
 } from '../services/image-gen.js';
 import { getOpenArtCatalog, type OpenArtMedia } from '../services/openart-catalog.js';
 import { missingLookNote, resolveCreateLook } from '../services/spellbook-store.js';
+import { StudioPromptError, enhanceInstruction, parsePromptGame, promptGameInstruction } from '../services/studio-prompts.js';
 import { applyWordSubjects, deleteDrawerDescription, listDrawerDescriptions, saveDrawerDescription } from '../services/drawer-descriptions.js';
 import { lookLine } from '../services/spellbook.js';
 import { sendPictureFile } from '../services/image-thumbs.js';
@@ -447,6 +448,23 @@ router.get('/studio/gallery/:filename', async (req, res) => {
   await sendPictureFile(req, res, file);
 });
 
+// ─── What Create sends ───────────────────────────────────────────────
+// One place builds the words a Create picture is sent with, so Preview shows
+// exactly what Generate will send: her scene, any "words" people's
+// descriptions under it, then the look's recipe at the end; the look's style
+// pictures ride along, and only the photo people send photos.
+function buildCreatePrompt(typedPrompt: string, subjects: string[] | undefined, wordSubjects: unknown, lookId: unknown) {
+  const cast = applyWordSubjects(typedPrompt, subjects, wordSubjects);
+  const look = resolveCreateLook(lookId);
+  return {
+    prompt: look ? `${cast.scene.trim()}${lookLine(look)}` : cast.scene,
+    photoSubjects: cast.subjects,
+    look,
+    styleRefs: look?.styleImages?.length ? look.styleImages : undefined,
+    note: missingLookNote(look) || undefined,
+  };
+}
+
 // ─── Generate (async job pattern) ────────────────────────────────────
 // Returns a job ID immediately; client polls /studio/jobs/:id for status.
 
@@ -495,14 +513,10 @@ router.post('/studio/generate', async (req, res) => {
     const settingsInput = parsedSettings.picks.length ? parsedSettings.picks : undefined;
     const galleryInput = Array.isArray(galleryRefs) ? galleryRefs.filter((x) => typeof x === 'string').slice(0, 2) : undefined;
     const modeInput = typeof openartMode === 'string' && /^[a-z0-9]+$/i.test(openartMode) ? openartMode : undefined;
-    const cast = applyWordSubjects(typedPrompt, subjects, wordSubjects);
-    const scene = cast.scene;
-    const photoSubjects = cast.subjects;
-    const look = resolveCreateLook(lookId);
-    const prompt = look ? `${scene.trim()}${lookLine(look)}` : scene;
-    const styleRefs = look?.styleImages?.length ? look.styleImages : undefined;
+    const built = buildCreatePrompt(typedPrompt, subjects, wordSubjects, lookId);
+    const { prompt, photoSubjects, look, styleRefs } = built;
     const lookMeta = look ? { sourcePrompt: typedPrompt.trim(), styleId: look.id } : {};
-    const lookNote = missingLookNote(look) || undefined;
+    const lookNote = built.note;
     if (size === 'custom' && (!Number.isFinite(customWidth) || !Number.isFinite(customHeight) || customWidth! < 256 || customWidth! > 2048 || customHeight! < 256 || customHeight! > 2048)) {
       res.status(400).json({ error: 'custom dimensions must be between 256 and 2048 pixels' });
       return;
@@ -618,15 +632,6 @@ import { spawn } from 'child_process';
 import { homedir, tmpdir } from 'os';
 import { readFile, unlink } from 'fs/promises';
 
-const ENHANCE_SYSTEM = `You are an image generation prompt enhancer. Your job is to expand simple prompts into vivid, detailed descriptions suitable for AI image generation.
-
-Rules:
-- Keep the enhanced prompt under 150 words
-- Add specific details: lighting, atmosphere, style, composition, textures
-- Maintain the original intent — don't change the subject or scene
-- Output ONLY the enhanced prompt, no explanations or commentary
-- Use natural descriptive language, not keyword spam`;
-
 // Resolve the same standalone Codex install used by Studio image generation.
 // PM2 does not inherit ~/.local/bin in PATH, so command lookup is unreliable.
 function findCodexBin(): string | null {
@@ -637,12 +642,11 @@ function findCodexBin(): string | null {
 }
 
 // Run codex exec for prompt enhancement with a specific model
-async function codexEnhance(prompt: string, model: string): Promise<string> {
+async function codexEnhance(fullPrompt: string, model: string): Promise<string> {
   const codexBin = findCodexBin();
   if (!codexBin) throw new Error('Codex not installed');
 
   const outputFile = join(tmpdir(), `byte-light-enhance-${Date.now()}.txt`);
-  const fullPrompt = `${ENHANCE_SYSTEM}\n\nExpand this prompt:\n${prompt}`;
 
   return new Promise((resolve, reject) => {
     const proc = spawn(codexBin, [
@@ -681,10 +685,12 @@ async function codexEnhance(prompt: string, model: string): Promise<string> {
 
 router.post('/studio/enhance', async (req, res) => {
   try {
-    const { prompt, backend, codexModel } = req.body as {
+    const { prompt, codexModel, lookId } = req.body as {
       prompt?: string;
       backend?: string;
       codexModel?: string;
+      /** Her picked look: read as context so Enhance never adds a style of its own. */
+      lookId?: string;
     };
     if (!prompt?.trim()) {
       res.status(400).json({ error: 'prompt is required' });
@@ -692,11 +698,56 @@ router.post('/studio/enhance', async (req, res) => {
     }
 
     const model = codexModel || getDbConfig('image_gen.enhance_model') || 'gpt-6-luna';
-    const enhanced = await codexEnhance(prompt.trim(), model);
+    const look = resolveCreateLook(lookId);
+    const enhanced = await codexEnhance(enhanceInstruction(prompt, look?.recipe ?? ''), model);
     res.json({ enhanced });
   } catch (error) {
+    if (error instanceof StudioPromptError) { res.status(400).json({ error: error.message }); return; }
     console.error('[studio] enhance error:', error);
     res.status(500).json({ error: 'Prompt enhancement failed' });
+  }
+});
+
+// The prompt game: her few words in, three different comma-style prompts out.
+// It reads her picked look for flavor and never changes it. Makes no picture.
+router.post('/studio/prompt-game', async (req, res) => {
+  try {
+    const { words, lookId, codexModel } = req.body as { words?: unknown; lookId?: string; codexModel?: string };
+    if (typeof words !== 'string') { res.status(400).json({ error: 'Enter a few words first.' }); return; }
+    const model = codexModel || getDbConfig('image_gen.enhance_model') || 'gpt-6-luna';
+    const look = resolveCreateLook(lookId);
+    const prompts = parsePromptGame(await codexEnhance(promptGameInstruction(words, look?.recipe ?? ''), model));
+    res.json({ prompts });
+  } catch (error) {
+    if (error instanceof StudioPromptError) { res.status(400).json({ error: error.message }); return; }
+    console.error('[studio] prompt game error:', error);
+    res.status(500).json({ error: 'The prompt game stumbled. Try again.' });
+  }
+});
+
+// Preview: exactly what Generate would send, without sending it or spending.
+router.post('/studio/preview', (req, res) => {
+  try {
+    const b = req.body as { prompt?: string; subjects?: string[]; wordSubjects?: unknown; lookId?: string; backend?: string; codexModel?: string; openartModel?: string };
+    if (!b.prompt?.trim()) { res.status(400).json({ error: 'Write a prompt first.' }); return; }
+    const subjects = Array.isArray(b.subjects) ? b.subjects.filter((x): x is string => typeof x === 'string') : undefined;
+    const built = buildCreatePrompt(b.prompt, subjects, b.wordSubjects, b.lookId);
+    const labels = new Map(listDrawers().map((d) => [d.slug, d.label]));
+    const name = (slug: string) => labels.get(slug) ?? slug;
+    const words = Array.isArray(b.wordSubjects) ? (subjects ?? []).filter((slug) => (b.wordSubjects as unknown[]).includes(slug)) : [];
+    res.json({
+      prompt: built.prompt,
+      look: built.look ? { name: built.look.name, pictures: built.styleRefs?.length ?? 0 } : null,
+      photos: (built.photoSubjects ?? []).map(name),
+      words: words.map(name),
+      engine: b.backend || getImageGenSettings().backend,
+      model: b.backend === 'openart' ? (b.openartModel ?? null) : b.backend === 'codex' ? (b.codexModel ?? null) : null,
+      note: built.note ?? null,
+    });
+  } catch (error) {
+    if (error instanceof ImageGenError) { res.status(400).json({ error: error.message }); return; }
+    console.error('[studio] preview error:', error);
+    res.status(500).json({ error: 'Could not build the preview' });
   }
 });
 
