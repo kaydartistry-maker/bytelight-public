@@ -1,22 +1,19 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Command system — registry for the dropdown, handlers for UI-only commands.
 // Skills, custom commands, /compact, /clear all pass through to the Agent SDK as prompt text.
-// On any other lane the SDK-only commands answer honestly instead (command-lane.ts).
+// On any other lane they answer for that lane or say plainly they are not wired (command-lane.ts).
 
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import crypto from 'crypto';
 import { MODEL_VARIANTS, type CommandRegistryEntry, type ServerMessage } from '@bytelight/shared';
 import { scanSkills } from './skills.js';
-import { persistAgentSetting } from './agent-settings.js';
 import {
   getDb,
   getThread,
   createThread,
   getMessages,
   listThreads,
-  getConfig,
-  setConfig,
   getActiveTriggers,
   listTriggers,
   getRoutingThreadId,
@@ -31,8 +28,12 @@ import { errMessage } from '../util/errors.js';
 import {
   resolveCommandLane,
   notWiredMessage,
+  defaultLaneLevers,
   SDK_ONLY_COMMANDS,
+  WARM_LANE_COMMANDS,
   type CommandLane,
+  type LaneLevers,
+  type LaneUsage,
 } from './command-lane.js';
 
 // ---------------------------------------------------------------------------
@@ -136,6 +137,12 @@ export interface CommandServices {
   registry: ConnectionRegistry;
   /** Test seam: which lane a thread runs on. Defaults to resolveCommandLane. */
   resolveLane?: (threadId: string | undefined) => CommandLane | null;
+  /** Test seam: the heartbeat, transcript and settings pieces. Defaults to the real ones. */
+  levers?: Partial<LaneLevers>;
+}
+
+function leversFor(services: CommandServices): LaneLevers {
+  return { ...defaultLaneLevers, ...services.levers };
 }
 
 const UI_COMMAND_NAMES = new Set(UI_COMMANDS.filter(c => !c.clientOnly).map(c => c.name));
@@ -158,6 +165,14 @@ export async function handleCommand(
     if (SDK_ONLY_COMMANDS.has(name)) {
       const lane = (services.resolveLane ?? resolveCommandLane)(threadId);
       if (lane && !lane.sdk) {
+        const warm = lane.runtime === 'claude-cli' && lane.heartbeatSessionKey !== null;
+        if (warm && WARM_LANE_COMMANDS.has(name)) {
+          switch (name) {
+            case 'status': return await handleStatusOffSdk(services, lane);
+            case 'cost': return await handleCostWarm(services, lane);
+            case 'clear': return handleClearWarm(threadId, services, lane);
+          }
+        }
         if (name === 'status') return await handleStatusOffSdk(services, lane);
         return {
           type: 'command_result',
@@ -173,7 +188,7 @@ export async function handleCommand(
       switch (name) {
         case 'new': return handleNew(args, threadId);
         case 'rename': return handleRename(threadId, args);
-        case 'model': return handleModel(args);
+        case 'model': return handleModel(args, threadId, services);
         case 'status': return await handleStatus(services);
         case 'cost': return handleCost(services);
         case 'mcp': return handleMcp(services);
@@ -279,30 +294,66 @@ function handleRename(threadId: string | undefined, args: string | undefined): S
   };
 }
 
-function handleModel(args: string | undefined): ServerMessage {
-  const modelId = args?.trim();
-  if (!modelId) {
-    // Live config is what dispatch actually reads — quote THAT, not a DB row
-    // the settings screen never writes (which went stale and lied here).
-    const current = getBytelightConfig().agent.model || getConfig('agent.model');
+function modelLabel(modelId: string): string {
+  return MODEL_VARIANTS.find((v) => v.modelApiId === modelId)?.label ?? modelId;
+}
+
+// /model reads and writes the THREAD, not the house. With no argument it
+// names what this thread actually resolves to (thread > companion > system
+// row > config, the dispatch resolver). With one it writes the thread-scope
+// row the chat-header pill writes (PUT /companion-settings/thread); the
+// house-wide default (agent.model) is no longer touched from here.
+function handleModel(args: string | undefined, threadId: string | undefined, services: CommandServices): ServerMessage {
+  const wanted = args?.trim();
+  const lane = (services.resolveLane ?? resolveCommandLane)(threadId);
+
+  if (!wanted) {
+    if (!lane) {
+      return { type: 'command_result', name: 'model', success: false, error: "Couldn't work out this thread's model", display: 'toast' };
+    }
     return {
       type: 'command_result',
       name: 'model',
       success: true,
-      data: { message: `Current model: ${current}` },
+      data: { message: `This thread runs on ${modelLabel(lane.model)} (${lane.model}), on ${lane.engineLabel}.` },
       display: 'toast',
     };
   }
 
-  // All three legs — DB row, bytelight.yaml, live config — move together.
-  // setConfig alone wrote a row nothing dispatches from and reported success.
-  persistAgentSetting('agent.model', modelId);
+  if (!threadId) {
+    return { type: 'command_result', name: 'model', success: false, error: 'No active thread', display: 'toast' };
+  }
+  const variant = MODEL_VARIANTS.find((v) => v.modelApiId === wanted || v.id === wanted);
+  if (!variant) {
+    return { type: 'command_result', name: 'model', success: false, error: `Unknown model "${wanted}". Use a Claude model id like claude-opus-5-5.`, display: 'toast' };
+  }
+  if (!lane) {
+    return { type: 'command_result', name: 'model', success: false, error: "Couldn't work out this thread's engine, so nothing changed", display: 'toast' };
+  }
+  // The model list is Claude-only, and the engine stays the one the thread
+  // is on: Claude SDK or the warm Claude lane. Switching engines is the
+  // picker's job, not a guess made here.
+  if (lane.provider !== 'claude' && lane.provider !== 'claude-cli') {
+    return {
+      type: 'command_result',
+      name: 'model',
+      success: false,
+      error: `This thread runs on ${lane.engineLabel}, and /model only knows Claude models. Use the model picker to change engines.`,
+      display: 'toast',
+    };
+  }
 
+  leversFor(services).writeThreadModel(threadId, lane.provider, variant.modelApiId);
+
+  // True on both Claude lanes: nothing is mid-flight-swapped. The SDK lane
+  // opens a session for the new model on the next message (bridged with
+  // recent history); the warm lane recycles onto it when the next message
+  // arrives and reopens the same conversation.
   return {
     type: 'command_result',
     name: 'model',
     success: true,
-    data: { message: `Model switched to ${modelId}` },
+    data: { message: `This thread now runs on ${variant.label} (${variant.modelApiId}), starting with your next message.` },
     display: 'toast',
   };
 }
@@ -344,8 +395,19 @@ async function handleStatus(services: CommandServices): Promise<ServerMessage> {
 // /status off the SDK lane: the house-level numbers are real on every lane;
 // MCP and token counts are SDK session state, so they are left out rather
 // than shown as 0/0 or 'no session'.
+function contextLine(u: LaneUsage): string {
+  const pct = u.contextWindow > 0 ? ` (${Math.round((u.usage.contextTokens / u.contextWindow) * 100)}%)` : '';
+  return `${u.usage.contextTokens.toLocaleString()} / ${u.contextWindow.toLocaleString()}${pct}`;
+}
+
 async function handleStatusOffSdk(services: CommandServices, lane: CommandLane): Promise<ServerMessage> {
   const mem = process.memoryUsage();
+  const warmKey = lane.runtime === 'claude-cli' ? lane.heartbeatSessionKey : null;
+  let tokens = 'Tokens: not wired for this lane yet';
+  if (warmKey) {
+    const u = await leversFor(services).readUsage(warmKey);
+    tokens = u ? `Context: ${contextLine(u)}` : 'Context: no session transcript yet';
+  }
   const orchestratorTasks = services.orchestrator ? await services.orchestrator.getStatus() : [];
   const uptimeH = Math.floor(process.uptime() / 3600);
   const uptimeM = Math.floor((process.uptime() % 3600) / 60);
@@ -357,7 +419,8 @@ async function handleStatusOffSdk(services: CommandServices, lane: CommandLane):
     `Presence: ${services.agent.getPresenceStatus()}`,
     `Queue: ${services.agent.getQueueDepth()}`,
     `Tasks: ${orchestratorTasks.length}`,
-    'Tokens and MCP: not wired for this lane yet',
+    tokens,
+    'MCP: not wired for this lane yet',
   ].join(' | ');
 
   return {
@@ -365,6 +428,70 @@ async function handleStatusOffSdk(services: CommandServices, lane: CommandLane):
     name: 'status',
     success: true,
     data: { message },
+    display: 'toast',
+  };
+}
+
+// /cost on the warm Claude lane: the lane's live transcript, the same read
+// the context gauge makes. The warm session is shared by every thread on
+// this lane, so the numbers are the session's, not one thread's.
+async function handleCostWarm(services: CommandServices, lane: CommandLane): Promise<ServerMessage> {
+  const u = await leversFor(services).readUsage(lane.heartbeatSessionKey!);
+  if (!u) {
+    return {
+      type: 'command_result',
+      name: 'cost',
+      success: true,
+      data: { message: 'No session transcript yet on the warm Claude lane. Send a message first.' },
+      display: 'toast',
+    };
+  }
+  const { usage } = u;
+  const message = [
+    `Context: ${contextLine(u)}`,
+    `This session: ${usage.replies.toLocaleString()} replies`,
+    `In ${usage.inputTokens.toLocaleString()} / Out ${usage.outputTokens.toLocaleString()}`,
+    `Cache read ${usage.cacheReadTokens.toLocaleString()} / write ${usage.cacheWriteTokens.toLocaleString()}`,
+    ...(usage.compactions > 0 ? [`Compactions: ${usage.compactions}`] : []),
+  ].join(' | ');
+  return { type: 'command_result', name: 'cost', success: true, data: { message }, display: 'toast' };
+}
+
+// /clear on the warm Claude lane: recycle the session into a new
+// conversation. A plain restart request builds a new room (only a setting
+// change or a watchdog kill reopens the old one, see shouldResumeLaunch), and
+// the first turn after it re-primes from the thread's recent messages.
+// Nothing in the database is touched: no messages, no memory, no sidecar rows
+// (the warm lane doesn't resume from those, and wiping them would only change
+// how the OTHER engines pick this thread back up).
+function handleClearWarm(threadId: string | undefined, services: CommandServices, lane: CommandLane): ServerMessage {
+  const key = lane.heartbeatSessionKey!;
+  const levers = leversFor(services);
+  if (levers.laneTurn(key)) {
+    return {
+      type: 'command_result',
+      name: 'clear',
+      success: false,
+      error: "We're mid-reply. Try /clear again once this answer lands.",
+      display: 'toast',
+    };
+  }
+  if (!levers.laneWarm(key)) {
+    return {
+      type: 'command_result',
+      name: 'clear',
+      success: false,
+      error: "The warm Claude lane isn't running right now, so there's nothing to clear.",
+      display: 'toast',
+    };
+  }
+  levers.requestRestart(key);
+  console.log(`[Commands] /clear recycled warm lane "${key}"${threadId ? ` from thread ${threadId}` : ''}`);
+  return {
+    type: 'command_result',
+    name: 'clear',
+    success: true,
+    data: { message: 'Fresh session coming up. The last stretch of our chat comes with it.' },
     display: 'toast',
   };
 }

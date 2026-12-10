@@ -17,9 +17,19 @@
  * agent.multi_lane off a whole thread runs on that one engine.
  */
 
-import type { ProviderId, RuntimeId } from '@bytelight/shared';
+import type { ProviderId, RuntimeId, ThinkingEffort } from '@bytelight/shared';
+import { getLocalBrainId } from './local-brain.js';
 import { resolveModelForTurn, type ResolveModelForTurnInput, type ResolvedModelForTurn } from './agent/model-resolution.js';
 import { getBytelightConfig } from '../config.js';
+import { getHeartbeatSession, heartbeatLaneTurn, isHeartbeatLaneWarm } from './heartbeat/supervisor.js';
+import {
+  contextWindowFor,
+  DEFAULT_CONTEXT_WINDOW_TOKENS,
+  latestTranscriptFile,
+  readSessionUsage,
+  type SessionUsage,
+} from './heartbeat/transcript-usage.js';
+import { getCompanionSetting, upsertCompanionSetting } from './db/companion-settings.js';
 
 export interface CommandLane {
   /** The runtime the turn dispatches to (claude-sdk, claude-cli, codex-cli, ...). */
@@ -103,8 +113,78 @@ export function resolveCommandLane(
 
 /** The commands that only work on the Claude SDK lane today. */
 export const SDK_ONLY_COMMANDS = new Set(['status', 'cost', 'mcp', 'compact', 'clear', 'subagents']);
+/** Of those, the ones the warm Claude lane now answers itself (Slice 2). */
+export const WARM_LANE_COMMANDS = new Set(['status', 'cost', 'clear']);
 
 /** The honest line for an SDK-only command on another lane. */
 export function notWiredMessage(command: string, lane: CommandLane): string {
   return `This thread runs on ${lane.engineLabel} (${lane.model}). /${command} isn't wired here yet.`;
 }
+
+// ---------------------------------------------------------------------------
+// Slice 2: the levers the palette pulls on each lane
+// ---------------------------------------------------------------------------
+
+/** What the warm Claude lane's current transcript says, for /status and /cost. */
+export interface LaneUsage {
+  usage: SessionUsage;
+  contextWindow: number;
+}
+
+/**
+ * The house pieces the palette reaches for, gathered in one place so tests
+ * can stub them. Defaults are the real ones.
+ */
+export interface LaneLevers {
+  /** The turn a warm CLI lane is in right now, or null (heartbeatLaneTurn). */
+  laneTurn: (key: string) => { threadId: string | null } | null;
+  /** Whether the lane's session is running (isHeartbeatLaneWarm). */
+  laneWarm: (key: string) => boolean;
+  /** Ask the lane's session to recycle into a new conversation. */
+  requestRestart: (key: string) => void;
+  /** The lane's live transcript usage, the same read emitLaneGauge makes. */
+  readUsage: (key: string) => Promise<LaneUsage | null>;
+  /** The thread-scope model row, the same write PUT /companion-settings/thread makes. */
+  writeThreadModel: (threadId: string, providerId: ProviderId, modelId: string) => void;
+}
+
+export async function readLaneUsage(key: string): Promise<LaneUsage | null> {
+  const file = latestTranscriptFile(key);
+  if (!file) return null;
+  const usage = await readSessionUsage(file.path, file.size, file.mtime);
+  if (!usage) return null;
+  const contextWindow = usage.model ? contextWindowFor(usage.model) : DEFAULT_CONTEXT_WINDOW_TOKENS;
+  return { usage, contextWindow };
+}
+
+/** The companion the shared lane resolves for (resolveModelForTurn's default). */
+export function sharedLaneCompanionId(): string {
+  return getLocalBrainId();
+}
+
+export function writeThreadModelSetting(threadId: string, providerId: ProviderId, modelId: string): void {
+  // Keep an effort already chosen for this thread; the route's default otherwise.
+  const existing = getCompanionSetting({
+    companionId: sharedLaneCompanionId(),
+    tier: 'interactive',
+    scope: 'thread',
+    threadId,
+  });
+  upsertCompanionSetting({
+    companionId: sharedLaneCompanionId(),
+    tier: 'interactive',
+    scope: 'thread',
+    threadId,
+    providerId,
+    modelId,
+    thinkingEffort: existing?.thinking_effort ?? ('auto' satisfies ThinkingEffort),
+  });
+}
+
+export const defaultLaneLevers: LaneLevers = {
+  laneTurn: (key) => heartbeatLaneTurn(key),
+  laneWarm: (key) => isHeartbeatLaneWarm(key),
+  requestRestart: (key) => getHeartbeatSession(key).requestRestart(),
+  readUsage: readLaneUsage,
+  writeThreadModel: writeThreadModelSetting,
+};
