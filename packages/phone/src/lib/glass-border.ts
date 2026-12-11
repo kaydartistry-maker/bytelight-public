@@ -5,14 +5,9 @@ import type {GlassSettings} from './glass';
 const surfaces='body :is(.bytelight-theme-panel,.bytelight-dock,.bytelight-dock-tile,.bytelight-app-tile,.bytelight-glass-button,.bytelight-app-label,.bytelight-field,.bytelight-composer):not(:where(.bytelight-message-bubble,.bytelight-theme-user-bubble,.bytelight-theme-comp-bubble,[data-appearance-bubble],[data-appearance-message],[data-appearance-column],input,textarea,select,img,video,canvas))';
 const bounded=(value:unknown,fallback:number,min:number,max:number)=>typeof value==='number'&&Number.isFinite(value)?Math.min(max,Math.max(min,value)):fallback;
 export function buildGlassBorderCss(glass?:GlassSettings):string {
- const legacy=glass?.borderTexture;
- const assetId=glass?.borderTextureAssetId;
+ const picture=glass?.borderTexture;
  // Uploads are normalized to raster data URLs; no remote URL or active SVG.
- const image=typeof legacy==='string'&&/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(legacy)
-  ? legacy
-  : typeof assetId==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(assetId)
-    ? `/api/theme-assets/${encodeURIComponent(assetId)}/file`
-    : '';
+ const image=typeof picture==='string'&&/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(picture)?picture:'';
  if(!image)return '';
  const width=bounded(glass?.borderWidth,1,0,3);
  const opacity=bounded(glass?.borderTextureOpacity,100,0,100)/100;

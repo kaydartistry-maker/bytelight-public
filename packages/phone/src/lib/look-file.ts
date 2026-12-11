@@ -23,6 +23,7 @@ import { ACCENT_PALETTES, THEMES, TYPOGRAPHY_PRESETS } from './theme';
 import type { Look } from './closet';
 import type { TypeSettings } from './fonts';
 import type { GlassSettings } from './glass';
+import { TEXTURE_BLENDS } from './glass';
 
 export const LOOK_FILE_FORMAT = 'bytelight-look';
 export const LOOK_FILE_VERSION = 1;
@@ -90,6 +91,13 @@ function cleanGlass(g: unknown): GlassSettings | undefined {
   if (num(g.textureStrength, 0, 100) !== undefined) out.textureStrength = num(g.textureStrength, 0, 100);
   const fit = oneOf(g.textureFit, ['sheet', 'fill', 'tile'] as const);
   if (fit) out.textureFit = fit;
+  const blend = oneOf(g.textureBlend, TEXTURE_BLENDS);
+  if (blend) out.textureBlend = blend;
+  const borderStyle = oneOf(g.borderStyle, ['solid', 'dashed', 'dotted', 'double'] as const);
+  if (borderStyle) out.borderStyle = borderStyle;
+  if (isImage(g.borderTexture)) out.borderTexture = g.borderTexture;
+  if (num(g.borderTextureOpacity, 0, 100) !== undefined) out.borderTextureOpacity = num(g.borderTextureOpacity, 0, 100);
+  if (num(g.borderTextureScale, 10, 400) !== undefined) out.borderTextureScale = num(g.borderTextureScale, 10, 400);
   return Object.keys(out).length ? out : undefined;
 }
 

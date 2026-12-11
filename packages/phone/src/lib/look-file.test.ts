@@ -66,3 +66,10 @@ test('share file names are safe', () => {
   assert.equal(lookFileName('a/b:c*?'), 'abc.bllook');
   assert.equal(lookFileName('  '), 'My look.bllook');
 });
+
+test('a shared look keeps its border picture, border style and texture blend', () => {
+  const glass = { borderTexture: IMG, borderTextureOpacity: 70, borderTextureScale: 150, borderStyle: 'dashed', textureBlend: 'overlay', borderWidth: 2 };
+  assert.deepEqual(cleanLook({ glass }).glass, glass);
+  const bad = cleanLook({ glass: { borderTexture: 'https://evil.example/x.png', borderStyle: 'wavy', textureBlend: 'plus-lighter', borderTextureScale: 9000 } }).glass;
+  assert.deepEqual(bad, { borderTextureScale: 400 });
+});

@@ -12,10 +12,9 @@ test('glass border is a masked single ring and excludes every bubble marker',()=
  for(const marker of ['.bytelight-message-bubble','.bytelight-theme-user-bubble','.bytelight-theme-comp-bubble','[data-appearance-bubble]'])assert.ok(css.includes(marker));
  assert.match(css,/border-color:transparent!important/);
 });
-test('glass border accepts private library assets and preserves patterned border styles',()=>{
- const dotted=buildGlassBorderCss({borderTextureAssetId:'opal-123',borderStyle:'dotted',borderWidth:2});
- assert.match(dotted,/\/api\/theme-assets\/opal-123\/file/);
+test('glass border preserves patterned border styles',()=>{
+ const dotted=buildGlassBorderCss({borderTexture:'data:image/png;base64,AAAA',borderStyle:'dotted',borderWidth:2});
  assert.doesNotMatch(dotted,/border-color:transparent!important/);
  assert.match(dotted,/border-style:dotted!important/);
- assert.equal(buildGlassBorderCss({borderTextureAssetId:'..\/evil'}),'');
+ assert.equal(buildGlassBorderCss({borderTexture:'https://example.com/x.png'}),'');
 });
