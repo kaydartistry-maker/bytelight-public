@@ -1,4 +1,4 @@
-import type {GlassSettings} from './glass';
+import {themeAssetUrl, type GlassSettings} from './glass';
 
 // Existing glass surfaces only. A message can also carry a panel class, so
 // exclude all bubble markers explicitly, not merely the usual class list.
@@ -6,8 +6,10 @@ const surfaces='body :is(.bytelight-theme-panel,.bytelight-dock,.bytelight-dock-
 const bounded=(value:unknown,fallback:number,min:number,max:number)=>typeof value==='number'&&Number.isFinite(value)?Math.min(max,Math.max(min,value)):fallback;
 export function buildGlassBorderCss(glass?:GlassSettings):string {
  const picture=glass?.borderTexture;
- // Uploads are normalized to raster data URLs; no remote URL or active SVG.
- const image=typeof picture==='string'&&/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(picture)?picture:'';
+ // A library picture first (served by the house), else the one-off upload,
+ // which is normalized to a raster data URL; no remote URL or active SVG.
+ const image=themeAssetUrl(glass?.borderTextureAssetId)
+  ?? (typeof picture==='string'&&/^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(picture)?picture:'');
  if(!image)return '';
  const width=bounded(glass?.borderWidth,1,0,3);
  const opacity=bounded(glass?.borderTextureOpacity,100,0,100)/100;

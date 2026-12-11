@@ -275,10 +275,15 @@ export function GlassCard({ theme, onThemeChange, colors, accent, roundness }: P
 
       <button
         type="button"
-        // Back to the Slice 1 look, but her uploaded pictures (texture and
-        // border picture) stay saved so she doesn't have to upload them again.
+        // Back to the Slice 1 look, but her pictures (texture and border
+        // picture, uploaded or from her library) stay so she doesn't pick them again.
         onClick={() => {
-          const kept = { ...(g.texture ? { texture: g.texture } : {}), ...(g.borderTexture ? { borderTexture: g.borderTexture } : {}) };
+          const kept = {
+            ...(g.texture ? { texture: g.texture } : {}),
+            ...(g.textureAssetId ? { textureAssetId: g.textureAssetId } : {}),
+            ...(g.borderTexture ? { borderTexture: g.borderTexture } : {}),
+            ...(g.borderTextureAssetId ? { borderTextureAssetId: g.borderTextureAssetId } : {}),
+          };
           onThemeChange({ glass: Object.keys(kept).length ? kept : undefined, shapeRadius: undefined });
         }}
         className="text-[10px] font-bold uppercase tracking-widest opacity-80 transition-colors hover:opacity-100"

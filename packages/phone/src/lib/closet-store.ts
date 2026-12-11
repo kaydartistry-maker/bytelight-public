@@ -8,6 +8,9 @@ import type { AppTheme } from '../types';
 import { pickLook, thumbSource, uniqueLookName, type SavedLook } from './closet';
 import { readMovingFile, restoreMovingFile, type StoredMoving } from './moving-wallpaper';
 import { buildLookFile, lookFileName, type LookFile } from './look-file';
+import { themeAssetUrl, type GlassSettings } from './glass';
+import { shrinkTexture } from './texture';
+import { apiFetch } from '../bytelight/api';
 import { markLibraryDirty, recordDeleted } from './sync-local';
 
 const KEY = 'bytelight_closet';
@@ -154,6 +157,33 @@ const blobToDataUrl = (b: Blob) => new Promise<string>((resolve, reject) => {
   r.readAsDataURL(b);
 });
 
+/** A library picture only exists in this house, so a shared look carries the
+ *  picture itself: fetched, shrunk like any texture upload, put in the one-off
+ *  slot, id dropped. If a picture can't be read, that slot is left out. */
+async function inlineLibraryPictures(glass: GlassSettings | undefined): Promise<GlassSettings | undefined> {
+  if (!glass || (!glass.textureAssetId && !glass.borderTextureAssetId)) return glass;
+  const read = async (id: string | undefined): Promise<string | null> => {
+    const url = themeAssetUrl(id);
+    if (!url) return null;
+    try {
+      const res = await apiFetch(url);
+      if (!res.ok) return null;
+      return await shrinkTexture(await blobToDataUrl(await res.blob()));
+    } catch { return null; }
+  };
+  const { textureAssetId, borderTextureAssetId, ...rest } = glass;
+  const out: GlassSettings = { ...rest };
+  if (textureAssetId) {
+    const pic = await read(textureAssetId);
+    if (pic) out.texture = pic;
+  }
+  if (borderTextureAssetId) {
+    const pic = await read(borderTextureAssetId);
+    if (pic) out.borderTexture = pic;
+  }
+  return out;
+}
+
 /** One saved look as a .bllook file (font names only, never font files). */
 export async function exportLook(look: SavedLook): Promise<{ fileName: string; text: string }> {
   let moving: LookFile['moving'];
@@ -161,7 +191,9 @@ export async function exportLook(look: SavedLook): Promise<{ fileName: string; t
     const file = await localforage.getItem<StoredMoving>(movingKey(look.id)).catch(() => null);
     if (file?.blob) moving = { kind: file.kind, name: file.name, data: await blobToDataUrl(file.blob) };
   }
-  const out = buildLookFile(look.name, moving ? look.look : { ...look.look, movingWallpaper: false }, moving);
+  const glass = await inlineLibraryPictures(look.look.glass);
+  const base = glass === look.look.glass ? look.look : { ...look.look, glass };
+  const out = buildLookFile(look.name, moving ? base : { ...base, movingWallpaper: false }, moving);
   return { fileName: lookFileName(look.name), text: JSON.stringify(out) };
 }
 

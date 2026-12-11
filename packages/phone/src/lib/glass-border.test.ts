@@ -25,3 +25,9 @@ test('the frame never overrides a surface that is absolute, fixed or sticky',()=
  const unlayered=css.replace(/^@layer base\{[^}]*\}\}/,'');
  assert.doesNotMatch(unlayered,/position:relative/);
 });
+
+test('a library picture becomes the border, and a bad id is refused',()=>{
+ const css=buildGlassBorderCss({borderTextureAssetId:'0b8f3c3e-1d2a-4c5b-9e6f-7a8b9c0d1e2f',borderWidth:2});
+ assert.match(css,/url\("\/api\/theme-assets\/0b8f3c3e-1d2a-4c5b-9e6f-7a8b9c0d1e2f\/file"\)/);
+ assert.equal(buildGlassBorderCss({borderTextureAssetId:'../evil'}),'');
+});

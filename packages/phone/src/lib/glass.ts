@@ -23,6 +23,7 @@ export interface GlassSettings {
   borderWidth?: number;        // 0-3 px
   borderStyle?: GlassBorderStyle; // chrome only, never bubbles; unset = solid
   borderTexture?: string | null; // her picture laid along the glass edges (shrunk data URL); chrome only, never bubbles
+  borderTextureAssetId?: string; // a picture from her library; wins over the one-off border picture
   borderTextureOpacity?: number; // 0-100
   borderTextureScale?: number;   // 10-400 %
   glow?: number;               // 0-100, light around every glass edge
@@ -64,6 +65,11 @@ export function textureOn(g: GlassSettings | undefined): boolean {
   if ((g?.mode ?? GLASS_DEFAULTS.mode) !== 'texture') return false;
   return (typeof g?.texture === 'string' && g.texture.startsWith('data:image/'))
     || (typeof g?.textureAssetId === 'string' && ASSET_ID.test(g.textureAssetId));
+}
+
+/** The house address of a picture in her library, or null if the id isn't one. */
+export function themeAssetUrl(id: unknown): string | null {
+  return typeof id === 'string' && ASSET_ID.test(id) ? `/api/theme-assets/${encodeURIComponent(id)}/file` : null;
 }
 
 /** Where her texture comes from: a library picture first, else the one-off upload. */
