@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Loader2, Trash2, Upload } from 'lucide-react';
+import { ChevronDown, ChevronUp, Loader2, Trash2, Upload } from 'lucide-react';
 import type { ThemeColors } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { deleteThemeAsset, uploadThemeAsset, type ThemeAsset } from '../bytelight/theme-assets';
@@ -22,6 +22,8 @@ export function ThemeAssetPicker({ kind, value, onChange, assets, onAssetsChange
   const input = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  // Pictures fold down to one little square of what she picked; the grid opens on tap.
+  const [open, setOpen] = useState(false);
   const mounted = useRef(true);
   const latest = useRef({ value, onChange });
   latest.current = { value, onChange };
@@ -88,6 +90,67 @@ export function ThemeAssetPicker({ kind, value, onChange, assets, onAssetsChange
     }
   };
 
+  const compact = kind === 'image';
+  if (compact) {
+    const current = choices.find((asset) => asset.id === value);
+    return (
+      <div className="space-y-2">
+        <span className={cn('text-xs font-medium', colors.textMain)}>{label || 'Image layer'}</span>
+        <input ref={input} type="file" className="hidden" aria-label="Upload theme image" accept="image/*" onChange={upload} />
+        <div className="flex items-center gap-3">
+          <button type="button" onClick={() => setOpen((o) => !o)} aria-label={current ? `Change ${current.name}` : 'Choose a picture'}
+            className={cn('relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border', colors.panelBorder)}>
+            {current
+              ? <img src={current.url} alt="" className="h-full w-full object-cover" />
+              : <span className={cn('flex h-full w-full items-center justify-center text-[10px]', colors.textMuted)}>None</span>}
+          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setOpen((o) => !o)}
+              className={cn('flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px]', colors.panelBorder, colors.textMain)}>
+              {open ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+              {current ? 'Change' : 'Choose'}
+            </button>
+            <button type="button" onClick={() => input.current?.click()} disabled={pending}
+              className={cn('flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] disabled:opacity-50', colors.panelBorder, colors.textMain)}>
+              {pending ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
+              Upload
+            </button>
+            {value && (
+              <button type="button" onClick={() => onChange(undefined)} disabled={pending}
+                className={cn('rounded-lg border px-2 py-1 text-[11px] disabled:opacity-40', colors.panelBorder, colors.textMuted)}>
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+        {open && (choices.length > 0 ? (
+          <div className="grid max-h-44 grid-cols-5 gap-1.5 overflow-y-auto">
+            {choices.map((asset) => (
+              <div key={asset.id} className="relative aspect-square">
+                <button type="button" onClick={async () => {
+                  setPending(true); setError('');
+                  try { await choose(asset); setOpen(false); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not select this picture.'); }
+                  finally { setPending(false); }
+                }} disabled={pending} aria-label={`Use ${asset.name}`} aria-pressed={value === asset.id} title={asset.name}
+                  className={cn('block h-full w-full overflow-hidden rounded-lg border disabled:opacity-50', colors.panelBorder)}
+                  style={value === asset.id ? { outline: '2px solid var(--bytelight-accent)', outlineOffset: '-1px' } : undefined}>
+                  <img src={asset.url} alt="" className="h-full w-full object-cover" loading="lazy" />
+                </button>
+                {!protectedIds.includes(asset.id) && (
+                  <button type="button" onClick={() => remove(asset)} disabled={pending} aria-label={`Delete ${asset.name}`} title="Delete this picture"
+                    className="absolute right-0.5 top-0.5 rounded bg-black/70 p-0.5 text-white disabled:opacity-40">
+                    <Trash2 size={9} />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        ) : <p className={cn('text-[11px]', colors.textMuted)}>No pictures yet. Upload one and it stays in your library.</p>)}
+        {error && <p role="alert" className="text-xs text-rose-400">{error}</p>}
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-2">
       {kind === 'font' && <style>{choices.filter(a => /^ThemeFont_[A-Za-z0-9_]+$/.test(a.fontFamily || '') && /^\/api\/theme-assets\/[A-Za-z0-9_-]+\/file$/.test(a.url)).map(a => `@font-face{font-family:"${a.fontFamily}";src:url("${a.url}");font-display:swap}`).join('')}</style>}
@@ -115,12 +178,12 @@ export function ThemeAssetPicker({ kind, value, onChange, assets, onAssetsChange
               style={value === asset.id ? { outline: '2px solid var(--bytelight-accent)', outlineOffset: '-1px' } : undefined}>
               <button type="button" onClick={async () => {
                 setPending(true); setError('');
-                try { await choose(asset); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not select this asset.'); }
+                try { await choose(asset); if ((kind as string) === 'image') setOpen(false); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Could not select this asset.'); }
                 finally { setPending(false); }
               }} disabled={pending}
                 aria-label={`Use ${asset.name}`} aria-pressed={value === asset.id}
                 className="block w-full overflow-hidden rounded-lg text-left disabled:opacity-50">
-                {kind === 'image' ? (
+                {(kind as string) === 'image' ? (
                   <div className="flex h-16 items-center justify-center overflow-hidden"
                     style={{ backgroundImage: 'conic-gradient(#8883 25%,transparent 0 50%,#8883 0 75%,transparent 0)', backgroundSize: '12px 12px' }}>
                     <img src={asset.url} alt="" className="h-full w-full object-contain" loading="lazy" />
