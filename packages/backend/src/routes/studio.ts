@@ -42,6 +42,7 @@ import {
 import { getOpenArtCatalog, type OpenArtMedia } from '../services/openart-catalog.js';
 import { resolveCreateLook } from '../services/spellbook-store.js';
 import { lookLine } from '../services/spellbook.js';
+import { sendPictureFile } from '../services/image-thumbs.js';
 
 const router = Router();
 
@@ -317,12 +318,12 @@ router.delete('/studio/refs/:subject/:filename', async (req, res) => {
   }
 });
 
-router.get('/studio/refs/:subject/:filename', (req, res) => {
+router.get('/studio/refs/:subject/:filename', async (req, res) => {
   const subject = String(req.params.subject).toLowerCase();
   if (!isValidSubject(subject)) { res.status(404).end(); return; }
   const file = join(REFS_DIR, subject, basename(req.params.filename));
   if (!existsSync(file)) { res.status(404).end(); return; }
-  res.sendFile(file);
+  await sendPictureFile(req, res, file);
 });
 
 router.post('/studio/one-off-refs', upload.single('file'), async (req, res) => {
@@ -416,7 +417,7 @@ router.delete('/studio/gallery/:filename', async (req, res) => {
   }
 });
 
-router.get('/studio/gallery/:filename', (req, res) => {
+router.get('/studio/gallery/:filename', async (req, res) => {
   const file = join(GALLERY_DIR, basename(req.params.filename));
   if (!existsSync(file)) { res.status(404).end(); return; }
   // The phone asks for ?download=1 when she holds a picture to save it.
@@ -427,7 +428,8 @@ router.get('/studio/gallery/:filename', (req, res) => {
     const name = basename(file).replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '');
     res.setHeader('Content-Disposition', `attachment; filename="${name}"`);
   }
-  res.sendFile(file);
+  // A small copy when the grid or a rail asks for one (?w=); a save never gets one.
+  await sendPictureFile(req, res, file);
 });
 
 // ─── Generate (async job pattern) ────────────────────────────────────

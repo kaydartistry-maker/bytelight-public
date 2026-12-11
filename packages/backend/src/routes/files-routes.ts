@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import { getDb } from '../services/db.js';
 import { saveFile, getFile, deleteFile, listFiles } from '../services/files.js';
 import { referencedFileIds } from '../services/file-references.js';
+import { sendPictureFile } from '../services/image-thumbs.js';
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -110,7 +111,7 @@ export function createFilesRoutes(): Router {
   });
 
   // File download
-  router.get('/files/:id', (req, res) => {
+  router.get('/files/:id', async (req, res) => {
     try {
       const file = getFile(req.params.id);
       if (!file) {
@@ -138,6 +139,12 @@ export function createFilesRoutes(): Router {
           'Content-Disposition',
           `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`,
         );
+      }
+      // Chat bubbles ask for a small copy (?w=); sendPictureFile sends the
+      // original for saves, non-pictures and anything it can't shrink.
+      if (file.mimeType.startsWith('image/')) {
+        await sendPictureFile(req, res, file.path);
+        return;
       }
       res.sendFile(file.path);
     } catch (error) {
