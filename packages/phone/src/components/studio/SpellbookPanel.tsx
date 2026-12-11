@@ -33,6 +33,7 @@ import {
 import { SpellbookLooks } from './spellbook/SpellbookLooks';
 import { SpellbookVaults } from './spellbook/SpellbookVaults';
 import { RefPickChip, refRoleTitle } from './RefPickChip';
+import { LookTile } from './GenerationControls';
 import { cycleRefPick, refRole } from './ref-picks';
 
 interface Result { spell: Spell; prompt: string; promptNoNames: string; cast: string[]; settings: string[]; jobId: string }
@@ -76,6 +77,7 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
   // Casting
   const [castSpell, setCastSpell] = useState<Spell | null>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [lookOpen, setLookOpen] = useState(false);
   const [preview, setPreview] = useState('');
   const [cast, setCast] = useState<string[]>(readLastCast);
   // Settings / props: drawers sent as the place or things, never a seat.
@@ -533,16 +535,46 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
           </div>
         </div>
 
-        <div ref={lookRef}>
-          <span className={label}>Look</span>
-          <div className="mb-4 flex flex-wrap gap-1.5">
-            {looks.map((l) => (
-              <button key={l.id} type="button" disabled={busy} onClick={() => setLook(l.id)} className={cn(chip((look || defaultLookId) === l.id), 'rounded-xl')} style={chipStyle((look || defaultLookId) === l.id)}>
-                {l.favorite ? '★ ' : ''}{l.name}{l.isDefault ? ' · default' : ''}
-              </button>
-            ))}
-            <button type="button" onClick={() => { setLooksStart('new'); setView('looks'); }} className={cn(chip(false), 'rounded-xl')}><Plus className="inline h-3.5 w-3.5" /> New look</button>
-          </div>
+        <div ref={lookRef} className="mb-4">
+          {(() => {
+            const current = looks.find((l) => l.id === (look || defaultLookId));
+            const favs = looks.filter((l) => l.favorite);
+            return (
+              <>
+                <div className="flex items-center justify-between">
+                  <span className={cn(label, 'mb-0')}>Look</span>
+                  <button type="button" disabled={busy} onClick={() => setLookOpen((o) => !o)} aria-expanded={lookOpen}
+                    className={cn('flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors', current ? '' : cn(colors.panelBorder, colors.textMuted))}
+                    style={current ? { borderColor: colors.accent, color: colors.accent } : undefined}>
+                    <Palette className="h-3 w-3" />{current?.name || 'Look'}
+                  </button>
+                </div>
+                {lookOpen && (
+                  <div className="mt-2 space-y-2">
+                    {favs.length > 0 && (
+                      <div>
+                        <div className={cn('mb-1 text-[10px] font-semibold uppercase tracking-[0.14em]', colors.textMuted)}>Favorites</div>
+                        <div className="flex gap-2 overflow-x-auto pb-1">
+                          {favs.map((l) => <LookTile key={l.id} look={l} selected={(look || defaultLookId) === l.id} accent={colors.accent} colors={colors} onPick={() => { setLook(l.id); setLookOpen(false); }} />)}
+                        </div>
+                      </div>
+                    )}
+                    <div>
+                      <div className={cn('mb-1 text-[10px] font-semibold uppercase tracking-[0.14em]', colors.textMuted)}>All looks</div>
+                      <div className="flex gap-2 overflow-x-auto pb-1">
+                        {looks.map((l) => <LookTile key={l.id} look={l} selected={(look || defaultLookId) === l.id} accent={colors.accent} colors={colors} onPick={() => { setLook(l.id); setLookOpen(false); }} />)}
+                        <button type="button" onClick={() => { setLooksStart('new'); setView('looks'); }}
+                          className={cn('flex w-16 shrink-0 flex-col items-center gap-1 text-[11px] leading-tight', colors.textMuted)}>
+                          <span className={cn('flex h-14 w-14 items-center justify-center rounded-xl border-2 border-dashed', colors.panelBorder)}><Plus className="h-4 w-4" /></span>
+                          <span>New look</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </>
+            );
+          })()}
         </div>
 
         <button type="button" onClick={() => setMoreOpen((o) => !o)} className={cn('mb-3 text-sm', colors.textMuted)}>

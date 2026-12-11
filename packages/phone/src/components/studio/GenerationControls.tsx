@@ -88,9 +88,10 @@ function useCreateLooks(refreshKey: unknown): Look[] {
   return looks;
 }
 
-function LookTile({ look, selected, accent, colors, onPick }: {
+/** One look as a little picture tile. Create's look picker and the Spellbook's share it. */
+export function LookTile({ look, selected, accent, colors, onPick }: {
   look: Look | null; selected: boolean; accent: string;
-  colors: GenerationControlsProps['colors']; onPick: () => void;
+  colors: { panelBorder: string; textMuted: string }; onPick: () => void;
 }) {
   const thumb = look?.imageUrls?.[0];
   return (
