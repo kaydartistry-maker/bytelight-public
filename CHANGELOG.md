@@ -6,6 +6,13 @@ byte-light is a fork of [Resonant](https://github.com/codependentai/resonant), t
 
 ---
 
+## 2026-12-11 (part two) — glass borders, button clicks, a picture library, Face transplant and Smash & Mash
+
+- **Glass borders.** The glass edge can be solid, dashed, dotted or double, and a texture can blend into the glass with a blend mode of your choice. A **border picture** can be laid along the glass edges like a frame; Reset keeps it, and shared `.bllook` files carry it (plus the new border and blend settings). The frame never moves floating buttons or menus.
+- **Theme picture library.** Pictures for the glass texture and border live in one library (`/api/theme-assets`, files in `data/theme-assets`, no migration) with size and count quotas, and a picture the synced setup still uses can't be deleted. The pickers show one small square of the current pick with Change, Upload and Clear; the library grid opens on tap.
+- **Button clicks** (Settings > You > Sounds). Twelve click sounds to choose from, tap one to hear it. **Off until you turn it on**; the House sounds switch above it silences everything.
+- **Spellbook, Face transplant and Smash & Mash.** On the drop screen, besides Cast it: **Face transplant** keeps the dropped picture (pose, art style, makeup, hair, background) and paints up to three chosen faces into it, from your drawers or a one-off upload, with an optional who-goes-where line and extra edits; **Smash & Mash** blends two pictures into one new one. Neither wears a look, and the result takes the dropped picture's shape.
+
 ## 2026-12-11 — Studio looks and drawer words, slash commands, GIFs, small pictures
 
 - **Studio, words for a drawer** (migration 063). Each reference drawer can hold a short written description. In Create, a cast person can be sent as words instead of photos: their description goes under the scene and their pictures stay home.
