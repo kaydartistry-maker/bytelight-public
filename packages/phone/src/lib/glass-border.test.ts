@@ -18,3 +18,10 @@ test('glass border preserves patterned border styles',()=>{
  assert.match(dotted,/border-style:dotted!important/);
  assert.equal(buildGlassBorderCss({borderTexture:'https://example.com/x.png'}),'');
 });
+
+test('the frame never overrides a surface that is absolute, fixed or sticky',()=>{
+ const css=buildGlassBorderCss({borderTexture:'data:image/png;base64,AAAA'});
+ assert.match(css,/^@layer base\{:where\(/);
+ const unlayered=css.replace(/^@layer base\{[^}]*\}\}/,'');
+ assert.doesNotMatch(unlayered,/position:relative/);
+});

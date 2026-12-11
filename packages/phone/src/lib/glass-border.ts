@@ -14,6 +14,9 @@ export function buildGlassBorderCss(glass?:GlassSettings):string {
  const scale=bounded(glass?.borderTextureScale,100,10,400);
  const style=glass?.borderStyle==='dashed'||glass?.borderStyle==='dotted'||glass?.borderStyle==='double'?glass.borderStyle:'solid';
  const colour=style==='solid'?'border-color:transparent!important;':'';
- return `:where(${surfaces}){position:relative}`+`${surfaces}{isolation:isolate;${colour}border-style:${style}!important}`+
+ // The anchor for the frame goes in Tailwind's base layer, so a surface that is
+ // absolute, fixed or sticky (the jump-down button, menus, sheets) keeps its
+ // own position. Unlayered, it beat every position utility and moved them.
+ return `@layer base{:where(${surfaces}){position:relative}}`+`${surfaces}{isolation:isolate;${colour}border-style:${style}!important}`+
  `${surfaces}::before{content:'';position:absolute;inset:0;padding:${width}px;border-radius:inherit;pointer-events:none;z-index:0;background-image:url("${image}");background-size:${scale}%;background-position:center;background-repeat:repeat;opacity:${opacity};-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude}`;
 }
