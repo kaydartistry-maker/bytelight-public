@@ -44,6 +44,7 @@ import { AppUpdate } from "./AppUpdate";
 import { SEND_ICONS, DEFAULT_SEND_ICON_ID } from "../lib/sendIcons";
 import { Toggle } from "./Toggle";
 import { GlassCard } from "./GlassCard";
+import { SoundsCard } from "./SoundsCard";
 import { TypeCard } from "./TypeCard";
 import { ClosetCard } from "./ClosetCard";
 import { makeLogo } from "../lib/nameplate";
@@ -1217,7 +1218,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                   </TypeCard>
               </SettingsGroup>
 
-              <SettingsGroup id="you" title="You" summary="Avatar, names, send button, sticky notes" colors={colors}>
+              <SettingsGroup id="you" title="You" summary="Avatar, names, send button, sticky notes, sounds" colors={colors}>
                   {/* Your Avatar — the owner's bubble face + ring color, the
                       user-side counterpart of the companion voice avatars */}
                   <section className={cn("space-y-4 p-4 rounded-2xl border backdrop-blur-md", colors.panelBg, colors.panelBorder)}>
@@ -1495,6 +1496,8 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                       ))}
                     </div>
                   </section>
+
+                  <SoundsCard colors={colors} />
               </SettingsGroup>
 
               <SettingsGroup id="home" title="Home & Lock" summary="Lock screen, widgets, home dock" colors={colors}>

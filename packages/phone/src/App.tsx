@@ -146,6 +146,7 @@ import { pushJumpFromMessage, pushJumpFromSearch, stripPushJumpParams, type Push
 import { NookPlayerProvider } from './lib/nook-player';
 import { nookReturnTo } from './lib/library-audiobook';
 import { NookNowPlaying } from './components/NookNowPlaying';
+import { installClickSounds } from './lib/house-sounds';
 
 // A push tap that cold-started the app carries its target in the URL. Read
 // once at load and strip it, so a later reload doesn't jump again.
@@ -392,6 +393,8 @@ export default function App() {
     window.addEventListener('bytelight:open-canvas', h);
     return () => window.removeEventListener('bytelight:open-canvas', h);
   }, []);
+  // A small click on every button press, when the owner has turned clicks on. One listener for the whole house.
+  useEffect(() => installClickSounds(), []);
   const [showThreadSwitcher, setShowThreadSwitcher] = useState(false);
   const [voiceSession, setVoiceSession] = useState<{ threadId: string; threadName: string } | null>(null);
   const [voiceMinimized, setVoiceMinimized] = useState(false);
