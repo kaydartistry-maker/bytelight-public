@@ -6,6 +6,20 @@ byte-light is a fork of [Resonant](https://github.com/codependentai/resonant), t
 
 ---
 
+## 2026-12-11 — Studio looks and drawer words, slash commands, GIFs, small pictures
+
+- **Studio, words for a drawer** (migration 063). Each reference drawer can hold a short written description. In Create, a cast person can be sent as words instead of photos: their description goes under the scene and their pictures stay home.
+- **Studio, one shelf of looks.** Looks have their own place in the Studio, shared by Create, the Spellbook and chat pictures, and the default look really is the default everywhere. The Spellbook's look picker is one small chip that opens into the look tiles, like Create's.
+- **Studio, the prompt game, a preview and Enhance.** The prompt game turns a few words into three different prompts to pick from, a preview shows exactly what will be sent, and Enhance fills in the scene while leaving the style to your look.
+- **Chat pictures and looks.** A Studio setting (`image_gen.chat_wears_look`, on by default) decides whether pictures made in chat wear the default look; `sc image --look <id>|none` and the `look` field on the image tool pick per picture.
+- **Generate** stays in its working state after a tap, so one tap is one picture.
+- **Small pictures.** Gallery tiles, rails, chat bubbles and drawer pictures get a small copy (256, 480 or 768 px wide), made once and kept in `data/thumbs`; the full viewer and every save still get the original.
+- **Slash commands know their lane.** The palette reads which engine a thread really runs on. On the warm Claude lane `/clear` and `/compact` recycle the session (refused mid-reply; `/compact` says plainly it is a fresh session carrying the last stretch), `/status` and `/cost` show the lane's real numbers, `/mcp` lists the servers it launches with (names only, never a URL or key), and `/subagents` shows helper models. `/model` writes the thread's own setting. Commands that only work elsewhere say so instead of pretending.
+- **GIFs.** A GIF sent from the phone picker is opened and seen (Giphy and Tenor links only, size and time capped, every redirect hop checked before it is followed). A bubble that only mentions a GIF keeps its words, and words after a GIF link stay.
+- **Discord.** When someone's quick messages are folded into one batch, a tag in a later message still summons the companions.
+- **Library.** A chapter that opens with its own title shows it once. On a book opened to the companions, a margin note may wait on a page ahead of the reader until they get there.
+- **Status.** A late reply to a guest's turn never changes the Status widget.
+
 ## 2026-12-05 — the Familiar House, Discord pictures, hold-to-save
 
 - **The Familiar House** (migrations 057–062). A home for the household's familiars: small creatures that live in the house between visits. Each has a body that reacts (hunger, sleep, joy, calm, trust and more) on a house tick, a room of its own, care actions with reactions, and a diary. It arrives empty; move your own familiars in with `sc familiar add` (see TOOLS). There is **no neglect**: a familiar never sickens, sulks or loses trust because nobody visited; it gets on with its life and is glad when you come back.
