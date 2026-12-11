@@ -4,7 +4,7 @@
 // into the variables index.css paints with. Unset = the Slice 1 look.
 import React, { useRef, useState } from "react";
 import type { AppTheme } from "../types";
-import { GLASS_DEFAULTS, type GlassSettings, type TextureFit } from "../lib/glass";
+import { GLASS_DEFAULTS, type GlassSettings, type TextureBlend, type TextureFit } from "../lib/glass";
 import { shrinkTexture } from "../lib/texture";
 import { cn } from "../lib/utils";
 
@@ -77,6 +77,8 @@ export function GlassCard({ theme, onThemeChange, colors, accent, roundness }: P
   const opacity = g.opacity ?? GLASS_DEFAULTS.opacity;
   const blur = g.blur ?? GLASS_DEFAULTS.blur;
   const borderWidth = g.borderWidth ?? GLASS_DEFAULTS.borderWidth;
+  const borderStyle = g.borderStyle ?? GLASS_DEFAULTS.borderStyle;
+  const blend = g.textureBlend ?? GLASS_DEFAULTS.textureBlend;
   const glow = g.glow ?? GLASS_DEFAULTS.glow;
   const ink = g.ink ?? GLASS_DEFAULTS.ink;
   const frost = g.bubbleFrost ?? GLASS_DEFAULTS.bubbleFrost;
@@ -175,6 +177,17 @@ export function GlassCard({ theme, onThemeChange, colors, accent, roundness }: P
           {g.texture && (
             <>
               <Slider colors={colors} accent={accent} label="Texture strength" value={strength} shown={`${strength}%`} min={0} max={100} step={5} onChange={(n) => set({ textureStrength: n })} />
+              <label className="block space-y-1">
+                <span className={cn("text-[12px] font-semibold", colors.textMain)}>Blend style</span>
+                <select value={blend} onChange={(event) => set({ textureBlend: event.target.value as TextureBlend })}
+                  className={cn("bytelight-field w-full rounded-xl border px-3 py-2 text-sm", colors.panelBorder, colors.textMain)} aria-label="Glass texture blend style">
+                  {([
+                    ['normal','Normal'],['multiply','Multiply'],['screen','Screen'],['overlay','Overlay'],['soft-light','Soft light'],
+                    ['hard-light','Hard light'],['color-dodge','Color dodge'],['color-burn','Color burn'],['difference','Difference'],['luminosity','Luminosity'],
+                  ] as [TextureBlend, string][]).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+                <p className={cn("text-[11px]", colors.textMuted)}>How your tint mixes into the texture. Normal is how it looks today.</p>
+              </label>
               <div className="space-y-2">
                 <span className={cn("text-[12px] font-semibold", colors.textMain)}>Fit</span>
                 <div className="flex flex-wrap gap-2">
@@ -201,6 +214,16 @@ export function GlassCard({ theme, onThemeChange, colors, accent, roundness }: P
 
       <ColourRow colors={colors} pill={pill} pillStyle={pillStyle} label="Border" value={g.borderColor} onPick={(hex) => set({ borderColor: hex })} onTheme={() => set({ borderColor: null })} />
       <Slider colors={colors} accent={accent} label="Border thickness" value={borderWidth} shown={borderWidth === 0 ? "None" : `${borderWidth}px`} min={0} max={3} step={0.5} onChange={(n) => set({ borderWidth: n })} />
+      <div className="space-y-2">
+        <span className={cn("text-[12px] font-semibold", colors.textMain)}>Border style</span>
+        <div className="flex flex-wrap gap-2">
+          {(['solid', 'dashed', 'dotted', 'double'] as const).map((style) => (
+            <button key={style} type="button" onClick={() => set({ borderStyle: style })} className={pill(borderStyle === style)} style={pillStyle(borderStyle === style)}>
+              {style[0].toUpperCase() + style.slice(1)}
+            </button>
+          ))}
+        </div>
+      </div>
       <Slider colors={colors} accent={accent} label="Glow" value={glow} shown={glow === 0 ? "Off" : `${glow}%`} min={0} max={100} step={5} onChange={(n) => set({ glow: n })} />
       <Slider
         colors={colors}

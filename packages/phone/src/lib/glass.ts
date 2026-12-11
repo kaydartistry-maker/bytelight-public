@@ -11,12 +11,17 @@ import { contrastTextColor, flattenOver } from './theme';
 
 export type GlassInk = 'auto' | 'theme' | string; // a hex is her own pick
 
+export type GlassBorderStyle = 'solid' | 'dashed' | 'dotted' | 'double';
+export type TextureBlend = 'normal' | 'multiply' | 'screen' | 'overlay' | 'soft-light' | 'hard-light' | 'color-dodge' | 'color-burn' | 'difference' | 'luminosity';
+export const TEXTURE_BLENDS: readonly TextureBlend[] = ['normal', 'multiply', 'screen', 'overlay', 'soft-light', 'hard-light', 'color-dodge', 'color-burn', 'difference', 'luminosity'];
+
 export interface GlassSettings {
   tint?: string | null;        // hex; null/undefined = the theme's panel colour
   opacity?: number;            // 0-100, how much tint (100 = solid)
   blur?: number;               // 0-24 px frost on the big surfaces (never bubbles)
   borderColor?: string | null; // hex; null = the theme's hairline
   borderWidth?: number;        // 0-3 px
+  borderStyle?: GlassBorderStyle; // chrome only, never bubbles; unset = solid
   glow?: number;               // 0-100, light around every glass edge
   ink?: GlassInk;              // text on glass
   bubbleFrost?: 'plain' | 'painted';
@@ -25,6 +30,7 @@ export interface GlassSettings {
   texture?: string | null;     // her uploaded image (shrunk), a data URL
   textureStrength?: number;    // 0-100, how strongly the texture shows
   textureFit?: TextureFit;
+  textureBlend?: TextureBlend; // how her tint mixes into the texture; unset = normal
 }
 
 // How the texture sits on surfaces (The operator: One sheet by default).
@@ -43,6 +49,8 @@ export const GLASS_DEFAULTS = {
   mode: 'colour' as const,
   textureStrength: 100,
   textureFit: 'sheet' as TextureFit,
+  borderStyle: 'solid' as GlassBorderStyle,
+  textureBlend: 'normal' as TextureBlend,
 };
 
 /** Texture is showing only in Texture mode AND with an image uploaded. */
@@ -53,9 +61,10 @@ export function textureOn(g: GlassSettings | undefined): boolean {
 /** The CSS for how her texture sits, per Fit. */
 export function textureFitVars(g: GlassSettings | undefined): Record<string, string> {
   const fit = g?.textureFit === 'fill' || g?.textureFit === 'tile' ? g.textureFit : GLASS_DEFAULTS.textureFit;
-  if (fit === 'tile') return { '--bl-tex-size': '180px auto', '--bl-tex-repeat': 'repeat', '--bl-tex-attach': 'scroll' };
-  if (fit === 'fill') return { '--bl-tex-size': 'cover', '--bl-tex-repeat': 'no-repeat', '--bl-tex-attach': 'scroll' };
-  return { '--bl-tex-size': 'cover', '--bl-tex-repeat': 'no-repeat', '--bl-tex-attach': 'fixed' };
+  const blend = TEXTURE_BLENDS.includes(g?.textureBlend as TextureBlend) ? g!.textureBlend! : GLASS_DEFAULTS.textureBlend;
+  if (fit === 'tile') return { '--bl-tex-size': '180px auto', '--bl-tex-repeat': 'repeat', '--bl-tex-attach': 'scroll', '--bl-tex-blend': blend };
+  if (fit === 'fill') return { '--bl-tex-size': 'cover', '--bl-tex-repeat': 'no-repeat', '--bl-tex-attach': 'scroll', '--bl-tex-blend': blend };
+  return { '--bl-tex-size': 'cover', '--bl-tex-repeat': 'no-repeat', '--bl-tex-attach': 'fixed', '--bl-tex-blend': blend };
 }
 
 /** Texture strength as a 0-1 alpha for baking (lib/texture.ts). */
@@ -87,6 +96,8 @@ export function glassVars(g: GlassSettings | undefined, t: GlassInputs): Record<
   const borderWidth = clamp(s.borderWidth, 0, 3, GLASS_DEFAULTS.borderWidth);
   const glow = Math.round(clamp(s.glow, 0, 100, GLASS_DEFAULTS.glow));
   const border = isHex(s.borderColor) ? s.borderColor : t.hairline;
+  const borderStyle: GlassBorderStyle = s.borderStyle === 'dashed' || s.borderStyle === 'dotted' || s.borderStyle === 'double'
+    ? s.borderStyle : GLASS_DEFAULTS.borderStyle;
   const glowColor = isHex(s.borderColor) ? s.borderColor : t.accent;
 
   // Text on glass. 'theme' = the theme's own text. A hex = hers. 'auto' = the
@@ -104,6 +115,7 @@ export function glassVars(g: GlassSettings | undefined, t: GlassInputs): Record<
     '--bl-glass': `color-mix(in srgb, ${tint} ${opacity}%, transparent)`,
     '--bl-glass-border': border,
     '--bl-glass-border-width': `${borderWidth}px`,
+    '--bl-glass-border-style': borderStyle,
     '--bl-glass-ink': ink,
     // Frost 0 still paints a (zero) filter, never 'none': on an Android web
     // view dropping the filter entirely also dropped the tint (Nov 21, Opacity

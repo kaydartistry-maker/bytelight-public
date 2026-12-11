@@ -1560,6 +1560,10 @@ h1, h2, h3, .micro-label {
   border-color: var(--bl-glass-border) !important;
   border-width: var(--bl-glass-border-width) !important;
 }
+/* Her border style belongs to the chrome, never the message bubbles. */
+:is(.bytelight-theme-panel,.bytelight-dock,.bytelight-dock-tile,.bytelight-app-tile,.bytelight-glass-button,.bytelight-app-label,.bytelight-field,.bytelight-composer):not(:where(.bytelight-message-bubble,.bytelight-theme-user-bubble,.bytelight-theme-comp-bubble,[data-appearance-bubble])) {
+  border-style: var(--bl-glass-border-style, solid) !important;
+}
 
 /* One frost, the dock's (The operator: "the rest of the house follow 72% plus
    blur"). Big surfaces only. Tiles and labels sit on the already-frosted dock,
@@ -1709,6 +1713,7 @@ html.bl-tex .bytelight-glass-chip {
   background-position: center, center !important;
   background-repeat: no-repeat, var(--bl-tex-repeat) !important;
   background-attachment: scroll, var(--bl-tex-attach) !important;
+  background-blend-mode: var(--bl-tex-blend, normal), normal !important;
 }
 
 /* Texture AND painted frost on bubbles/chips: tint, then texture, then the
@@ -1725,6 +1730,7 @@ html.bl-tex.bl-frost-painted .bytelight-glass-chip {
   background-position: center, center, center !important;
   background-repeat: no-repeat, var(--bl-tex-repeat), no-repeat !important;
   background-attachment: scroll, var(--bl-tex-attach), fixed !important;
+  background-blend-mode: var(--bl-tex-blend, normal), normal, normal !important;
 }
 
 /* ═══ TYPE — Slice 4 (Nov 21) ═════════════════════════════════════════

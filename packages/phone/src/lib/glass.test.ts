@@ -65,7 +65,7 @@ test('texture shows only in Texture mode with a real image', () => {
 });
 
 test('fit: One sheet is the default and pins to the screen; tile repeats; fill covers each surface', () => {
-  assert.deepEqual(textureFitVars(undefined), { '--bl-tex-size': 'cover', '--bl-tex-repeat': 'no-repeat', '--bl-tex-attach': 'fixed' });
+  assert.deepEqual(textureFitVars(undefined), { '--bl-tex-size': 'cover', '--bl-tex-repeat': 'no-repeat', '--bl-tex-attach': 'fixed', '--bl-tex-blend': 'normal' });
   assert.equal(textureFitVars({ textureFit: 'tile' })['--bl-tex-repeat'], 'repeat');
   assert.equal(textureFitVars({ textureFit: 'fill' })['--bl-tex-attach'], 'scroll');
   assert.equal(textureFitVars({ textureFit: 'nonsense' as never })['--bl-tex-attach'], 'fixed');
@@ -76,4 +76,19 @@ test('texture strength becomes a clamped alpha, full strength by default', () =>
   assert.equal(textureAlpha({ textureStrength: 40 }), 0.4);
   assert.equal(textureAlpha({ textureStrength: 400 }), 1);
   assert.equal(textureAlpha({ textureStrength: -5 }), 0);
+});
+
+test('blend style: unset is normal, a known mode passes through, anything else falls back to normal', () => {
+  assert.equal(textureFitVars(undefined)['--bl-tex-blend'], 'normal');
+  assert.equal(textureFitVars({ textureBlend: 'multiply' })['--bl-tex-blend'], 'multiply');
+  assert.equal(textureFitVars({ textureFit: 'tile', textureBlend: 'soft-light' })['--bl-tex-blend'], 'soft-light');
+  assert.equal(textureFitVars({ textureBlend: 'nonsense' as never })['--bl-tex-blend'], 'normal');
+});
+
+test('border style: unset is solid, the three others pass through, anything else is solid', () => {
+  assert.equal(glassVars(undefined, theme)['--bl-glass-border-style'], 'solid');
+  for (const style of ['dashed', 'dotted', 'double'] as const) {
+    assert.equal(glassVars({ borderStyle: style }, theme)['--bl-glass-border-style'], style);
+  }
+  assert.equal(glassVars({ borderStyle: 'wavy' as never }, theme)['--bl-glass-border-style'], 'solid');
 });
