@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronDown, TreePine, Users } from 'lucide-react';
 import { ThemeConfig } from '../lib/theme';
 import { cn, parseInlineMarkdown } from '../lib/utils';
 import { splitWhispers } from '../lib/whisper-lines';
-import { splitMessageVoices } from '../lib/voices';
+import { railVoiceSections } from '../lib/rail-voices';
 import { apiFetch, markRead } from '../bytelight';
 import { normalizeCompanionRows } from '../lib/companion-row';
 
@@ -380,7 +380,9 @@ export function TreehouseApp({ themeConfig, themeMode, onClose, userAvatar, user
                 // Run the same splitter the Messages view uses so each voice
                 // gets its own card and face rather than all three piling
                 // into one block with the headers left as inline bold text.
-                const sections = splitMessageVoices(
+                // The house writes its headers inline (`**Name —** words`), so read
+                // them the way the chat bubble does, not only whole-line headers.
+                const sections = railVoiceSections(
                   {
                     direction: 'outbound',
                     companionSlug: msg.companion_slug || undefined,
@@ -389,7 +391,8 @@ export function TreehouseApp({ themeConfig, themeMode, onClose, userAvatar, user
                   companions,
                 );
 
-                if (!sections || sections.length === 0) {
+                // Nobody named and no known face (e.g. a remote seat): keep the old card, named from the stamp.
+                if (!sections || sections.length === 0 || (sections.length === 1 && !sections[0].voice)) {
                   const slug = msg.companion_slug;
                   return renderCard({
                     key: msg.id,
