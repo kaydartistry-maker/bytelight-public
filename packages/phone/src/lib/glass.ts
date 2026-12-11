@@ -34,6 +34,7 @@ export interface GlassSettings {
   textureStrength?: number;    // 0-100, how strongly the texture shows
   textureFit?: TextureFit;
   textureBlend?: TextureBlend; // how her tint mixes into the texture; unset = normal
+  textureAssetId?: string;     // a picture from her library; wins over the one-off texture
 }
 
 // How the texture sits on surfaces (The operator: One sheet by default).
@@ -57,8 +58,21 @@ export const GLASS_DEFAULTS = {
 };
 
 /** Texture is showing only in Texture mode AND with an image uploaded. */
+const ASSET_ID = /^[A-Za-z0-9_-]{1,128}$/;
+
 export function textureOn(g: GlassSettings | undefined): boolean {
-  return (g?.mode ?? GLASS_DEFAULTS.mode) === 'texture' && typeof g?.texture === 'string' && g.texture.startsWith('data:image/');
+  if ((g?.mode ?? GLASS_DEFAULTS.mode) !== 'texture') return false;
+  return (typeof g?.texture === 'string' && g.texture.startsWith('data:image/'))
+    || (typeof g?.textureAssetId === 'string' && ASSET_ID.test(g.textureAssetId));
+}
+
+/** Where her texture comes from: a library picture first, else the one-off upload. */
+export function textureSource(g: GlassSettings | undefined): string | null {
+  if (!textureOn(g)) return null;
+  if (typeof g?.textureAssetId === 'string' && ASSET_ID.test(g.textureAssetId)) {
+    return `/api/theme-assets/${encodeURIComponent(g.textureAssetId)}/file`;
+  }
+  return g?.texture || null;
 }
 
 /** The CSS for how her texture sits, per Fit. */

@@ -72,7 +72,7 @@ import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 
 import { THEMES, contrastTextColor, resolveThemeColors, themeRadiusPx, shapeVarsFor, activeThemeFor, textOverrideColors, TYPOGRAPHY_PRESETS, fontStack, monoStack } from './lib/theme';
-import { glassVars, textureAlpha, textureFitVars, textureOn } from './lib/glass';
+import { glassVars, textureAlpha, textureFitVars, textureSource } from './lib/glass';
 import { buildGlassBorderCss } from './lib/glass-border';
 import { bakeTexture } from './lib/texture';
 import { effectiveType, typeVars } from './lib/fonts';
@@ -237,8 +237,7 @@ function AppBackground({ theme }: { theme: AppTheme }) {
   // Her glass texture (Slice 3): baked once at her strength and shared by
   // every glass surface through --bl-tex-image; html.bl-tex switches the
   // texture rules in index.css on. Fit sets size / repeat / attachment.
-  const texOn = textureOn(theme.glass);
-  const texSrc = texOn ? theme.glass!.texture! : null;
+  const texSrc = textureSource(theme.glass);
   const texAlpha = textureAlpha(theme.glass);
   const texFit = theme.glass?.textureFit;
   useEffect(() => {

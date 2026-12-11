@@ -17,6 +17,7 @@ import ccRoutes from './cc-routes.js';
 import { createPreferencesRoutes } from './preferences-routes.js';
 import { createProfilesRoutes } from './profiles-routes.js';
 import { createAppSettingsRoutes } from './app-settings-routes.js';
+import { createThemeAssetsRoutes } from './theme-assets-routes.js';
 import { createCompanionSettingsRoutes } from './companion-settings-routes.js';
 import { createRoomsRoutes } from './rooms-routes.js';
 import { createChatRoutes } from './chat-routes.js';
@@ -112,6 +113,8 @@ router.use(createProfilesRoutes());
 // App-settings sync (Slice 8): the phone's look, house settings, fonts and
 // Closet across devices. Behind authMiddleware above, beside its neighbours.
 router.use(createAppSettingsRoutes());
+// The picture library her glass picks from (theme-assets-routes.ts).
+router.use(createThemeAssetsRoutes());
 // Companion settings — thread-override routes powering the chat-header
 // model pill (Slice 5a resurrection). Tag position: directly after
 // createPreferencesRoutes(), after authMiddleware above

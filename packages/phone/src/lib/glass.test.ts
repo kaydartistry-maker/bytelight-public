@@ -1,7 +1,7 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { glassVars, textureAlpha, textureFitVars, textureOn } from './glass.js';
+import { glassVars, textureAlpha, textureFitVars, textureOn, textureSource } from './glass.js';
 
 const theme = {
   panel: 'rgba(24, 24, 27, 0.95)',
@@ -91,4 +91,13 @@ test('border style: unset is solid, the three others pass through, anything else
     assert.equal(glassVars({ borderStyle: style }, theme)['--bl-glass-border-style'], style);
   }
   assert.equal(glassVars({ borderStyle: 'wavy' as never }, theme)['--bl-glass-border-style'], 'solid');
+});
+
+test('texture source: a library picture wins over the one-off upload, and only in Texture mode', () => {
+  const oneOff = 'data:image/png;base64,AAAA';
+  assert.equal(textureSource({ mode: 'texture', texture: oneOff }), oneOff);
+  assert.equal(textureSource({ mode: 'texture', texture: oneOff, textureAssetId: 'opal-1' }), '/api/theme-assets/opal-1/file');
+  assert.equal(textureSource({ mode: 'colour', textureAssetId: 'opal-1' }), null);
+  assert.equal(textureSource({ mode: 'texture', textureAssetId: '../evil' }), null);
+  assert.equal(textureOn({ mode: 'texture', textureAssetId: 'opal-1' }), true);
 });

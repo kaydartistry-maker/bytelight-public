@@ -2,10 +2,11 @@
 // Her Glass card (Slice 2): the controls for the one glass every surface in
 // the house is made of. Each control writes theme.glass; lib/glass.ts turns it
 // into the variables index.css paints with. Unset = the Slice 1 look.
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import type { AppTheme } from "../types";
 import { GLASS_DEFAULTS, type GlassSettings, type TextureBlend, type TextureFit } from "../lib/glass";
-import { shrinkTexture } from "../lib/texture";
+import { listThemeAssets, type ThemeAsset } from "../bytelight/theme-assets";
+import { ThemeAssetPicker } from "./ThemeAssetPicker";
 import { cn } from "../lib/utils";
 
 type Colors = { panelBorder: string; textMain: string; textMuted: string; accentText: string };
@@ -67,12 +68,6 @@ const ColourRow = ({ colors, pill, pillStyle, label, value, onPick, onTheme }: {
 export function GlassCard({ theme, onThemeChange, colors, accent, roundness }: Props) {
   const g: GlassSettings = theme.glass || {};
   const set = (patch: Partial<GlassSettings>) => onThemeChange({ glass: { ...g, ...patch } });
-  // The texture upload finishes after a FileReader + shrink, so it reads the
-  // glass as it is THEN, not as it was when she tapped Upload: a slider moved
-  // while the image was loading must not be undone when the image lands.
-  const latestGlass = useRef(g);
-  latestGlass.current = g;
-  const setLatest = (patch: Partial<GlassSettings>) => onThemeChange({ glass: { ...latestGlass.current, ...patch } });
 
   const opacity = g.opacity ?? GLASS_DEFAULTS.opacity;
   const blur = g.blur ?? GLASS_DEFAULTS.blur;
@@ -87,67 +82,20 @@ export function GlassCard({ theme, onThemeChange, colors, accent, roundness }: P
   const textured = mode === "texture";
   const strength = g.textureStrength ?? GLASS_DEFAULTS.textureStrength;
   const fit = g.textureFit ?? GLASS_DEFAULTS.textureFit;
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [texBusy, setTexBusy] = useState(false);
-  const [texError, setTexError] = useState<string | null>(null);
+  const hasTexture = Boolean(g.textureAssetId || g.texture);
 
-  // Her border picture: the same read-then-shrink as the texture, laid along the edges.
-  const borderFileRef = useRef<HTMLInputElement>(null);
-  const [borderBusy, setBorderBusy] = useState(false);
-  const [borderError, setBorderError] = useState<string | null>(null);
-  const onBorderFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setBorderError("That isn't an image. Try a PNG, JPG or WebP.");
-      return;
-    }
-    setBorderError(null);
-    setBorderBusy(true);
-    const reader = new FileReader();
-    reader.onload = () => {
-      const raw = typeof reader.result === "string" ? reader.result : "";
-      void shrinkTexture(raw).then((small) => {
-        setBorderBusy(false);
-        if (!small) { setBorderError("Couldn't read that image. Try another one."); return; }
-        // A border picture needs a border to sit in: at least 1px, so it shows.
-        const width = latestGlass.current.borderWidth ?? GLASS_DEFAULTS.borderWidth;
-        setLatest({ borderTexture: small, borderWidth: Math.max(1, width) });
-      });
-    };
-    reader.onerror = () => {
-      setBorderBusy(false);
-      setBorderError("Couldn't read that image. Try another one.");
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const onTextureFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setTexError("That isn't an image. Try a PNG, JPG or WebP.");
-      return;
-    }
-    setTexError(null);
-    setTexBusy(true);
-    const reader = new FileReader();
-    reader.onload = () => {
-      const raw = typeof reader.result === "string" ? reader.result : "";
-      void shrinkTexture(raw).then((small) => {
-        setTexBusy(false);
-        if (small) setLatest({ texture: small, mode: "texture" });
-        else setTexError("Couldn't read that image. Try another one.");
-      });
-    };
-    reader.onerror = () => {
-      setTexBusy(false);
-      setTexError("Couldn't read that image. Try another one.");
-    };
-    reader.readAsDataURL(file);
-  };
+  // Her picture library: one grid for the texture and the border picture.
+  const [library, setLibrary] = useState<ThemeAsset[]>([]);
+  const [libraryError, setLibraryError] = useState("");
+  useEffect(() => {
+    let active = true;
+    void listThemeAssets()
+      .then((items) => { if (active) setLibrary(items); })
+      .catch(() => { if (active) setLibraryError("Couldn't load your pictures. Close Settings and open it again to retry."); });
+    return () => { active = false; };
+  }, []);
+  // Pictures the glass is using right now can't be deleted from the grid.
+  const inUse = [g.textureAssetId, g.borderTextureAssetId].filter((id): id is string => Boolean(id));
 
   const pill = (on: boolean) =>
     cn(
@@ -174,39 +122,34 @@ export function GlassCard({ theme, onThemeChange, colors, accent, roundness }: P
 
       {textured && (
         <div className="space-y-3">
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onTextureFile} />
-          {g.texture ? (
+          <ThemeAssetPicker
+            kind="image"
+            label="Your pictures"
+            value={g.textureAssetId}
+            assets={library}
+            onAssetsChange={setLibrary}
+            colors={colors}
+            protectedIds={inUse}
+            onChange={(textureAssetId) => set({ textureAssetId, texture: textureAssetId ? undefined : g.texture, mode: textureAssetId || g.texture ? "texture" : "colour" })}
+          />
+          <p className={cn("text-[11px]", colors.textMuted)}>
+            Stained glass, opal, marble, anything. Tap one to use it; every card, bubble, chip and the dock will be made of it.
+          </p>
+          {g.texture && !g.textureAssetId && (
             <div className="flex items-center gap-3">
               <span
                 className={cn("block h-14 w-14 shrink-0 rounded-xl border bg-cover bg-center", colors.panelBorder)}
                 style={{ backgroundImage: `url("${g.texture}")` }}
-                aria-label="Your texture"
+                aria-label="Your earlier texture"
               />
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => fileRef.current?.click()} className={pill(false)} disabled={texBusy}>
-                  {texBusy ? "Loading…" : "Replace"}
-                </button>
+              <div className="space-y-1">
+                <p className={cn("text-[11px]", colors.textMuted)}>Your earlier texture is still on. Pick one from the grid to replace it.</p>
                 <button type="button" onClick={() => set({ texture: null, mode: "colour" })} className={pill(false)}>Remove</button>
               </div>
             </div>
-          ) : (
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                disabled={texBusy}
-                className="bytelight-on-accent w-full rounded-xl px-4 py-2.5 text-[12px] font-bold"
-                style={{ background: accent }}
-              >
-                {texBusy ? "Loading…" : "Upload a texture"}
-              </button>
-              <p className={cn("text-[11px]", colors.textMuted)}>
-                Stained glass, opal, marble, anything. Every card, bubble, chip and the dock will be made of it.
-              </p>
-            </div>
           )}
-          {texError && <p className="text-[11px] text-red-400">{texError}</p>}
-          {g.texture && (
+          {libraryError && <p className="text-[11px] text-red-400">{libraryError}</p>}
+          {hasTexture && (
             <>
               <Slider colors={colors} accent={accent} label="Texture strength" value={strength} shown={`${strength}%`} min={0} max={100} step={5} onChange={(n) => set({ textureStrength: n })} />
               <label className="block space-y-1">
@@ -241,7 +184,7 @@ export function GlassCard({ theme, onThemeChange, colors, accent, roundness }: P
       )}
 
       <ColourRow colors={colors} pill={pill} pillStyle={pillStyle} label="Tint" value={g.tint} onPick={(hex) => set({ tint: hex })} onTheme={() => set({ tint: null })} />
-      <Slider colors={colors} accent={accent} label={textured && g.texture ? "Tint over texture" : "Opacity"} value={opacity} shown={`${opacity}%`} min={0} max={100} step={1} onChange={(n) => set({ opacity: n })} />
+      <Slider colors={colors} accent={accent} label={textured && hasTexture ? "Tint over texture" : "Opacity"} value={opacity} shown={`${opacity}%`} min={0} max={100} step={1} onChange={(n) => set({ opacity: n })} />
       <Slider colors={colors} accent={accent} label="Frost" value={blur} shown={blur === 0 ? "Off" : `${blur}px`} min={0} max={24} step={1} onChange={(n) => set({ blur: n })} />
 
       <ColourRow colors={colors} pill={pill} pillStyle={pillStyle} label="Border" value={g.borderColor} onPick={(hex) => set({ borderColor: hex })} onTheme={() => set({ borderColor: null })} />
@@ -257,36 +200,39 @@ export function GlassCard({ theme, onThemeChange, colors, accent, roundness }: P
         </div>
       </div>
       <div className="space-y-2">
-        <span className={cn("text-[12px] font-semibold", colors.textMain)}>Border picture</span>
-        <input ref={borderFileRef} type="file" accept="image/*" className="hidden" onChange={onBorderFile} />
-        {g.borderTexture ? (
-          <>
-            <div className="flex items-center gap-3">
-              <span
-                className={cn("block h-14 w-14 shrink-0 rounded-xl border bg-cover bg-center", colors.panelBorder)}
-                style={{ backgroundImage: `url("${g.borderTexture}")` }}
-                aria-label="Your border picture"
-              />
-              <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={() => borderFileRef.current?.click()} className={pill(false)} disabled={borderBusy}>
-                  {borderBusy ? "Loading…" : "Replace"}
-                </button>
-                <button type="button" onClick={() => set({ borderTexture: null })} className={pill(false)}>Remove</button>
-              </div>
+        <ThemeAssetPicker
+          kind="image"
+          label="Border picture"
+          value={g.borderTextureAssetId}
+          assets={library}
+          onAssetsChange={setLibrary}
+          colors={colors}
+          protectedIds={inUse}
+          // A border picture needs a border to sit in: at least 1px, so it shows.
+          onChange={(borderTextureAssetId) => set({ borderTextureAssetId, borderTexture: borderTextureAssetId ? undefined : g.borderTexture, borderWidth: borderTextureAssetId ? Math.max(1, borderWidth) : borderWidth })}
+        />
+        {g.borderTexture && !g.borderTextureAssetId && (
+          <div className="flex items-center gap-3">
+            <span
+              className={cn("block h-14 w-14 shrink-0 rounded-xl border bg-cover bg-center", colors.panelBorder)}
+              style={{ backgroundImage: `url("${g.borderTexture}")` }}
+              aria-label="Your earlier border picture"
+            />
+            <div className="space-y-1">
+              <p className={cn("text-[11px]", colors.textMuted)}>Your earlier border picture is still on. Pick one from the grid to replace it.</p>
+              <button type="button" onClick={() => set({ borderTexture: null })} className={pill(false)}>Remove</button>
             </div>
+          </div>
+        )}
+        {(g.borderTextureAssetId || g.borderTexture) ? (
+          <>
             <Slider colors={colors} accent={accent} label="Border picture strength" value={g.borderTextureOpacity ?? 100} shown={`${g.borderTextureOpacity ?? 100}%`} min={0} max={100} step={5} onChange={(n) => set({ borderTextureOpacity: n })} />
             <Slider colors={colors} accent={accent} label="Border picture size" value={g.borderTextureScale ?? 100} shown={`${g.borderTextureScale ?? 100}%`} min={10} max={400} step={5} onChange={(n) => set({ borderTextureScale: n })} />
             <p className={cn("text-[11px]", colors.textMuted)}>Shows along the edges of cards, the dock, tiles and fields. Message bubbles keep their own borders. Thicker borders show more of it.</p>
           </>
         ) : (
-          <>
-            <button type="button" onClick={() => borderFileRef.current?.click()} className={pill(false)} disabled={borderBusy}>
-              {borderBusy ? "Loading…" : "Upload a border picture"}
-            </button>
-            <p className={cn("text-[11px]", colors.textMuted)}>Gold foil, glitter, holo, anything. It's laid along the glass edges like a frame.</p>
-          </>
+          <p className={cn("text-[11px]", colors.textMuted)}>Gold foil, glitter, holo, anything. Tap one and it's laid along the glass edges like a frame.</p>
         )}
-        {borderError && <p className="text-[11px] text-red-400">{borderError}</p>}
       </div>
       <Slider colors={colors} accent={accent} label="Glow" value={glow} shown={glow === 0 ? "Off" : `${glow}%`} min={0} max={100} step={5} onChange={(n) => set({ glow: n })} />
       <Slider
