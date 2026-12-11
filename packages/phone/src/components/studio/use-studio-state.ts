@@ -626,12 +626,13 @@ export function useStudioState({
       if (typeof note === 'string' && note) setNotice(note);
       if (!jobId) throw new Error('No job ID returned');
 
-      // Job submitted — the polling effect will handle completion
+      // Job submitted. The button stays in its working state from here; the
+      // polling effect turns it off when the queue empties. (It used to be
+      // reset in a finally, so for up to two seconds after a tap the button
+      // read plain "Generate" again and a second tap queued a second picture.)
       setGenerating(true);
-      return;
     } catch (err: any) {
       setError(err.message || 'Failed to generate');
-    } finally {
       setGenerating(false);
     }
   };
