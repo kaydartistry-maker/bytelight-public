@@ -73,6 +73,7 @@ import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 
 import { THEMES, contrastTextColor, resolveThemeColors, themeRadiusPx, shapeVarsFor, activeThemeFor, textOverrideColors, TYPOGRAPHY_PRESETS, fontStack, monoStack } from './lib/theme';
 import { glassVars, textureAlpha, textureFitVars, textureOn } from './lib/glass';
+import { buildGlassBorderCss } from './lib/glass-border';
 import { bakeTexture } from './lib/texture';
 import { effectiveType, typeVars } from './lib/fonts';
 import { loadUserFonts } from './lib/font-store';
@@ -1138,7 +1139,7 @@ export default function App() {
       delete themeForLocalStorage.wallpapers;
       delete themeForLocalStorage.movingPoster;
       // Her glass texture is an image too: the full theme (localforage) keeps it.
-      if (themeForLocalStorage.glass?.texture) themeForLocalStorage.glass = { ...themeForLocalStorage.glass, texture: undefined };
+      if (themeForLocalStorage.glass?.texture || themeForLocalStorage.glass?.borderTexture) themeForLocalStorage.glass = { ...themeForLocalStorage.glass, texture: undefined, borderTexture: undefined };
       localStorage.setItem('bytelight_theme', JSON.stringify(themeForLocalStorage));
     } catch (e) {}
   }, [theme, isLoaded, showSettings]);
@@ -2058,6 +2059,16 @@ export default function App() {
       else root.style.removeProperty(k);
     }
   }, [colors, theme.mode, theme.id, theme.customColors, theme.shapeRadius, theme.skin, theme.fx, theme.accentOverride, theme.accentPalette, theme.typography, theme.textOverride, theme.glass, theme.type, appSettings.fontFamily]);
+
+  // Her border texture: a picture laid along the glass edges (lib/glass-border.ts).
+  // One style tag, rewritten when the glass changes, gone when there's no picture.
+  useEffect(() => {
+    const css = buildGlassBorderCss(theme.glass);
+    let tag = document.getElementById('bl-glass-border') as HTMLStyleElement | null;
+    if (!css) { tag?.remove(); return; }
+    if (!tag) { tag = document.createElement('style'); tag.id = 'bl-glass-border'; document.head.appendChild(tag); }
+    tag.textContent = css;
+  }, [theme.glass]);
 
   // Her uploaded fonts: load from the device and register once at start.
   useEffect(() => { void loadUserFonts(); }, []);

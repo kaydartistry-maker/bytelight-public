@@ -91,6 +91,38 @@ export function GlassCard({ theme, onThemeChange, colors, accent, roundness }: P
   const [texBusy, setTexBusy] = useState(false);
   const [texError, setTexError] = useState<string | null>(null);
 
+  // Her border picture: the same read-then-shrink as the texture, laid along the edges.
+  const borderFileRef = useRef<HTMLInputElement>(null);
+  const [borderBusy, setBorderBusy] = useState(false);
+  const [borderError, setBorderError] = useState<string | null>(null);
+  const onBorderFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setBorderError("That isn't an image. Try a PNG, JPG or WebP.");
+      return;
+    }
+    setBorderError(null);
+    setBorderBusy(true);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const raw = typeof reader.result === "string" ? reader.result : "";
+      void shrinkTexture(raw).then((small) => {
+        setBorderBusy(false);
+        if (!small) { setBorderError("Couldn't read that image. Try another one."); return; }
+        // A border picture needs a border to sit in: at least 1px, so it shows.
+        const width = latestGlass.current.borderWidth ?? GLASS_DEFAULTS.borderWidth;
+        setLatest({ borderTexture: small, borderWidth: Math.max(1, width) });
+      });
+    };
+    reader.onerror = () => {
+      setBorderBusy(false);
+      setBorderError("Couldn't read that image. Try another one.");
+    };
+    reader.readAsDataURL(file);
+  };
+
   const onTextureFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -223,6 +255,38 @@ export function GlassCard({ theme, onThemeChange, colors, accent, roundness }: P
             </button>
           ))}
         </div>
+      </div>
+      <div className="space-y-2">
+        <span className={cn("text-[12px] font-semibold", colors.textMain)}>Border picture</span>
+        <input ref={borderFileRef} type="file" accept="image/*" className="hidden" onChange={onBorderFile} />
+        {g.borderTexture ? (
+          <>
+            <div className="flex items-center gap-3">
+              <span
+                className={cn("block h-14 w-14 shrink-0 rounded-xl border bg-cover bg-center", colors.panelBorder)}
+                style={{ backgroundImage: `url("${g.borderTexture}")` }}
+                aria-label="Your border picture"
+              />
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => borderFileRef.current?.click()} className={pill(false)} disabled={borderBusy}>
+                  {borderBusy ? "Loading…" : "Replace"}
+                </button>
+                <button type="button" onClick={() => set({ borderTexture: null })} className={pill(false)}>Remove</button>
+              </div>
+            </div>
+            <Slider colors={colors} accent={accent} label="Border picture strength" value={g.borderTextureOpacity ?? 100} shown={`${g.borderTextureOpacity ?? 100}%`} min={0} max={100} step={5} onChange={(n) => set({ borderTextureOpacity: n })} />
+            <Slider colors={colors} accent={accent} label="Border picture size" value={g.borderTextureScale ?? 100} shown={`${g.borderTextureScale ?? 100}%`} min={10} max={400} step={5} onChange={(n) => set({ borderTextureScale: n })} />
+            <p className={cn("text-[11px]", colors.textMuted)}>Shows along the edges of cards, the dock, tiles and fields. Message bubbles keep their own borders. Thicker borders show more of it.</p>
+          </>
+        ) : (
+          <>
+            <button type="button" onClick={() => borderFileRef.current?.click()} className={pill(false)} disabled={borderBusy}>
+              {borderBusy ? "Loading…" : "Upload a border picture"}
+            </button>
+            <p className={cn("text-[11px]", colors.textMuted)}>Gold foil, glitter, holo, anything. It's laid along the glass edges like a frame.</p>
+          </>
+        )}
+        {borderError && <p className="text-[11px] text-red-400">{borderError}</p>}
       </div>
       <Slider colors={colors} accent={accent} label="Glow" value={glow} shown={glow === 0 ? "Off" : `${glow}%`} min={0} max={100} step={5} onChange={(n) => set({ glow: n })} />
       <Slider

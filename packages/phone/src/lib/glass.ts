@@ -22,6 +22,10 @@ export interface GlassSettings {
   borderColor?: string | null; // hex; null = the theme's hairline
   borderWidth?: number;        // 0-3 px
   borderStyle?: GlassBorderStyle; // chrome only, never bubbles; unset = solid
+  borderTexture?: string | null; // her picture laid along the glass edges (shrunk data URL); chrome only, never bubbles
+  borderTextureAssetId?: string; // a picture from the library, once there is one
+  borderTextureOpacity?: number; // 0-100
+  borderTextureScale?: number;   // 10-400 %
   glow?: number;               // 0-100, light around every glass edge
   ink?: GlassInk;              // text on glass
   bubbleFrost?: 'plain' | 'painted';
