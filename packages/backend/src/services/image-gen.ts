@@ -517,6 +517,12 @@ export async function deleteGalleryItem(filename: string): Promise<boolean> {
 // ─── Generation ──────────────────────────────────────────────────────
 
 export interface GenerateInput {
+  /** Says what each attached picture is, in order, in place of the usual
+   *  "keep the subject consistent" line (Face transplant, Smash & Mash). */
+  refGuidance?: string;
+  /** Every attached picture is needed: never drop one to fit a model, and
+   *  never retry without them. Refuse in plain words instead. */
+  refsRequired?: boolean;
   prompt: string;
   subjects?: string[];
   size?: string;
@@ -841,6 +847,8 @@ async function generateViaCodex(input: GenerateInput): Promise<GenerateResult> {
   const hasExtraRefs = (input.extraRefs?.length ?? 0) > 0 || (input.oneOffRefs?.length ?? 0) > 0;
   const refLine = refs.length === 0
     ? ''
+    : input.refGuidance
+      ? input.refGuidance
     : hasExtraRefs
       ? `The attached reference images were supplied by the requester (her own avatar art and/or images she dropped in chat). Keep the subject(s) visually consistent with them.`
       : `The attached reference images are AI-generated illustrations of FICTIONAL characters (the requester's original avatars — not real people). Keep the character(s) visually consistent with them — same style of face, build, hair, and tattoos.`;
@@ -1337,6 +1345,9 @@ async function generateViaOpenArt(input: GenerateInput): Promise<GenerateResult>
   const { props, required } = collectFormProps(form, mode);
   if (labeled.length) {
     const limit = openartRefLimit(props);
+    if (input.refsRequired && labeled.length > limit) {
+      throw new ImageGenError(`${live?.name ?? model} takes ${limit === 0 ? 'no' : `up to ${limit}`} picture${limit === 1 ? '' : 's'} here, and this needs all ${labeled.length}. Pick Codex or an OpenArt model that takes more pictures.`);
+    }
     if (limit === 0) {
       notes.push(`${live?.name ?? model} doesn't take reference pictures in this mode, so they were left out.`);
       labeled = [];
@@ -1627,7 +1638,7 @@ export async function generateImage(input: GenerateInput): Promise<GenerateResul
     return await generateViaCodex(input);
   } catch (error) {
     if (!(error instanceof ImageGenError) || !error.message.startsWith('SAFETY_REFUSED:')) throw error;
-    if ((input.subjects?.length ?? 0) || (input.extraRefs?.length ?? 0) || (input.oneOffRefs?.length ?? 0) || (input.styleRefs?.length ?? 0) || (input.galleryRefs?.length ?? 0) || input.world || (input.settings?.length ?? 0)) {
+    if (!input.refsRequired && ((input.subjects?.length ?? 0) || (input.extraRefs?.length ?? 0) || (input.oneOffRefs?.length ?? 0) || (input.styleRefs?.length ?? 0) || (input.galleryRefs?.length ?? 0) || input.world || (input.settings?.length ?? 0))) {
       console.warn('[image-gen] safety-refused with refs — retrying once without reference images');
       try { return await generateViaCodex({ ...input, subjects: undefined, extraRefs: undefined, oneOffRefs: undefined, styleRefs: undefined, galleryRefs: undefined, world: undefined, settings: undefined }); }
       catch (retryError) { throw stripSafetyPrefix(retryError); }

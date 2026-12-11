@@ -7,7 +7,13 @@
 import { Router, type Response } from 'express';
 import multer from 'multer';
 import { existsSync, promises as fs } from 'fs';
-import { ImageGenError } from '../services/image-gen.js';
+import {
+  ImageGenError, STUDIO_UPLOADS_DIR, getImageGenSettings, galleryDimensions, isKnownDrawer, recordGalleryMeta,
+  referencePaths, saveOneOffReference, startGenerateJob,
+} from '../services/image-gen.js';
+import { MAX_FACES, TransformError, closestSize, transformGuidance, transformPrompt, type TransformKind } from '../services/spellbook-transform.js';
+import sharp from 'sharp';
+import { join } from 'path';
 import {
   readSpell, saveSource, sourcePath, sourceExtFor, readBoard, SpellbookError,
 } from '../services/spellbook.js';
@@ -346,5 +352,105 @@ router.post('/studio/spellbook/vaults/commit', async (req, res) => {
 
 router.get('/studio/spellbook/vaults/neutralize', (_req, res) => { res.json(neutralizeStatus()); });
 router.post('/studio/spellbook/vaults/neutralize', (_req, res) => { startNeutralizePass(); res.json(neutralizeStatus()); });
+
+// ─── Face transplant · Smash & Mash ────────────────────────────────
+// From the drop screen. Face transplant: the dropped picture (base) plus up to
+// three faces, each from a drawer (its first photo) or a one-off upload, in the
+// order she picked them. Smash & Mash: the dropped picture plus a second one.
+// No look on either. The pictures go to the engine in this exact order, and
+// every one of them is needed, so nothing is dropped to fit a model.
+const transformUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 2 + MAX_FACES } });
+
+async function stagePicture(file: Express.Multer.File): Promise<{ path: string; width: number; height: number }> {
+  let meta: Awaited<ReturnType<ReturnType<typeof sharp>["metadata"]>>;
+  try { meta = await sharp(file.buffer, { limitInputPixels: 40_000_000 }).metadata(); }
+  catch { throw new TransformError('A picture could not be read. Use PNG, JPEG, WebP or GIF.'); }
+  if (!meta.width || !meta.height || !['png', 'jpeg', 'webp', 'gif'].includes(meta.format ?? '')) throw new TransformError('A picture could not be read. Use PNG, JPEG, WebP or GIF.');
+  const token = await saveOneOffReference(file.originalname || `picture.${meta.format}`, file.buffer);
+  const rotated = (meta.orientation ?? 1) >= 5;
+  return { path: join(STUDIO_UPLOADS_DIR, token), width: rotated ? meta.height : meta.width, height: rotated ? meta.width : meta.height };
+}
+
+router.post('/studio/spellbook/transform', transformUpload.fields([{ name: 'base', maxCount: 1 }, { name: 'second', maxCount: 1 }, { name: 'faces', maxCount: MAX_FACES }]), async (req, res) => {
+  try {
+    const files = (req.files ?? {}) as Record<string, Express.Multer.File[] | undefined>;
+    const b = (req.body ?? {}) as Record<string, string | undefined>;
+    const kind = b.kind as TransformKind;
+    if (kind !== 'face-transplant' && kind !== 'smash') throw new TransformError('Choose Face transplant or Smash & Mash.');
+    const baseFile = files.base?.[0];
+    if (!baseFile) throw new TransformError('Drop a picture first.');
+
+    const settings = getImageGenSettings();
+    const backend = b.backend || settings.backend;
+    if (backend !== 'codex' && backend !== 'openart') throw new TransformError('This needs Codex or OpenArt, the engines that can take pictures.');
+
+    const base = await stagePicture(baseFile);
+    const refs = [base.path];
+    let prompt: string;
+    let guidance: string;
+    const people: string[] = [];
+    if (kind === 'smash') {
+      const second = files.second?.[0];
+      if (!second) throw new TransformError('Smash & Mash needs a second picture.');
+      refs.push((await stagePicture(second)).path);
+      prompt = transformPrompt('smash');
+      guidance = transformGuidance('smash');
+    } else {
+      // facesOrder: [{ "drawer": "companion-a" } | { "upload": 0 }, ...] in her order;
+      // an upload index points into the 'faces' files.
+      let picks: unknown;
+      try { picks = JSON.parse(b.facesOrder ?? '[]'); } catch { picks = null; }
+      if (!Array.isArray(picks) || !picks.length || picks.length > MAX_FACES) throw new TransformError(`Pick one to ${MAX_FACES} faces.`);
+      const uploads = files.faces ?? [];
+      for (const pick of picks as Array<{ drawer?: unknown; upload?: unknown }>) {
+        if (typeof pick?.drawer === 'string') {
+          if (!isKnownDrawer(pick.drawer)) throw new TransformError(`There is no drawer called "${pick.drawer}".`);
+          const photo = (await referencePaths(pick.drawer))[0];
+          if (!photo) throw new TransformError(`${pick.drawer} has no photos in their drawer yet.`);
+          refs.push(photo);
+          people.push(pick.drawer);
+        } else if (typeof pick?.upload === 'number' && uploads[pick.upload]) {
+          refs.push((await stagePicture(uploads[pick.upload])).path);
+        } else {
+          throw new TransformError('A face picture is missing. Pick it again.');
+        }
+      }
+      prompt = transformPrompt('face-transplant', { faces: picks.length, assignments: b.assignments, extraChanges: b.extraChanges });
+      guidance = transformGuidance('face-transplant', { faces: picks.length, assignments: b.assignments });
+    }
+
+    // The finished picture matches the dropped one's shape (Face transplant);
+    // a blend takes the first picture's shape too.
+    const size = closestSize(base.width, base.height);
+    const label = kind === 'smash' ? 'Smash & Mash' : `Face transplant${people.length ? `: ${people.join(', ')}` : ''}`;
+    const jobId = startGenerateJob(
+      {
+        // Codex hears the picture order as its reference line; OpenArt has no such
+        // line, so the order rides at the end of the words instead.
+        prompt: backend === 'openart' ? `${prompt}\n\n${guidance}` : prompt,
+        extraRefs: refs, size, refGuidance: guidance, refsRequired: true, backend,
+        ...(backend === 'codex' && b.codexModel ? { codexModel: b.codexModel } : {}),
+        ...(backend === 'openart' && b.openartModel ? { openartModel: b.openartModel, openartMedia: 'image' as const } : {}),
+      },
+      async (result) => {
+        const { width, height } = galleryDimensions(size);
+        await recordGalleryMeta(result.filename, {
+          createdAt: new Date().toISOString(),
+          prompt: label,
+          model: result.model,
+          backend: result.backend,
+          width,
+          height,
+          aspectRatio: size,
+          references: people.length ? people : undefined,
+        });
+      },
+    );
+    res.json({ jobId });
+  } catch (error) {
+    if (error instanceof TransformError) { res.status(400).json({ error: error.message }); return; }
+    sendError(res, error, 'transform');
+  }
+});
 
 export default router;

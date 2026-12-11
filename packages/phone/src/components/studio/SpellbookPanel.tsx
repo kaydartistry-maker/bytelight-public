@@ -32,6 +32,7 @@ import {
 } from './spellbook/shared';
 import { SpellbookLooks } from './spellbook/SpellbookLooks';
 import { SpellbookVaults } from './spellbook/SpellbookVaults';
+import { SpellbookTransform, type TransformMode } from './spellbook/SpellbookTransform';
 import { RefPickChip, refRoleTitle } from './RefPickChip';
 import { LookTile } from './GenerationControls';
 import { cycleRefPick, refRole } from './ref-picks';
@@ -78,6 +79,8 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
   const [castSpell, setCastSpell] = useState<Spell | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [lookOpen, setLookOpen] = useState(false);
+  // On the drop screen: Cast it (today's redraw), or edit the dropped picture itself.
+  const [dropMode, setDropMode] = useState<'cast' | TransformMode>('cast');
   const [preview, setPreview] = useState('');
   const [cast, setCast] = useState<string[]>(readLastCast);
   // Settings / props: drawers sent as the place or things, never a seat.
@@ -492,12 +495,49 @@ export function SpellbookPanel({ active, colors, themeMode, topSlot, openLooks }
       ? <span className={cn('line-clamp-[8] px-2 text-left text-[11px] leading-snug', colors.textMuted)}>{castSpell?.scene}</span>
       : <span className="flex flex-col items-center gap-1 px-2"><ImagePlus className="h-5 w-5" />Tap to pick a picture</span>;
 
+  // A dropped picture (not a spell from the book) can be cast, or edited as it is.
+  const dropChoices = !running && file ? (
+    <div className="mb-4 flex flex-wrap gap-1.5" role="tablist" aria-label="What to do with this picture">
+      {([['cast', 'Cast it'], ['face-transplant', 'Face transplant'], ['smash', 'Smash & Mash']] as const).map(([id, text]) => (
+        <button key={id} type="button" role="tab" aria-selected={dropMode === id} disabled={busy} onClick={() => setDropMode(id)}
+          className={cn('rounded-full border px-3 py-1.5 text-sm', dropMode === id ? 'font-semibold' : cn(colors.panelBorder, colors.textMain))}
+          style={dropMode === id ? { borderColor: colors.accent, color: colors.accent, backgroundColor: `color-mix(in srgb, ${colors.accent} 14%, transparent)` } : undefined}>
+          {text}
+        </button>
+      ))}
+    </div>
+  ) : null;
+
+  if (!running && file && dropMode !== 'cast') {
+    return (
+      <div className="bytelight-app-body min-h-0 flex-1 overflow-y-auto p-4 pb-10">
+        <div className="mb-4 flex items-center gap-3">
+          {backBtn(() => setView('wall'), false)}
+          <h3 className={cn('flex-1 truncate text-lg font-semibold', colors.textMain)}>{dropMode === 'smash' ? 'Smash & Mash' : 'Face transplant'}</h3>
+        </div>
+        {dropChoices}
+        <section className={cn(card, 'mb-4')}>
+          <div className="mb-4 flex gap-3">
+            <button type="button" onClick={() => fileInput.current?.click()}
+              className={cn('flex h-36 w-28 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-dashed text-center text-xs', colors.panelBorder, colors.textMuted)}>
+              {castFrame}
+            </button>
+            <p className={cn('text-xs', colors.textMuted)}>{dropMode === 'smash' ? 'Image 1: the first parent.' : 'Image 1: the picture to edit. Tap it to pick another.'}</p>
+          </div>
+          <SpellbookTransform key={dropMode} mode={dropMode} base={file} drawers={drawers} colors={colors} accentStyle={accentStyle} />
+        </section>
+        {hiddenInput}
+      </div>
+    );
+  }
+
   return (
     <div className="bytelight-app-body min-h-0 flex-1 overflow-y-auto p-4 pb-10">
       <div className="mb-4 flex items-center gap-3">
         {backBtn(() => { setView(openSpell && running ? 'spell' : 'wall'); }, busy)}
         <h3 className={cn('flex-1 truncate text-lg font-semibold', colors.textMain)}>{running ? castSpell?.title : 'Recast'}</h3>
       </div>
+      {dropChoices}
 
       <section className={cn(card, 'mb-4')}>
         <div className="mb-4 flex gap-3" ref={castRef}>
