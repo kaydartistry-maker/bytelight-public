@@ -17,7 +17,7 @@
     "@bytelight/shared": "*",
     "@capacitor/android": "^8.4.2",
     "@capacitor/app": "^8.1.1",
-    "@capacitor/cli": "^7.6.8",
+    "@capacitor/cli": "^9.2.0",
     "@capacitor/core": "^8.4.2",
     "@capacitor/filesystem": "^8.1.2",
     "@capacitor/geolocation": "^8.2.0",
