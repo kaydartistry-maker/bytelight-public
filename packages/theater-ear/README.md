@@ -1,6 +1,6 @@
 # The Ear
 
-The Ear is a little helper for Chrome on your computer. When you watch something on Netflix or Hulu, it quietly reads the subtitles as they appear and passes them to the Theater, along with where the video is. That way the couch knows exactly what was just said, and the clock follows your video all by itself. No more pressing play on the phone.
+The Ear is a little helper for Chrome on your computer. When you watch something on Netflix, Hulu or YouTube (shows, keynotes, livestreams), it quietly reads the subtitles as they appear and passes them to the Theater, along with where the video is. That way the couch knows exactly what was just said, and the clock follows your video all by itself. No more pressing play on the phone.
 
 It only ever sends the subtitle words, their times, and where the video is. Never your account, your cookies, or anything else on the page.
 
@@ -12,7 +12,7 @@ It only ever sends the subtitle words, their times, and where the video is. Neve
 4. Pick this folder, `theater-ear`.
 5. The Ear shows up in your extensions. Click the puzzle piece in Chrome's toolbar and pin it, so the 👂 is easy to reach.
 
-If the folder ever gets updated, come back to `chrome://extensions` and click the little circle arrow on the Ear's card to reload it.
+If the folder ever gets updated (YouTube came in version 0.2.0), put the new folder where the old one was, then come back to `chrome://extensions` and click the little circle arrow on the Ear's card to reload it.
 
 ## Pointing it at your house (before loading)
 
@@ -30,19 +30,23 @@ To unplug it, tap **Disconnect the Ear** in the Theater (or **Disconnect** in th
 ## Watching
 
 1. On your phone, start a theater night **On the computer**.
-2. On the computer, open the show on Netflix or Hulu.
-3. **Turn the subtitles ON** in Netflix or Hulu. The Ear can only hear what's written on screen; with subtitles off it hears nothing.
+2. On the computer, open the show on Netflix, Hulu or YouTube.
+3. **Turn the subtitles ON** in Netflix or Hulu. On YouTube, click the **CC** button on the player. The Ear can only hear what's written on screen; with subtitles off it hears nothing.
 4. Press play. The Theater shows "The Ear is listening" and the last line it heard. The couch keeps up from there.
 
 Pause, skip back, skip ahead: the clock follows. "Next episode" works the same as always.
 
-## Hulu: one quick check first
+## YouTube
 
-Netflix is known to work the way the Ear expects. Hulu hasn't been checked yet, so the first time you watch on Hulu:
+Videos and live keynotes both work: anything on a `youtube.com/watch` or `youtube.com/live` page. Click **CC** on the player so the words show; most keynotes have live captions. When an ad plays, the Ear goes quiet and the clock holds where the video stopped, then carries on when the ad is over. Playing the next video in the same tab just moves the clock to it.
+
+## Hulu and YouTube: one quick check first
+
+Netflix is known to work the way the Ear expects. Hulu and YouTube haven't been checked on a real page yet, so the first time you watch on either one:
 
 1. Start the show with subtitles on, and let a few lines play.
 2. Click the 👂 and press **What do you hear?**
-3. It says **Sent**. That sends a small snapshot of what the Ear could see near the bottom of the player (just the names of page pieces and a few words of the subtitles) so it can be tuned to Hulu.
+3. It says **Sent**. That sends a small snapshot of what the Ear could see near the bottom of the player (just the names of page pieces and a few words of the subtitles) so it can be tuned to that site.
 
 You can do the same on Netflix if the Ear ever goes quiet there.
 

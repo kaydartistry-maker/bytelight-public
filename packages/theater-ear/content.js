@@ -4,7 +4,7 @@
 // (background.js), which talks to the house. It sends nothing but caption
 // text with times, the video's position, and (when asked) the probe.
 //
-// Runs on Netflix and Hulu watch pages. It may be injected more than once
+// Runs on Netflix, Hulu and YouTube watch pages. It may be injected more than once
 // (on load, and again when the site moves to a watch page without a reload),
 // so it starts only once per page.
 
@@ -26,6 +26,10 @@
   let alive = true;
   let lastClockAt = 0;
   let readQueued = false;
+  /** Where the show was when an ad took the video (YouTube), or null. */
+  let heldAt = null;
+  /** The show's own time at the last read (never an ad's). */
+  let lastShowTime = 0;
 
   /** Elements whose content changed lately, for "What do you hear?". */
   const changed = new Map();
@@ -91,8 +95,15 @@
     return '';
   }
 
+  /** An ad has the video (YouTube): it is not the show's time. */
+  function adShowing(s) {
+    if (!s || !s.adShowing) return false;
+    try { return Boolean(document.querySelector(s.adShowing)); } catch (_) { return false; }
+  }
+
   function sendClock(force) {
     if (!video) return;
+    if (heldAt !== null || adShowing(site())) return;
     const now = Date.now();
     if (!force && now - lastClockAt < CLOCK_EVERY_MS - 250) return;
     lastClockAt = now;
@@ -101,19 +112,22 @@
   }
 
   function onVideoEvent(event) {
-    if (event.type === 'seeked' || event.type === 'seeking') tracker.reset();
+    if (event.type === 'seeked' || event.type === 'seeking' || event.type === 'loadstart') tracker.reset();
     sendClock(true);
   }
+
+  // loadstart: YouTube keeps one video element and loads the next video into it.
+  const VIDEO_EVENTS = ['play', 'pause', 'seeked', 'ratechange', 'ended', 'loadstart'];
 
   function attachVideo(v) {
     if (v === video) return;
     if (video) {
-      for (const name of ['play', 'pause', 'seeked', 'ratechange', 'ended']) video.removeEventListener(name, onVideoEvent);
+      for (const name of VIDEO_EVENTS) video.removeEventListener(name, onVideoEvent);
     }
     video = v;
     tracker.reset();
     if (!video) return;
-    for (const name of ['play', 'pause', 'seeked', 'ratechange', 'ended']) video.addEventListener(name, onVideoEvent);
+    for (const name of VIDEO_EVENTS) video.addEventListener(name, onVideoEvent);
     sendClock(true);
   }
 
@@ -124,6 +138,22 @@
     if (!s) return;
     attachVideo(findVideo());
     if (!video) return;
+    if (adShowing(s)) {
+      // The ad is not the show: say the show is paused where it stopped,
+      // once, and hear nothing until it's back.
+      if (heldAt === null) {
+        heldAt = lastShowTime;
+        send({ type: 'ear-clock', position: heldAt, paused: true });
+        tracker.reset();
+      }
+      return;
+    }
+    if (heldAt !== null) {
+      heldAt = null;
+      tracker.reset();
+      sendClock(true);
+    }
+    lastShowTime = video.currentTime;
     const lines = tracker.see(readCaption(s), video.currentTime);
     if (lines.length > 0) send({ type: 'ear-lines', lines });
     if (!video.paused) sendClock(false);

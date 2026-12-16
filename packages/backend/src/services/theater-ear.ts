@@ -1,6 +1,6 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The Theater — the Ear: a browser extension that reads the subtitles off
-// the page while she watches on the computer (Netflix, Hulu) and feeds them
+// the page while she watches on the computer (Netflix, Hulu, YouTube) and feeds them
 // to the house as they play (packages/theater-ear/).
 //
 // THE WIRE (pairing). In the Theater she taps "Connect the Ear" (her door,

@@ -203,7 +203,7 @@ async function sendProbe() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const url = tab && tab.url ? new URL(tab.url) : null;
   if (!tab || !url || !lib.siteFor(url.hostname, url.pathname)) {
-    return { ok: false, error: 'Open the show on Netflix or Hulu in this tab, with subtitles on, then try again.' };
+    return { ok: false, error: 'Open the show on Netflix, Hulu or YouTube in this tab, with subtitles on, then try again.' };
   }
   let answer;
   try {
@@ -248,7 +248,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   return true;
 });
 
-// Netflix and Hulu move to a watch page without reloading; the manifest's
+// Netflix, Hulu and YouTube move to a watch page without reloading; the manifest's
 // content script only lands on a fresh load, so follow the move and put the
 // Ear in (content.js starts once per page however often it is injected).
 chrome.tabs.onUpdated.addListener((tabId, info) => {

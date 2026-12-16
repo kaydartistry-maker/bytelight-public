@@ -21,6 +21,10 @@
    * When a site changes its page, the fix is one line here.
    *   Netflix: known layout (.player-timedtext > .player-timedtext-text-container).
    *   Hulu: UNVERIFIED guesses until a "What do you hear?" probe says otherwise.
+   *   YouTube: its own player's captions (.ytp-caption-window-container), on
+   *   /watch and /live pages (keynotes, livestreams). Turn CC on in the player.
+   *   While an ad plays (#movie_player gets .ad-showing) the Ear hears nothing
+   *   and holds the clock where the show stopped.
    */
   const SITES = [
     {
@@ -34,6 +38,13 @@
       hosts: ['www.hulu.com', 'hulu.com'],
       watch: /^\/watch\//,
       captions: ['.ClosedCaption', '.CaptionBox', '[class*="caption" i]', '[class*="subtitle" i]'],
+    },
+    {
+      id: 'youtube',
+      hosts: ['www.youtube.com', 'youtube.com'],
+      watch: /^\/(watch|live\/)/,
+      captions: ['.ytp-caption-window-container .captions-text', '.ytp-caption-window-container .caption-window'],
+      adShowing: '#movie_player.ad-showing',
     },
   ];
 

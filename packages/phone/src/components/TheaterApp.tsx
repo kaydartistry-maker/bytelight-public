@@ -14,7 +14,7 @@
 // swaps in the next file it found; "Load .srt / .vtt" stays the fallback.
 //
 // "On the computer" nights hear the show through the Ear, a Chrome extension
-// (packages/theater-ear/) that reads the subtitles off Netflix or Hulu and
+// (packages/theater-ear/) that reads the subtitles off Netflix, Hulu or YouTube and
 // drives the clock from the video itself: no subtitle search, no clock
 // buttons. She pairs it here ("Connect the Ear": a one-time code she pastes
 // into the extension) and can disconnect it (backend services/theater-ear.ts).
@@ -915,7 +915,7 @@ function EarPanel({ colors, className, onChange }: { colors: ThemeColors; classN
         </span>
       </div>
       <p className={cn('mt-1 text-[12px]', colors.textMuted)}>
-        A Chrome extension on the computer that hears the subtitles on Netflix or Hulu as they play. Turn subtitles on in the show.
+        A Chrome extension on the computer that hears the subtitles on Netflix, Hulu or YouTube as they play. Turn subtitles on in the show (on YouTube, the CC button).
       </p>
       {code && left > 0 ? (
         <div className="mt-2 text-center">

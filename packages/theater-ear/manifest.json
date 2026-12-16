@@ -2,12 +2,16 @@
   "manifest_version": 3,
   "name": "The Ear",
   "short_name": "The Ear",
-  "version": "0.1.0",
-  "description": "Hears the subtitles on Netflix and Hulu and passes them to the Theater, so the couch knows what just played.",
-  "permissions": ["storage", "scripting"],
+  "version": "0.2.0",
+  "description": "Hears the subtitles on Netflix, Hulu and YouTube and passes them to the Theater, so the couch knows what just played.",
+  "permissions": [
+    "storage",
+    "scripting"
+  ],
   "host_permissions": [
     "https://www.netflix.com/*",
     "https://www.hulu.com/*",
+    "https://www.youtube.com/*",
     "https://your-house.example.com/*"
   ],
   "background": {
@@ -17,9 +21,14 @@
     {
       "matches": [
         "https://www.netflix.com/watch/*",
-        "https://www.hulu.com/watch/*"
+        "https://www.hulu.com/watch/*",
+        "https://www.youtube.com/watch*",
+        "https://www.youtube.com/live/*"
       ],
-      "js": ["lib.js", "content.js"],
+      "js": [
+        "lib.js",
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ],

@@ -22,12 +22,21 @@ const lib = loadLib();
 /** Values made inside the vm, as plain values here. */
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
-test('it listens only on Netflix and Hulu watch pages', () => {
+test('it listens only on Netflix, Hulu and YouTube watch pages', () => {
   assert.equal(lib.siteFor('www.netflix.com', '/watch/80192098').id, 'netflix');
   assert.equal(lib.siteFor('www.hulu.com', '/watch/0a1b2c3d-aaaa-bbbb-cccc-0123456789ab').id, 'hulu');
   assert.equal(lib.siteFor('www.netflix.com', '/browse'), null);
   assert.equal(lib.siteFor('www.hulu.com', '/series/some-show'), null);
   assert.equal(lib.siteFor('evil.example', '/watch/1'), null);
+  assert.equal(lib.siteFor('www.youtube.com', '/watch').id, 'youtube');
+  assert.equal(lib.siteFor('www.youtube.com', '/live/abc123XYZ').id, 'youtube');
+  assert.equal(lib.siteFor('www.youtube.com', '/'), null);
+  assert.equal(lib.siteFor('www.youtube.com', '/results'), null);
+  assert.equal(lib.siteFor('www.youtube.com', '/@someone/live'), null);
+  assert.equal(lib.siteFor('youtube.evil.example', '/watch'), null);
+  const yt = lib.SITES.find((s) => s.id === 'youtube');
+  assert.ok(yt.captions[0].includes('.ytp-caption-window-container'));
+  assert.equal(yt.adShowing, '#movie_player.ad-showing');
   assert.ok(lib.SITES.find((s) => s.id === 'netflix').captions[0].includes('.player-timedtext-text-container'));
 });
 
@@ -97,11 +106,11 @@ test('pairing codes, paths and probe candidates', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(c)), { tag: 'div', className: 'CaptionBox', attributes: ['class', 'style'], text: 'Hi\nthere', changedSecondsAgo: 1.2, matchedSelector: '.CaptionBox' });
 });
 
-test('the manifest: MV3, the three hosts, content scripts only on watch pages, no build step', () => {
+test('the manifest: MV3, the four hosts, content scripts only on watch pages, no build step', () => {
   const m = JSON.parse(source('manifest.json'));
   assert.equal(m.manifest_version, 3);
-  assert.deepEqual(m.host_permissions.sort(), ['https://www.hulu.com/*', 'https://www.netflix.com/*', 'https://your-house.example.com/*']);
-  assert.deepEqual(m.content_scripts[0].matches.sort(), ['https://www.hulu.com/watch/*', 'https://www.netflix.com/watch/*']);
+  assert.deepEqual(m.host_permissions.sort(), ['https://www.hulu.com/*', 'https://www.netflix.com/*', 'https://www.youtube.com/*', 'https://your-house.example.com/*']);
+  assert.deepEqual(m.content_scripts[0].matches.sort(), ['https://www.hulu.com/watch/*', 'https://www.netflix.com/watch/*', 'https://www.youtube.com/live/*', 'https://www.youtube.com/watch*']);
   assert.deepEqual(m.content_scripts[0].js, ['lib.js', 'content.js']);
   assert.equal(m.background.service_worker, 'background.js');
   assert.deepEqual(m.permissions.sort(), ['scripting', 'storage']);
