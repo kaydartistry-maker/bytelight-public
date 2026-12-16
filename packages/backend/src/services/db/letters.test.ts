@@ -20,6 +20,9 @@ if (!existsSync(projectData)) {
 mkdirSync(mirrorDir, { recursive: true });
 symlinkSync(mirrorDir, join(projectData, 'letters'), 'dir');
 
+// Place seals ask the house for today's date, so the house needs its settings.
+const { loadConfig } = await import('../../config.js');
+loadConfig(join(root, 'no-config.yaml'));
 const { initDb, getDb } = await import('../db.js');
 const letters = await import('./letters.js');
 
@@ -86,4 +89,63 @@ test('opening is recipient-only and happens once without re-stamping', () => {
   };
   assert.equal(row.opened_at, firstStamp);
   assert.equal(row.content_hash, letter.content_hash);
+});
+
+test('a place seal opens on the visit she chose, and tells her phone when she arrives', async () => {
+  const places = await import('./places.js');
+  places.setPlacesEnabled(true);
+  letters.registerLetterPlaceHook('reader');
+  const park = places.createPlace({ name: 'Test Park', lat: 1.234567, lng: 2.345678 });
+
+  assert.throws(() => letters.sealLetter({ author: 'writer', recipients: ['reader'], kind: 'letter', content: 'x', seal: 'place' }), /placeId/);
+  assert.throws(() => letters.sealLetter({ author: 'writer', recipients: ['reader'], kind: 'letter', content: 'x', seal: 'place', placeId: 'nope' }), /No saved place/);
+  assert.throws(() => letters.sealLetter({ author: 'writer', recipients: ['reader'], kind: 'letter', content: 'x', seal: 'place', placeId: park.id, visit: 0 }), /visit/);
+
+  const second = letters.sealLetter({ author: 'writer', recipients: ['reader'], kind: 'letter', title: 'For later', content: 'Second time here.', seal: 'place', placeId: park.id, visit: 2 });
+  assert.equal(second.unlock_place_name, 'Test Park');
+  assert.equal(second.unlock_visit, 2);
+  assert.equal(letters.getLetterView(second.id, 'reader')!.state, 'sealed');
+  assert.match(readFileSync(join(mirrorDir, `${second.id}.md`), 'utf8'), /seal: place \(Test Park, visit 2\)/);
+  assert.doesNotMatch(readFileSync(join(mirrorDir, `${second.id}.md`), 'utf8'), /1\.234567|2\.345678/, 'the mirror never says where');
+
+  // The first arrival: nothing waits yet.
+  assert.deepEqual(places.previewPlace(park.id, 'arrive').prompts.filter((p) => p.source === 'letters'), []);
+  places.confirmPlaceEvent(park.id, { kind: 'arrive', client_key: 'a1' });
+  places.confirmPlaceEvent(park.id, { kind: 'leave', client_key: 'l1' });
+  assert.throws(() => letters.openLetter(second.id, 'reader'), /Test Park, on visit 2/);
+
+  // The second arrival: the preview already says so, before she confirms.
+  const preview = places.previewPlace(park.id, 'arrive').prompts.filter((p) => p.source === 'letters');
+  assert.equal(preview.length, 1);
+  assert.deepEqual(preview[0].action, { type: 'open_letter', letter_id: second.id });
+  assert.equal(letters.getLetterView(second.id, 'reader')!.state, 'sealed', 'a preview stores nothing');
+  places.confirmPlaceEvent(park.id, { kind: 'arrive', client_key: 'a2' });
+  assert.equal(letters.getLetterView(second.id, 'reader')!.state, 'openable');
+  assert.equal(letters.openLetter(second.id, 'reader').content, 'Second time here.');
+  assert.deepEqual(places.previewPlace(park.id, 'arrive').prompts.filter((p) => p.source === 'letters'), [], 'an opened letter waits no longer');
+
+  // Visits count from the sealing on: the two visits already made don't open a new letter.
+  const later = letters.sealLetter({ author: 'writer', recipients: ['reader'], kind: 'letter', content: 'After.', seal: 'place', placeId: park.id });
+  assert.equal(places.visitCount(park.id), 2, 'lifetime visits stay for the place');
+  assert.equal(letters.getLetterView(later.id, 'reader')!.state, 'sealed');
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(places.previewPlace(park.id, 'arrive').prompts.filter((p) => p.source === 'letters').length, 1, 'the next arrival is visit 1 for it');
+  places.confirmPlaceEvent(park.id, { kind: 'arrive', client_key: 'a3' });
+  assert.equal(letters.getLetterView(later.id, 'reader')!.state, 'openable');
+  letters.openLetter(later.id, 'reader');
+
+  // Only letters to her reach her phone.
+  letters.sealLetter({ author: 'reader', recipients: ['writer'], kind: 'letter', content: 'Not hers.', seal: 'place', placeId: park.id });
+  assert.deepEqual(places.previewPlace(park.id, 'arrive').prompts.filter((p) => p.source === 'letters'), []);
+
+  // A deleted place lets its letter go rather than locking it forever.
+  const gone = places.createPlace({ name: 'Test Pier', lat: 3, lng: 4 });
+  const stuck = letters.sealLetter({ author: 'writer', recipients: ['reader'], kind: 'letter', content: 'Freed.', seal: 'place', placeId: gone.id });
+  places.deletePlace(gone.id);
+  const freed = letters.getLetterView(stuck.id, 'reader')!;
+  assert.equal(freed.state, 'openable');
+  assert.equal(freed.unlock_place_name, null);
+
+  // Dark seals stay date-only.
+  assert.throws(() => letters.sealLetter({ author: 'writer', recipients: ['reader'], kind: 'letter', content: 'x', seal: 'place', placeId: park.id, hidden: true }), /date seal/);
 });

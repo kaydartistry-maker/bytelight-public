@@ -1433,7 +1433,7 @@ export function createInternalRoutes(): Router {
 
   router.post('/internal/letters', requireLocalhost, (req, res) => {
     try {
-      const { companion, recipients, kind, title, content, seal, openAt, hidden } = req.body ?? {};
+      const { companion, recipients, kind, title, content, seal, openAt, hidden, placeId, place_id, visit } = req.body ?? {};
       const author = typeof companion === 'string' ? companion.trim().toLowerCase() : '';
       if (!author) {
         res.status(400).json({ error: 'companion required' });
@@ -1452,6 +1452,8 @@ export function createInternalRoutes(): Router {
         seal: seal ?? 'open',
         openAt: openAt ?? null,
         hidden: hidden === true,
+        placeId: typeof placeId === 'string' ? placeId : typeof place_id === 'string' ? place_id : null,
+        visit: visit ?? null,
       });
       res.status(201).json(letter);
     } catch (error) {

@@ -9,7 +9,7 @@ import { useBackHandler } from '../lib/use-back-handler';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
-import { Mail, Loader2, RefreshCw, PenLine, ChevronLeft, Lock, CalendarClock, Eye, EyeOff } from 'lucide-react';
+import { Mail, Loader2, RefreshCw, PenLine, ChevronLeft, Lock, CalendarClock, Eye, EyeOff, MapPin } from 'lucide-react';
 import { AppShell } from './AppShell';
 import { ThemeConfig, contrastTextColor } from '../lib/theme';
 import { cn } from '../lib/utils';
@@ -17,6 +17,7 @@ import { Paginator, usePaged } from './Paginator';
 import { apiFetch } from '../bytelight';
 import { fetchOwnerFromPreferences, ownerFromCompanionsPayload } from '../lib/owner';
 import { normalizeCompanionRows } from '../lib/companion-row';
+import { usePortalTarget } from '../lib/portal-target';
 
 interface LettersAppProps {
   onClose: () => void;
@@ -31,9 +32,13 @@ interface LetterView {
   recipients: string[];
   kind: 'vow' | 'confession' | 'letter' | 'keepsake';
   title: string | null;
-  seal: 'open' | 'date' | 'on_open';
+  seal: 'open' | 'date' | 'on_open' | 'place';
   open_at: string | null;
   hidden: boolean;
+  /** A place seal: the place she saved (by name, never where), and which visit opens it. */
+  unlock_place_id?: string | null;
+  unlock_place_name?: string | null;
+  unlock_visit?: number | null;
   written_at: string;
   opened_at: string | null;
   opened_by: string | null;
@@ -57,6 +62,12 @@ const KINDS: Array<LetterView['kind']> = ['letter', 'vow', 'confession', 'keepsa
 
 function isLetterList(data: unknown): data is { letters: LetterView[] } {
   return !!data && typeof data === 'object' && Array.isArray((data as { letters?: unknown }).letters);
+}
+
+function placeWords(letter: Pick<LetterView, 'unlock_place_name' | 'unlock_visit'>): string {
+  const name = letter.unlock_place_name ?? 'a place';
+  const n = letter.unlock_visit ?? 1;
+  return n > 1 ? `${name}, visit ${n}` : name;
 }
 
 function formatDay(iso: string): string {
@@ -83,7 +94,11 @@ export function LettersApp({ onClose, themeConfig, themeMode, embedded }: Letter
   const [kind, setKind] = useState<LetterView['kind']>('letter');
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
-  const [sealMode, setSealMode] = useState<'open' | 'date' | 'on_open'>('open');
+  const [sealMode, setSealMode] = useState<LetterView['seal']>('open');
+  // A place seal: one of the places she saved in Portals, and which visit opens it.
+  const [savedPlaces, setSavedPlaces] = useState<Array<{ id: string; name: string }> | null>(null);
+  const [placeId, setPlaceId] = useState('');
+  const [visitN, setVisitN] = useState('1');
   const [openDate, setOpenDate] = useState('');
   const [dark, setDark] = useState(false);
   const [confirmSeal, setConfirmSeal] = useState(false);
@@ -121,6 +136,20 @@ export function LettersApp({ onClose, themeConfig, themeMode, embedded }: Letter
 
   useEffect(() => { load(); }, []);
 
+  // Opened from a Portals button: go straight to that letter.
+  usePortalTarget('letters', (t) => {
+    if (t.screen !== 'letters') return;
+    void (async () => {
+      try {
+        const data = await (await apiFetch('/api/letters')).json();
+        if (!isLetterList(data)) return;
+        setLetters(data.letters);
+        const letter = data.letters.find((l) => l.id === t.letterId);
+        if (letter) { setCurrent(letter); setView('read'); setConfirmOpen(false); }
+      } catch { /* the list stays as it is */ }
+    })();
+  });
+
   const companionOf = (slug: string) => companions.find((c) => c.slug === slug);
   const isOwner = (name: string) => !!owner.slug && name === owner.slug;
   const colorOf = (name: string) => (isOwner(name) ? OWNER_COLOR : companionOf(name)?.color || colors.accent);
@@ -138,7 +167,7 @@ export function LettersApp({ onClose, themeConfig, themeMode, embedded }: Letter
 
   function resetForm() {
     setRecipients([]); setExtraRecipient(''); setKind('letter'); setTitle('');
-    setContent(''); setSealMode('open'); setOpenDate(''); setDark(false);
+    setContent(''); setSealMode('open'); setOpenDate(''); setDark(false); setPlaceId(''); setVisitN('1');
     setConfirmSeal(false); setFormError('');
   }
 
@@ -160,6 +189,8 @@ export function LettersApp({ onClose, themeConfig, themeMode, embedded }: Letter
           seal: sealMode,
           openAt: sealMode === 'date' && openDate ? new Date(`${openDate}T00:00:00`).toISOString() : null,
           hidden: dark,
+          placeId: sealMode === 'place' ? placeId : undefined,
+          visit: sealMode === 'place' ? Number(visitN) || 1 : undefined,
         }),
       });
       let data: unknown = null;
@@ -222,8 +253,9 @@ export function LettersApp({ onClose, themeConfig, themeMode, embedded }: Letter
     const label =
       letter.state === 'open' ? 'open' :
       letter.state === 'opened' ? `opened ${formatDay(letter.opened_at!)}` :
-      letter.state === 'openable' ? (letter.seal === 'on_open' ? 'sealed — yours to open' : 'the day has come') :
-      letter.seal === 'date' ? `sealed until ${formatDay(letter.open_at!)}` : 'sealed';
+      letter.state === 'openable' ? (letter.seal === 'on_open' ? 'sealed — yours to open' : letter.seal === 'place' ? 'you got there' : 'the day has come') :
+      letter.seal === 'date' ? `sealed until ${formatDay(letter.open_at!)}` :
+      letter.seal === 'place' ? `sealed until ${placeWords(letter)}` : 'sealed';
     return (
       <span
         className="rounded-full px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider"
@@ -336,7 +368,7 @@ export function LettersApp({ onClose, themeConfig, themeMode, embedded }: Letter
     // someone else entirely through the free-text field below.
     const knownSlugs = companions.map((c) => c.slug);
     const summaryRecipients = [...recipients, ...(extraRecipient.trim() ? [extraRecipient.trim().toLowerCase()] : [])];
-    const ready = summaryRecipients.length > 0 && content.trim().length > 0 && (sealMode !== 'date' || openDate);
+    const ready = summaryRecipients.length > 0 && content.trim().length > 0 && (sealMode !== 'date' || openDate) && (sealMode !== 'place' || placeId);
     return (
       <div className="pt-2">
         <button onClick={() => { setView('list'); resetForm(); }} className={cn('mb-3 flex items-center gap-1 text-xs', colors.textMuted)}>
@@ -408,10 +440,20 @@ export function LettersApp({ onClose, themeConfig, themeMode, embedded }: Letter
                 ['open', 'Open — readable the moment it is sealed', Eye],
                 ['date', 'Sealed until a date', CalendarClock],
                 ['on_open', 'Sealed until they choose to open it', Lock],
+                ['place', 'Sealed until you reach a place', MapPin],
               ] as const).map(([mode, label, Icon]) => (
                 <button
                   key={mode}
-                  onClick={() => { setSealMode(mode); if (mode !== 'date') setDark(false); }}
+                  onClick={() => {
+                    setSealMode(mode);
+                    if (mode !== 'date') setDark(false);
+                    if (mode === 'place' && savedPlaces === null) {
+                      apiFetch('/api/places')
+                        .then((r) => (r.ok ? r.json() : null))
+                        .then((d) => setSavedPlaces(d && Array.isArray(d.places) ? d.places.map((p: { id: string; name: string }) => ({ id: p.id, name: p.name })) : []))
+                        .catch(() => setSavedPlaces([]));
+                    }
+                  }}
                   className={cn('flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs', colors.panelBorder, colors.textMain)}
                   style={sealMode === mode ? { borderColor: colors.accent, boxShadow: `inset 0 0 0 1px ${colors.accent}` } : undefined}
                 >
@@ -440,6 +482,39 @@ export function LettersApp({ onClose, themeConfig, themeMode, embedded }: Letter
             )}
           </div>
 
+          {sealMode === 'place' && (
+            <div className="-mt-2 flex flex-col gap-2">
+              {savedPlaces === null ? (
+                <div className={cn('text-xs', colors.textMuted)}>Loading your places…</div>
+              ) : savedPlaces.length === 0 ? (
+                <div className={cn('text-xs', colors.textMuted)}>No places saved yet. Save one in Portals first.</div>
+              ) : (
+                <>
+                  <select
+                    value={placeId}
+                    onChange={(e) => setPlaceId(e.target.value)}
+                    aria-label="Place"
+                    className={cn('rounded-xl border px-3 py-2 text-sm bg-transparent', colors.panelBorder, colors.textMain)}
+                  >
+                    <option value="">Choose a place</option>
+                    {savedPlaces.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                  <label className={cn('flex items-center gap-2 text-xs', colors.textMuted)}>
+                    Opens on visit
+                    <input
+                      type="number"
+                      min={1}
+                      value={visitN}
+                      onChange={(e) => setVisitN(e.target.value)}
+                      className={cn('w-20 rounded-xl border px-3 py-2 text-sm bg-transparent', colors.panelBorder, colors.textMain)}
+                    />
+                  </label>
+                  <div className={cn('text-[11px]', colors.textMuted)}>Visits are the ones you confirm in Portals, counted from when this letter is sealed. Visit 1 is your next one.</div>
+                </>
+              )}
+            </div>
+          )}
+
           {formError && <div className="text-xs text-red-400">{formError}</div>}
 
           {!confirmSeal ? (
@@ -458,7 +533,8 @@ export function LettersApp({ onClose, themeConfig, themeMode, embedded }: Letter
               </div>
               <div className={cn('text-[11px]', colors.textMuted)}>
                 {kind} → {summaryRecipients.map(displayName).join(', ')}
-                {sealMode === 'date' ? ` · sealed until ${openDate}` : sealMode === 'on_open' ? ' · sealed until opened' : ' · open'}
+                {sealMode === 'date' ? ` · sealed until ${openDate}` : sealMode === 'on_open' ? ' · sealed until opened'
+                  : sealMode === 'place' ? ` · sealed until ${placeWords({ unlock_place_name: savedPlaces?.find((p) => p.id === placeId)?.name ?? null, unlock_visit: Number(visitN) || 1 })}` : ' · open'}
                 {dark ? ' · dark' : ''}
               </div>
               <div className="flex gap-2">

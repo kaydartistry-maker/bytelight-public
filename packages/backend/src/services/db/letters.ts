@@ -11,12 +11,15 @@ import { mkdirSync, writeFileSync, appendFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import { getDb } from './init.js';
 import { PROJECT_ROOT } from '../../config.js';
+import { getPlace, visitCountSince, registerPlaceHook, type PlacePrompt } from './places.js';
 
 export type LetterKind = 'vow' | 'confession' | 'letter' | 'keepsake';
-export type LetterSeal = 'open' | 'date' | 'on_open';
+// 'place': it opens once she has been to a place she saved (Portals), on her
+// first visit or her Nth. One letters system; there are no separate place notes.
+export type LetterSeal = 'open' | 'date' | 'on_open' | 'place';
 
 const KINDS: LetterKind[] = ['vow', 'confession', 'letter', 'keepsake'];
-const SEALS: LetterSeal[] = ['open', 'date', 'on_open'];
+const SEALS: LetterSeal[] = ['open', 'date', 'on_open', 'place'];
 
 const LETTERS_DIR = join(PROJECT_ROOT, 'data', 'letters');
 
@@ -32,6 +35,9 @@ export interface Letter {
   open_at: string | null;
   hidden: number;
   threshold_id: string | null;
+  /** For a place seal: the saved place, and the visit it opens on (1 = the first). */
+  unlock_place_id: string | null;
+  unlock_visit: number | null;
   written_at: string;
   opened_at: string | null;
   opened_by: string | null;
@@ -48,6 +54,10 @@ export interface LetterView {
   open_at: string | null;
   hidden: boolean;
   threshold_id: string | null;
+  unlock_place_id: string | null;
+  /** The place's name now, or null if she has since deleted the place. */
+  unlock_place_name: string | null;
+  unlock_visit: number | null;
   written_at: string;
   opened_at: string | null;
   opened_by: string | null;
@@ -76,6 +86,15 @@ function sealConditionMet(letter: Letter): boolean {
   if (letter.seal === 'open') return true;
   if (letter.seal === 'on_open') return true; // the reader chooses the moment
   if (letter.seal === 'date') return letter.open_at !== null && Date.now() >= new Date(letter.open_at).getTime();
+  if (letter.seal === 'place') {
+    if (!letter.unlock_place_id) return true;
+    // A place she deleted can't be visited again, so the letter is let go
+    // rather than locked forever.
+    if (!getPlace(letter.unlock_place_id)) return true;
+    // Visits count from the sealing on (her rule, Dec 14): visit 2 is her
+    // second visit after the letter was written, whatever came before.
+    return visitCountSince(letter.unlock_place_id, letter.written_at) >= (letter.unlock_visit ?? 1);
+  }
   return false;
 }
 
@@ -108,6 +127,9 @@ function toView(letter: Letter, viewer: string): LetterView {
     open_at: letter.open_at,
     hidden: letter.hidden === 1,
     threshold_id: letter.threshold_id,
+    unlock_place_id: letter.unlock_place_id ?? null,
+    unlock_place_name: letter.unlock_place_id ? getPlace(letter.unlock_place_id)?.name ?? null : null,
+    unlock_visit: letter.unlock_visit ?? null,
     written_at: letter.written_at,
     opened_at: letter.opened_at,
     opened_by: letter.opened_by,
@@ -132,7 +154,7 @@ function writeMirror(letter: Letter): void {
     `recipients: ${recipientsOf(letter).join(', ')}`,
     `kind: ${letter.kind}`,
     `title: ${letter.title ?? ''}`,
-    `seal: ${letter.seal}${letter.seal === 'date' ? ` (${letter.open_at})` : ''}`,
+    `seal: ${letter.seal}${letter.seal === 'date' ? ` (${letter.open_at})` : ''}${letter.seal === 'place' ? ` (${placeLabel(letter)})` : ''}`,
     `hidden: ${letter.hidden === 1}`,
     `written_at: ${letter.written_at}`,
     `content_hash: sha256:${letter.content_hash}`,
@@ -142,6 +164,13 @@ function writeMirror(letter: Letter): void {
     '',
   ];
   writeFileSync(mirrorPath(letter.id), lines.join('\n'), 'utf8');
+}
+
+// The mirror names the place, never where it is.
+function placeLabel(letter: Letter): string {
+  const name = letter.unlock_place_id ? getPlace(letter.unlock_place_id)?.name ?? 'a place' : 'a place';
+  const n = letter.unlock_visit ?? 1;
+  return n > 1 ? `${name}, visit ${n}` : name;
 }
 
 export class LetterError extends Error {}
@@ -155,6 +184,9 @@ export function sealLetter(params: {
   seal?: string;
   openAt?: string | null;
   hidden?: boolean;
+  /** For a place seal: a place she saved, and which visit opens it (default the first). */
+  placeId?: string | null;
+  visit?: number | string | null;
 }): LetterView {
   const author = String(params.author || '').trim().toLowerCase();
   if (!author) throw new LetterError('A letter needs an author.');
@@ -178,6 +210,18 @@ export function sealLetter(params: {
     openAt = new Date(t).toISOString();
   }
 
+  let unlockPlaceId: string | null = null;
+  let unlockVisit: number | null = null;
+  if (seal === 'place') {
+    const id = typeof params.placeId === 'string' ? params.placeId.trim() : '';
+    if (!id) throw new LetterError('A place seal needs a placeId (one of her saved places).');
+    if (!getPlace(id)) throw new LetterError('No saved place has that placeId.');
+    const raw = params.visit === undefined || params.visit === null || params.visit === '' ? 1 : Number(params.visit);
+    if (!Number.isInteger(raw) || raw < 1 || raw > 10000) throw new LetterError('visit must be a whole number, 1 or more.');
+    unlockPlaceId = id;
+    unlockVisit = raw;
+  }
+
   const hidden = params.hidden === true;
   if (hidden && seal !== 'date') {
     // A dark on_open letter could never announce itself to its reader.
@@ -199,6 +243,8 @@ export function sealLetter(params: {
     open_at: openAt,
     hidden: hidden ? 1 : 0,
     threshold_id: null,
+    unlock_place_id: unlockPlaceId,
+    unlock_visit: unlockVisit,
     written_at: new Date().toISOString(),
     opened_at: null,
     opened_by: null,
@@ -208,8 +254,8 @@ export function sealLetter(params: {
     .prepare(
       `INSERT INTO letters (
         id, author, recipients, kind, title, content, content_hash,
-        seal, open_at, hidden, threshold_id, written_at, opened_at, opened_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        seal, open_at, hidden, threshold_id, unlock_place_id, unlock_visit, written_at, opened_at, opened_by
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       letter.id,
@@ -223,6 +269,8 @@ export function sealLetter(params: {
       letter.open_at,
       letter.hidden,
       letter.threshold_id,
+      letter.unlock_place_id,
+      letter.unlock_visit,
       letter.written_at,
       letter.opened_at,
       letter.opened_by,
@@ -253,7 +301,10 @@ export function openLetter(id: string, opener: string): LetterView {
   if (row.seal === 'open') throw new LetterError('This letter was born open — there is no seal to break.');
   if (row.opened_at) throw new LetterError('This seal is already broken. You cannot un-know a letter.');
   if (!isRecipient(row, v)) throw new LetterError('This letter is not addressed to you.');
-  if (!sealConditionMet(row)) throw new LetterError(`Sealed until ${row.open_at}. The vault holds it until the day.`);
+  if (!sealConditionMet(row)) {
+    if (row.seal === 'place') throw new LetterError(`Sealed until ${placeLabel(row).replace(', visit', ', on visit')}. It opens when she gets there.`);
+    throw new LetterError(`Sealed until ${row.open_at}. The vault holds it until the day.`);
+  }
 
   const openedAt = new Date().toISOString();
   const result = getDb()
@@ -282,4 +333,28 @@ export function unopenedLettersFor(viewer: string): LetterView[] {
   return rows
     .filter((l) => isRecipient(l, v) && sealConditionMet(l) && existsFor(l, v))
     .map((l) => toView(l, v));
+}
+
+/**
+ * Arriving where a letter waits: a prompt on her phone. Registered once, for
+ * the one reader whose phone it is (routes/letters.ts). A preview counts the
+ * visit she's about to confirm, so the prompt shows before she taps.
+ */
+export function registerLetterPlaceHook(reader: string): void {
+  const v = reader.trim().toLowerCase();
+  registerPlaceHook('letters', (m): PlacePrompt[] => {
+    if (m.kind !== 'arrive') return [];
+    const rows = getDb()
+      .prepare("SELECT * FROM letters WHERE seal = 'place' AND unlock_place_id = ? AND opened_at IS NULL ORDER BY written_at ASC")
+      .all(m.place.id) as Letter[];
+    return rows
+      // A preview counts the visit she's about to confirm; a confirmed one is stored already.
+      .filter((l) => isRecipient(l, v) && (l.unlock_visit ?? 1) <= visitCountSince(m.place.id, l.written_at) + (m.confirmed ? 0 : 1))
+      .map((l) => ({
+        source: 'letters',
+        kind: 'letter_waits',
+        text: l.title ? `A letter from ${l.author} waits here: ${l.title}` : `A letter from ${l.author} waits here.`,
+        action: { type: 'open_letter', letter_id: l.id },
+      }));
+  });
 }

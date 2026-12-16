@@ -11,6 +11,7 @@ import { ThemeConfig } from '../../lib/theme';
 import { cn } from '../../lib/utils';
 import { checkPosition, clientKey, type WatchedPlace } from '../../lib/places';
 import { placesCall, placesStyles, readPosition, type PlacePrompt } from './places-ui';
+import { setPortalTarget, targetFor } from '../../lib/portal-target';
 
 const CHECK_EVERY_MS = 60_000;
 const REFRESH_LIST_MS = 5 * 60_000;
@@ -134,7 +135,9 @@ export function PlacesWatcher({ themeConfig, themeMode, paused, onOpen }: Props)
   const act = async (p: PlacePrompt) => {
     if (!card || !p.action) return;
     const a = p.action;
-    if (a.type === 'open_letter') { setCard(null); onOpen('letters'); }
+    // Every button opens its exact place: that letter.
+    const target = targetFor(a);
+    if (target) { setPortalTarget(target); setCard(null); onOpen(target.screen); }
   };
 
   if (!card || paused) return null;

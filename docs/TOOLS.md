@@ -394,7 +394,7 @@ If the Mind is unreachable, these tools answer 502 with a plain message — entr
 
 These localhost-only tools use registered companion IDs; the operator slug `user` is also accepted. A letter is write-once, and opening a seal is the only mutation:
 
-- `POST /api/internal/letters`: `{ "companion": "<author id>", "recipients": ["<recipient id>"], "kind": "letter", "title": "...", "content": "...", "seal": "open" }`. Seal may be `open`, `date` (with `openAt`), or `on_open`; `hidden: true` is available only for date seals.
+- `POST /api/internal/letters`: `{ "companion": "<author id>", "recipients": ["<recipient id>"], "kind": "letter", "title": "...", "content": "...", "seal": "open" }`. Seal may be `open`, `date` (with `openAt`), `on_open`, or `place` (with `placeId`, one of her saved places from `GET /api/internal/places`, and optional `visit`, which visit opens it; the first if left out). A place letter opens once she has confirmed that many visits there after it was sealed (earlier visits don't count; `visits` in the places list is lifetime); if she deletes the place, it becomes openable. `hidden: true` is available only for date seals.
 - `GET /api/internal/letters?companion=<viewer id>`: list what that viewer may know exists. Add `unopened=1` for currently openable sealed letters addressed to the viewer.
 - `POST /api/internal/letters/:id/open`: `{ "companion": "<recipient id>" }` irreversibly opens an eligible seal once.
 

@@ -7,9 +7,12 @@
 
 import { Router } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
-import { sealLetter, listLetters, getLetterView, openLetter, LetterError } from '../services/db/letters.js';
+import { sealLetter, listLetters, getLetterView, openLetter, LetterError, registerLetterPlaceHook } from '../services/db/letters.js';
 
 const OPERATOR_SLUG = 'user';
+
+// Her phone hears when she arrives where a letter to her waits.
+registerLetterPlaceHook(OPERATOR_SLUG);
 
 const router = Router();
 router.use(authMiddleware);
@@ -26,7 +29,7 @@ router.get('/:id', (req, res) => {
 
 router.post('/', (req, res) => {
   try {
-    const { recipients, kind, title, content, seal, openAt, hidden } = req.body ?? {};
+    const { recipients, kind, title, content, seal, openAt, hidden, placeId, visit } = req.body ?? {};
     const letter = sealLetter({
       author: OPERATOR_SLUG,
       recipients: Array.isArray(recipients) ? recipients : [],
@@ -36,6 +39,8 @@ router.post('/', (req, res) => {
       seal: seal ?? 'open',
       openAt: openAt ?? null,
       hidden: hidden === true,
+      placeId: typeof placeId === 'string' ? placeId : null,
+      visit: visit ?? null,
     });
     res.status(201).json(letter);
   } catch (err) {

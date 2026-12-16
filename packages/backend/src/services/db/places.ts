@@ -160,6 +160,11 @@ export function visitCount(placeId: string): number {
   return (getDb().prepare("SELECT count(*) AS n FROM place_events WHERE place_id = ? AND kind = 'arrive'").get(placeId) as { n: number }).n;
 }
 
+/** Arrivals she confirmed after a moment (a letter's sealing). Lifetime visits stay in visitCount. */
+export function visitCountSince(placeId: string, sinceIso: string): number {
+  return (getDb().prepare("SELECT count(*) AS n FROM place_events WHERE place_id = ? AND kind = 'arrive' AND at > ?").get(placeId, sinceIso) as { n: number }).n;
+}
+
 function lastEvent(placeId: string): PlaceEvent | null {
   return (getDb().prepare('SELECT * FROM place_events WHERE place_id = ? ORDER BY at DESC, created_at DESC LIMIT 1').get(placeId) as PlaceEvent | undefined) ?? null;
 }

@@ -507,6 +507,15 @@ export function initDb(dbPath: string): Database.Database {
   // 065: places — saved places, their triggers and the arrivals the owner
   // confirmed (services/db/places.ts). Portals on the phone.
   runMigration(db, 'migrations/065_places.sql', { required: true });
+  // Nullable columns, added once; nothing existing changes.
+  for (const [table, col, type] of [
+    // Letters that open at a saved place (Portals), on a given visit.
+    ['letters', 'unlock_place_id', 'TEXT'],
+    ['letters', 'unlock_visit', 'INTEGER CHECK (unlock_visit IS NULL OR unlock_visit >= 1)'],
+  ] as const) {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+    if (!cols.some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);
+  }
 
   // 001 wrote push_subscriptions with a type list of web_push and apns, which
   // predates Android push, so an FCM device token from the app would be
