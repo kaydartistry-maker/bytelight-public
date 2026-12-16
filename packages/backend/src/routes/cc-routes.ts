@@ -3,8 +3,16 @@
 import { Router } from 'express';
 import * as cc from '../services/cc.js';
 import { getBytelightConfig } from '../config.js';
+import { clearLifeStatusCache } from '../services/life.js';
 
 const router = Router();
+
+// Any save here (cycle, care, body...) makes the companions'
+// cached Command Center status stale, so drop it once the save answers.
+router.use((req, res, next) => {
+  if (req.method !== 'GET') res.on('finish', clearLifeStatusCache);
+  next();
+});
 
 // ---------------------------------------------------------------------------
 // Config

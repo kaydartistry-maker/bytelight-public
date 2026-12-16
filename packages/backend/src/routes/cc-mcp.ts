@@ -5,6 +5,7 @@ import { Router } from 'express';
 import * as cc from '../services/cc.js';
 import { getConfig, setConfig } from '../services/db.js';
 import { getBytelightConfig } from '../config.js';
+import { clearLifeStatusCache } from '../services/life.js';
 import { today } from '../util/time.js';
 
 const router = Router();
@@ -508,6 +509,8 @@ router.post('/', (req, res) => {
       case 'tools/call': {
         const { name, arguments: toolArgs } = params || {};
         const result = handleTool(name, toolArgs || {});
+        // A companion's save makes the cached status stale; reads leave it be.
+        if (name !== 'cc_status') clearLifeStatusCache();
         return res.json({
           jsonrpc: '2.0', id,
           result: { content: [{ type: 'text', text: result }] },

@@ -10,6 +10,11 @@ import { getBytelightConfig } from '../config.js';
 const LIFE_STATUS_CACHE_MS = 5 * 60 * 1000; // 5 minutes
 let lifeStatusCache: { text: string; fetchedAt: number } | null = null;
 
+/** Forget the cached status, so the next turn reads Command Center fresh (called after any save). */
+export function clearLifeStatusCache(): void {
+  lifeStatusCache = null;
+}
+
 const MOOD_HISTORY_CACHE_MS = 30 * 60 * 1000; // 30 minutes
 let moodHistoryCache: { text: string; fetchedAt: number } | null = null;
 
