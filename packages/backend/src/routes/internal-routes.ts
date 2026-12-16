@@ -127,6 +127,7 @@ import { needle } from '../services/needle.js';
 import storyShelfInternalRoutes from './internal/story-shelf.js';
 import bookClubInternalRoutes from './internal/library-book-club.js';
 import theaterInternalRoutes from './internal/theater.js';
+import artifactsInternalRoutes from './internal/artifacts.js';
 import familiarsInternalRoutes from './internal/familiars.js';
 
 // After a render lands we hand ourselves a turn to look at it and react — so the
@@ -2103,6 +2104,8 @@ export function createInternalRoutes(): Router {
   // ── The Theater (agent-facing) ── the live night, its clock and the
   // lookback window, read only, localhost only (routes/internal/theater.ts).
   router.use(theaterInternalRoutes);
+  // ── Artifacts (companions make and update, never delete) ──
+  router.use(artifactsInternalRoutes);
   // ── The Familiar House (side door) ── move familiars in, keep their
   // cards and portraits, localhost only (routes/internal/familiars.ts).
   router.use(familiarsInternalRoutes);

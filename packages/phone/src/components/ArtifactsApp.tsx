@@ -101,6 +101,11 @@ async function inlineHouseImages(code: string): Promise<string> {
   return out;
 }
 
+/** An artifact that is a whole HTML page rather than a React component. */
+export function isHtmlArtifact(code: string): boolean {
+  return /^\s*</.test(code);
+}
+
 export function ArtifactsApp({ onClose, themeConfig, themeMode }: ArtifactsAppProps) {
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
   const artifactsPage = usePaged(artifacts);
@@ -329,6 +334,12 @@ export function ArtifactsApp({ onClose, themeConfig, themeMode }: ArtifactsAppPr
     Promise.all([getVendorBundle(), inlineHouseImages(artifactCode)])
       .then(([vendorTags, inlinedCode]) => {
         if (iframeRef.current !== iframe) return;
+        // A whole HTML page (anything that starts with "<") renders as itself,
+        // in the same null-origin sandbox; React components get the runtime.
+        if (isHtmlArtifact(inlinedCode)) {
+          iframe.srcdoc = inlinedCode;
+          return;
+        }
         const encodedCode = btoa(encodeURIComponent(inlinedCode));
         iframe.srcdoc = html
           .replace('__VENDOR_SCRIPTS__', () => vendorTags)

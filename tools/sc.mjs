@@ -801,9 +801,52 @@ switch (cmd) {
     break;
   }
 
+  case 'artifact': {
+    // The Artifacts drawer: make one, change one, look at what you drew.
+    // Code is a React component named App (JSX fine). Nothing here deletes.
+    const sub = args[0];
+    const usage = 'Usage: sc artifact list | show <id> | make "<name>" <file.jsx> --as <slug> [--desc "..."] | update <id> <file.jsx> --as <slug> [--name "..."] [--desc "..."] | shot <id or file.jsx> [--tap <css selector>] [--wait <ms>]';
+    const { spawnSync } = await import('child_process');
+    const { writeFileSync, existsSync, mkdirSync } = await import('fs');
+    if (sub === 'list') {
+      await post('artifacts', { action: 'list' });
+    } else if (sub === 'show' && args[1]) {
+      await post('artifacts', { action: 'show', id: args[1] });
+    } else if (sub === 'make' && args[1] && args[2]) {
+      const as = flagValue(args, '--as');
+      if (!as) { console.log(usage); break; }
+      await post('artifacts', { action: 'make', companion: as, name: args[1], code: readFileSync(args[2], 'utf8'), description: flagValue(args, '--desc') }, 30000);
+    } else if (sub === 'update' && args[1] && args[2]) {
+      const as = flagValue(args, '--as');
+      if (!as) { console.log(usage); break; }
+      await post('artifacts', { action: 'update', companion: as, id: args[1], code: readFileSync(args[2], 'utf8'), name: flagValue(args, '--name'), description: flagValue(args, '--desc') }, 30000);
+    } else if (sub === 'shot' && args[1]) {
+      let file = args[1];
+      const outDir = '/tmp/artifact-shots';
+      if (!existsSync(outDir)) mkdirSync(outDir, { recursive: true });
+      if (!existsSync(file)) {
+        const res = await fetch(`${BASE}/artifacts`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'show', id: args[1] }) });
+        const j = await res.json();
+        if (!j.artifact) { console.log(JSON.stringify(j)); break; }
+        file = join(outDir, `${args[1]}.jsx`);
+        writeFileSync(file, j.artifact.code);
+      }
+      const out = join(outDir, `${(args[1].split('/').pop() || 'shot').replace(/\.jsx?$/, '')}-${Date.now()}.png`);
+      const extra = [];
+      const tap = flagValue(args, '--tap'); if (tap) extra.push('--tap', tap);
+      const wait = flagValue(args, '--wait'); if (wait) extra.push('--wait', wait);
+      const r = spawnSync(process.execPath, [join(__dirname, 'artifact-shot.cjs'), file, out, ...extra], { encoding: 'utf8', timeout: 120000 });
+      process.stdout.write(r.stdout || ''); process.stderr.write(r.stderr || '');
+      console.log('Read the PNG(s) above to see it.');
+    } else {
+      console.log(usage);
+    }
+    break;
+  }
+
   default:
     console.log('sc — bytelight internal API CLI');
-    console.log('Commands: share, canvas, voice, discord, image, spellbook, schedule, timer, react, star, impulse, watch, tg, search, backfill, memory, library, battleship, places, spotify, status, intention, note');
+    console.log('Commands: share, canvas, voice, discord, image, spellbook, schedule, timer, react, star, impulse, watch, tg, search, backfill, memory, library, battleship, places, spotify, status, intention, note, artifact');
     break;
 }
 
