@@ -15,12 +15,14 @@ export interface PlaceTrigger {
 export interface PlaceEvent { id: string; place_id: string; kind: 'arrive' | 'leave'; at: string }
 export interface PlaceSummary {
   id: string; name: string; kind: 'place' | 'home'; lat: number; lng: number; radius_m: number;
-  note: string | null; visits: number; here: boolean; last_event: PlaceEvent | null; triggers: PlaceTrigger[];
+  note: string | null; visits: number; here: boolean; notify?: boolean; last_event: PlaceEvent | null; triggers: PlaceTrigger[];
 }
 export interface PlacePrompt {
   source: string; kind: string; text: string;
   action?: { type: string; [key: string]: unknown };
   items?: string[];
+  /** Who it is from, by name, when a companion left it (a letter). */
+  from?: string;
 }
 
 export function placesStyles(themeConfig: ThemeConfig, themeMode: 'light' | 'dark') {

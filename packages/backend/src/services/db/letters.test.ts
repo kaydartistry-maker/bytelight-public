@@ -118,6 +118,8 @@ test('a place seal opens on the visit she chose, and tells her phone when she ar
   const preview = places.previewPlace(park.id, 'arrive').prompts.filter((p) => p.source === 'letters');
   assert.equal(preview.length, 1);
   assert.deepEqual(preview[0].action, { type: 'open_letter', letter_id: second.id });
+  assert.equal(preview[0].from, 'Writer', 'the lock screen gets who it is from, by name');
+  assert.equal(preview[0].text, 'A letter from Writer waits here: For later', 'the prompt names the writer the same way, not by id');
   assert.equal(letters.getLetterView(second.id, 'reader')!.state, 'sealed', 'a preview stores nothing');
   places.confirmPlaceEvent(park.id, { kind: 'arrive', client_key: 'a2' });
   assert.equal(letters.getLetterView(second.id, 'reader')!.state, 'openable');

@@ -3,6 +3,11 @@
 // the Nth visit or from a date), and the visits she confirmed. One switch
 // turns it all off. Where she is right now is read only when she taps "Save
 // where I am" or "Move it here", and only the place's centre is kept.
+//
+// Background notices: with the app closed, Android's own geofencing
+// tells her when she arrives at or leaves a place with "Tell me when I get
+// here" on. This page shows whether that is working and why not, asks for the
+// permissions only from its own button, and holds the quiet hours setting.
 import React, { useCallback, useEffect, useState } from 'react';
 import { MapPin, Home, Trash2 } from 'lucide-react';
 import { AppShell } from '../AppShell';
@@ -10,6 +15,10 @@ import { ThemeConfig } from '../../lib/theme';
 import { cn } from '../../lib/utils';
 import { RADIUS_CHOICES, clientKey } from '../../lib/places';
 import { placesCall, placesStyles, readPosition, type PlaceEvent, type PlaceSummary, type PlaceTrigger } from './places-ui';
+import { nativeArrivals, statusLine, type ArrivalsStatus } from '../../bytelight/portals-arrivals';
+
+interface QuietWindow { start: string; end: string; on: boolean }
+interface PlacesSettings { enabled: boolean; quiet: { follow_up: QuietWindow; dnd: QuietWindow } }
 
 interface Props {
   onClose: () => void;
@@ -46,12 +55,17 @@ export function PortalsApp({ onClose, themeConfig, themeMode }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [quiet, setQuiet] = useState<PlacesSettings['quiet'] | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const r = await placesCall<{ enabled: boolean; places: PlaceSummary[] }>('');
+      const [r, settings] = await Promise.all([
+        placesCall<{ enabled: boolean; places: PlaceSummary[] }>(''),
+        placesCall<PlacesSettings>('/settings'),
+      ]);
       setEnabled(r.enabled);
       setPlaces(r.places);
+      setQuiet(settings.quiet);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Portals did not load.');
@@ -102,6 +116,9 @@ export function PortalsApp({ onClose, themeConfig, themeMode }: Props) {
 
       {error && <div className={cn(s.panel, s.body)} role="alert">{error}</div>}
 
+      {loaded && enabled && <BackgroundNotices s={s} places={places} />}
+      {loaded && quiet && <QuietHours s={s} quiet={quiet} run={run} />}
+
       {adding ? (
         <AddPlace s={s} onDone={() => { setAdding(false); void load(); changed(); }} onCancel={() => setAdding(false)} />
       ) : (
@@ -128,6 +145,197 @@ export function PortalsApp({ onClose, themeConfig, themeMode }: Props) {
 }
 
 type Styles = ReturnType<typeof placesStyles>;
+
+/**
+ * Whether background notices work on this phone, in one line, and the one
+ * button that fixes what is missing. Permissions are asked for only here.
+ */
+function BackgroundNotices({ s, places }: { s: Styles; places: PlaceSummary[] }) {
+  const [status, setStatus] = useState<ArrivalsStatus | null>(null);
+  const [checked, setChecked] = useState(false);
+
+  const refresh = useCallback(async () => {
+    setStatus(await nativeArrivals.status());
+    setChecked(true);
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    // Back from Android's settings page: read it again.
+    const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refresh]);
+
+  const ask = async (fn: () => Promise<ArrivalsStatus | null>) => {
+    const next = await fn();
+    if (next) setStatus(next);
+    // The watcher hands Android the list again, now that it may be allowed.
+    changed();
+  };
+
+  if (!checked) return null;
+  const needsLocation = !!status && status.available && (!status.fine || !status.background);
+  const needsNotices = !!status && status.available && !needsLocation && !status.notifications;
+
+  return (
+    <div className={s.panel}>
+      <div className={s.title}>When the app is closed</div>
+      <div className={cn('mt-1', s.muted)}>
+        Your phone can tell you when you arrive at or leave a place with "Tell me when I get here" on. Android watches
+        your places on the phone itself; where you are is never sent or kept. Tapping the notice opens the place here,
+        and nothing is counted until you tap.
+      </div>
+      <div className={cn('mt-2', s.body)} role="status">{statusLine(status, places)}</div>
+      {status && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {needsLocation && (
+            <button type="button" className={s.primary} style={s.primaryStyle} onClick={() => ask(nativeArrivals.requestBackground)}>
+              Allow location all the time
+            </button>
+          )}
+          {needsNotices && (
+            <button type="button" className={s.primary} style={s.primaryStyle} onClick={() => ask(nativeArrivals.requestNotifications)}>
+              Allow notifications
+            </button>
+          )}
+          <button type="button" className={s.button} onClick={() => { void nativeArrivals.openSettings(); }}>Phone settings</button>
+        </div>
+      )}
+      {needsLocation && status?.settingsOnly && (
+        <div className={cn('mt-2', s.muted)}>Android opens its own page for this. Pick "Allow all the time", then come back.</div>
+      )}
+      {status && status.available && (
+        <div className={cn('mt-2', s.muted)}>
+          If notices come late or not at all, set bytelight's battery use to Unrestricted in Phone settings.
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Her quiet hours: the one window every follow-up keeps, which Portals notices keep too. */
+function QuietHours({ s, quiet, run }: { s: Styles; quiet: PlacesSettings['quiet']; run: (fn: () => Promise<unknown>) => Promise<void> }) {
+  const [start, setStart] = useState(quiet.follow_up.start);
+  const [end, setEnd] = useState(quiet.follow_up.end);
+  useEffect(() => { setStart(quiet.follow_up.start); setEnd(quiet.follow_up.end); }, [quiet.follow_up.start, quiet.follow_up.end]);
+  const dirty = start !== quiet.follow_up.start || end !== quiet.follow_up.end;
+
+  return (
+    <div className={s.panel}>
+      <div className={s.title}>Quiet hours</div>
+      <div className="mt-2 flex items-center gap-2">
+        <input className={cn(s.field, 'w-28')} type="time" value={start} onChange={(e) => setStart(e.target.value)} aria-label="Quiet hours start" />
+        <span className={s.muted}>to</span>
+        <input className={cn(s.field, 'w-28')} type="time" value={end} onChange={(e) => setEnd(e.target.value)} aria-label="Quiet hours end" />
+        {dirty && (
+          <button type="button" className={s.button} onClick={() => run(() => placesCall('/settings', 'PUT', { quiet_start: start, quiet_end: end }))}>Save</button>
+        )}
+      </div>
+      <div className={cn('mt-2', s.muted)}>
+        {quiet.follow_up.on ? 'Portals notices arrive silently in these hours.' : 'No quiet hours: the same start and end means none.'}{' '}
+        This is the same window as every follow-up from your companions.
+      </div>
+      {quiet.dnd.on && (
+        <div className={cn('mt-1', s.muted)}>Do not disturb is also on, {quiet.dnd.start} to {quiet.dnd.end}.</div>
+      )}
+    </div>
+  );
+}
+
+interface ImportRow {
+  legacy_id: string; name: string; kind: 'place' | 'home'; radius_m: number; note: string | null;
+  old_visits: number; status: 'new' | 'imported' | 'duplicate' | 'unusable';
+  matches: { id: string; name: string } | null; reason: string | null;
+}
+
+const IMPORT_WORDS: Record<ImportRow['status'], string> = {
+  new: '', imported: 'Already in Portals', duplicate: 'Looks like one you have', unusable: 'Can’t be read',
+};
+
+/** The one-time bring-over from the retired Thresholds: a preview, she picks, then it's done. */
+function OldThresholds({ s, onImported }: { s: Styles; onImported: () => void }) {
+  const [rows, setRows] = useState<ImportRow[] | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [showing, setShowing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const preview = useCallback(async () => {
+    try {
+      const r = await placesCall<{ rows: ImportRow[] }>('/import/thresholds');
+      setRows(r.rows);
+      setPicked(new Set(r.rows.filter((x) => x.status === 'new').map((x) => x.legacy_id)));
+    } catch { setRows([]); }
+  }, []);
+  useEffect(() => { void preview(); }, [preview]);
+
+  if (!rows) return null;
+  const fresh = rows.filter((r) => r.status === 'new');
+  if (fresh.length === 0 && !msg) return null;
+
+  async function bring() {
+    setBusy(true);
+    try {
+      const r = await placesCall<{ imported: unknown[] }>('/import/thresholds', 'POST', { ids: [...picked] });
+      setMsg(`${r.imported.length} ${r.imported.length === 1 ? 'place' : 'places'} brought into Portals. The old Thresholds data and its visit log are kept as they were.`);
+      setShowing(false);
+      await preview();
+      onImported();
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'That did not save.');
+    }
+    setBusy(false);
+  }
+
+  return (
+    <div className={s.panel}>
+      <div className={s.title}>From the old Thresholds</div>
+      {msg && <div className={cn(s.muted, 'mt-1')}>{msg}</div>}
+      {fresh.length > 0 && !showing && (
+        <>
+          <div className={cn(s.muted, 'mt-1')}>
+            {fresh.length} {fresh.length === 1 ? 'place you pinned there isn’t' : 'places you pinned there aren’t'} in Portals yet. Nothing comes over until you pick.
+          </div>
+          <button type="button" className={cn(s.button, 'mt-2')} onClick={() => setShowing(true)}>See them</button>
+        </>
+      )}
+      {showing && (
+        <div className="mt-2">
+          {rows.map((r) => (
+            <label key={r.legacy_id} className="flex items-start gap-2 mt-1.5">
+              <input
+                type="checkbox"
+                disabled={r.status !== 'new'}
+                checked={picked.has(r.legacy_id)}
+                onChange={(e) => {
+                  const next = new Set(picked);
+                  if (e.target.checked) next.add(r.legacy_id); else next.delete(r.legacy_id);
+                  setPicked(next);
+                }}
+              />
+              <span className="min-w-0">
+                <span className={s.body}>{r.name}</span>
+                <span className={s.muted}>
+                  {r.kind === 'home' ? ' · home' : ''} · {r.radius_m} m{r.old_visits ? ` · ${r.old_visits} old visits` : ''}
+                  {r.status !== 'new' ? ` · ${IMPORT_WORDS[r.status]}${r.matches ? ` (${r.matches.name})` : ''}` : ''}
+                </span>
+                {r.note && <span className={cn(s.muted, 'block')}>{r.note}</span>}
+              </span>
+            </label>
+          ))}
+          <div className={cn(s.muted, 'mt-2')}>Visits start fresh in Portals. The old visit log stays where it is.</div>
+          <div className="flex gap-1.5 mt-2">
+            <button type="button" className={s.primary} style={s.primaryStyle} disabled={busy || picked.size === 0} onClick={bring}>
+              Bring {picked.size} into Portals
+            </button>
+            <button type="button" className={s.button} onClick={() => setShowing(false)}>Not now</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function AddPlace({ s, onDone, onCancel }: { s: Styles; onDone: () => void; onCancel: () => void }) {
   const [name, setName] = useState('');
@@ -215,6 +423,23 @@ function PlaceCard({ s, place, enabled, open, onToggle, run }: {
 
       {open && (
         <div className="mt-3 space-y-3">
+          <div className="flex items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <div className={s.body}>Tell me when I get here</div>
+              <div className={s.muted}>A notice on your phone when you arrive or leave, even with the app closed.</div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={place.notify !== false}
+              aria-label="Tell me when I get here"
+              onClick={() => void patch({ notify: place.notify === false })}
+              className={cn(s.button, 'shrink-0')}
+              style={place.notify !== false ? s.primaryStyle : undefined}
+            >
+              {place.notify !== false ? 'On' : 'Off'}
+            </button>
+          </div>
           <div className="space-y-2">
             <input className={s.field} value={name} onChange={(e) => setName(e.target.value)} onBlur={() => { if (name.trim() && name !== place.name) void patch({ name }); }} aria-label="Name" maxLength={80} />
             <input className={s.field} value={note} placeholder="Note (optional)" onChange={(e) => setNote(e.target.value)} onBlur={() => { if (note !== (place.note ?? '')) void patch({ note }); }} aria-label="Note" />

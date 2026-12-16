@@ -3,10 +3,12 @@
 // Portals on the phone; one module underneath.
 //
 //   GET    /                     every saved place with its triggers, visits and whether she's there
-//   GET    /settings             { enabled }
-//   PUT    /settings             { enabled }            the one switch
-//   GET    /watch                what the phone watches (empty when switched off)
-//   POST   /                     { name, lat, lng, radius_m?, kind?, note? }
+//   GET    /settings             { enabled, quiet: { follow_up, dnd } }
+//   PUT    /settings             { enabled?, quiet_start?, quiet_end? }  the one switch, and the
+//                                follow-up quiet hours (the intentions' own)
+//   GET    /watch                what the phone watches, with quiet hours and the days work is
+//                                booked (empty places when switched off)
+//   POST   /                     { name, lat, lng, radius_m?, kind?, note?, notify? }
 //   PATCH  /:id                  any of those; lat and lng move it together
 //   DELETE /:id                  the place, its triggers and its events
 //   POST   /:id/triggers         { kind: arrive|leave|visit|date, message, visit_n?, on_date? }
@@ -23,7 +25,7 @@
 import { Router, type Response } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import {
-  PlaceError, listPlaces, placesEnabled, setPlacesEnabled, watchList, createPlace, updatePlace, deletePlace,
+  PlaceError, listPlaces, placesEnabled, placesSettings, setPlacesSettings, watchList, createPlace, updatePlace, deletePlace,
   addTrigger, updateTrigger, deleteTrigger, previewPlace, confirmPlaceEvent, listEvents, deleteEvent,
 } from '../services/db/places.js';
 
@@ -46,8 +48,8 @@ function send(res: Response, fn: () => unknown, status = 200): void {
 const body = (b: unknown): Record<string, unknown> => (b && typeof b === 'object' ? b as Record<string, unknown> : {});
 
 router.get('/', (_req, res) => send(res, () => ({ enabled: placesEnabled(), places: listPlaces() })));
-router.get('/settings', (_req, res) => send(res, () => ({ enabled: placesEnabled() })));
-router.put('/settings', (req, res) => send(res, () => ({ enabled: setPlacesEnabled(body(req.body).enabled) })));
+router.get('/settings', (_req, res) => send(res, () => placesSettings()));
+router.put('/settings', (req, res) => send(res, () => setPlacesSettings(body(req.body))));
 router.get('/watch', (_req, res) => send(res, () => watchList()));
 
 // Static paths before /:id, so 'triggers' and 'events' are never read as ids.

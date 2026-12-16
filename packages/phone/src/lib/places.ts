@@ -15,6 +15,8 @@ export interface WatchedPlace {
   radius_m: number;
   /** The house's word: her last confirmed event here was an arrival. */
   here: boolean;
+  /** "Tell me when I get here": a background notice for this place (on unless she turned it off). */
+  notify?: boolean;
 }
 
 export interface Position {

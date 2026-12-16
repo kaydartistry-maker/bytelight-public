@@ -12,6 +12,7 @@ import { join } from 'path';
 import { getDb } from './init.js';
 import { PROJECT_ROOT } from '../../config.js';
 import { getPlace, visitCountSince, registerPlaceHook, type PlacePrompt } from './places.js';
+import { listCompanions } from './rooms.js';
 
 export type LetterKind = 'vow' | 'confession' | 'letter' | 'keepsake';
 // 'place': it opens once she has been to a place she saved (Portals), on her
@@ -91,7 +92,7 @@ function sealConditionMet(letter: Letter): boolean {
     // A place she deleted can't be visited again, so the letter is let go
     // rather than locked forever.
     if (!getPlace(letter.unlock_place_id)) return true;
-    // Visits count from the sealing on (her rule, Dec 14): visit 2 is her
+    // Visits count from the sealing on: visit 2 is her
     // second visit after the letter was written, whatever came before.
     return visitCountSince(letter.unlock_place_id, letter.written_at) >= (letter.unlock_visit ?? 1);
   }
@@ -335,6 +336,17 @@ export function unopenedLettersFor(viewer: string): LetterView[] {
     .map((l) => toView(l, v));
 }
 
+/** A letter's author by the name she knows them by ("Teacup", not "teacup"), for a notice. */
+function authorName(author: string): string {
+  try {
+    const c = listCompanions().find((x) => x.id === author);
+    if (c?.display_name) return c.display_name;
+  } catch {
+    /* no companions table in a bare test house */
+  }
+  return author ? author.charAt(0).toUpperCase() + author.slice(1) : 'Someone';
+}
+
 /**
  * Arriving where a letter waits: a prompt on her phone. Registered once, for
  * the one reader whose phone it is (routes/letters.ts). A preview counts the
@@ -350,11 +362,16 @@ export function registerLetterPlaceHook(reader: string): void {
     return rows
       // A preview counts the visit she's about to confirm; a confirmed one is stored already.
       .filter((l) => isRecipient(l, v) && (l.unlock_visit ?? 1) <= visitCountSince(m.place.id, l.written_at) + (m.confirmed ? 0 : 1))
-      .map((l) => ({
-        source: 'letters',
-        kind: 'letter_waits',
-        text: l.title ? `A letter from ${l.author} waits here: ${l.title}` : `A letter from ${l.author} waits here.`,
-        action: { type: 'open_letter', letter_id: l.id },
-      }));
+      .map((l) => {
+        const from = authorName(l.author);
+        return {
+          source: 'letters',
+          kind: 'letter_waits',
+          text: l.title ? `A letter from ${from} waits here: ${l.title}` : `A letter from ${from} waits here.`,
+          action: { type: 'open_letter', letter_id: l.id },
+          // The lock screen names only who it is from.
+          from,
+        };
+      });
   });
 }

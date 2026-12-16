@@ -30,15 +30,15 @@ async function call(method: string, path: string, body?: unknown): Promise<{ sta
 }
 
 test('off by default, and confirming while off is refused', async () => {
-  assert.deepEqual((await call('GET', '/places/settings')).json, { enabled: false });
+  assert.equal((await call('GET', '/places/settings')).json.enabled, false);
   const made = await call('POST', '/places', { name: 'Test Studio', lat: 10.5, lng: -20.25 });
   assert.equal(made.status, 201);
-  assert.deepEqual((await call('GET', '/places/watch')).json, { enabled: false, places: [] });
+  { const w = (await call('GET', '/places/watch')).json; assert.equal(w.enabled, false); assert.deepEqual(w.places, []); assert.deepEqual(w.work_days, []); }
   assert.equal((await call('POST', `/places/${made.json.id}/events`, { kind: 'arrive' })).status, 409);
 });
 
 test('on: preview, confirm, take back, triggers by their own paths', async () => {
-  assert.deepEqual((await call('PUT', '/places/settings', { enabled: true })).json, { enabled: true });
+  assert.equal((await call('PUT', '/places/settings', { enabled: true })).json.enabled, true);
   const p = (await call('POST', '/places', { name: 'Test Park', lat: 1, lng: 2, radius_m: 300 })).json;
   const t = (await call('POST', `/places/${p.id}/triggers`, { kind: 'arrive', message: 'Stretch first.' })).json;
   assert.equal((await call('PATCH', `/places/triggers/${t.id}`, { message: 'Stretch, then run.' })).json.message, 'Stretch, then run.');

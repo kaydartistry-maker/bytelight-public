@@ -34,7 +34,7 @@ describe('the switch', () => {
   it('is off until she turns it on, and off means nothing to watch and nothing to confirm', () => {
     const p = studio();
     assert.equal(places.placesEnabled(), false);
-    assert.deepEqual(places.watchList(), { enabled: false, places: [] });
+    { const w = places.watchList(NOW); assert.equal(w.enabled, false); assert.deepEqual(w.places, []); assert.deepEqual(w.work_days, []); }
     assert.throws(() => places.previewPlace(p.id, 'arrive', NOW), /switched off/);
     assert.throws(() => places.confirmPlaceEvent(p.id, { kind: 'arrive' }, NOW), /switched off/);
     assert.equal(count('place_events'), 0);
@@ -48,7 +48,7 @@ describe('the switch', () => {
     const p = studio();
     const w = places.watchList();
     assert.equal(w.enabled, true);
-    assert.deepEqual(Object.keys(w.places[0]).sort(), ['here', 'id', 'kind', 'lat', 'lng', 'name', 'radius_m']);
+    assert.deepEqual(Object.keys(w.places[0]).sort(), ['here', 'id', 'kind', 'lat', 'lng', 'name', 'notify', 'radius_m']);
     assert.equal(w.places[0].id, p.id);
     assert.throws(() => places.setPlacesEnabled('yes'), /true or false/);
   });
@@ -167,5 +167,58 @@ describe('hooks', () => {
     const p = studio();
     places.confirmPlaceEvent(p.id, { kind: 'arrive' }, NOW);
     assert.deepEqual(places.placeNames(), [{ id: p.id, name: 'Test Studio', kind: 'place', visits: 1 }]);
+  });
+});
+
+describe('background notices', () => {
+  beforeEach(() => {
+    getDb().prepare("DELETE FROM config WHERE key IN ('intentions.quiet_start', 'intentions.quiet_end', 'dnd_enabled')").run();
+    places.registerWorkDays(null);
+  });
+
+  it('each place has "Tell me when I get here", on unless she turns it off', () => {
+    places.setPlacesEnabled(true);
+    const p = studio();
+    assert.equal(p.notify, true);
+    assert.equal(places.updatePlace(p.id, { notify: false }).notify, false);
+    assert.equal(places.watchList(NOW).places[0].notify, false);
+    assert.equal(places.updatePlace(p.id, { name: 'Renamed Studio' }).notify, false, 'another change keeps her choice');
+    assert.equal(places.updatePlace(p.id, { notify: true }).notify, true);
+    assert.throws(() => places.updatePlace(p.id, { notify: 'yes' }), /notify must be true or false/);
+    assert.equal(places.createPlace({ name: 'Quiet Corner', lat: 1, lng: 2, notify: false }).notify, false);
+  });
+
+  it('the watch list carries the house zone, both quiet windows and the days work is booked', () => {
+    places.setPlacesEnabled(true);
+    const p = studio();
+    const asked: Array<[string, number]> = [];
+    places.registerWorkDays((from, days) => { asked.push([from, days]); return [{ date: '2026-12-16', place_ids: [p.id] }]; });
+    const w = places.watchList(NOW);
+    assert.equal(w.zone, 'UTC');
+    assert.deepEqual(w.quiet.follow_up, { start: '03:00', end: '09:00', on: true });
+    assert.equal(w.quiet.dnd.on, false);
+    assert.deepEqual(w.work_days, [{ date: '2026-12-16', place_ids: [p.id] }]);
+    assert.deepEqual(asked, [['2026-12-14', places.WORK_DAYS_AHEAD]]);
+  });
+
+  it('a work-days source that breaks leaves the watch list working', () => {
+    places.setPlacesEnabled(true);
+    studio();
+    places.registerWorkDays(() => { throw new Error('boom'); });
+    const w = places.watchList(NOW);
+    assert.equal(w.places.length, 1);
+    assert.deepEqual(w.work_days, []);
+  });
+
+  it('settings show and change the follow-up quiet hours, shared with follow-ups', () => {
+    assert.deepEqual(places.placesSettings().quiet.follow_up, { start: '03:00', end: '09:00', on: true });
+    const s = places.setPlacesSettings({ quiet_start: '01:30', quiet_end: '06:00' });
+    assert.deepEqual(s.quiet.follow_up, { start: '01:30', end: '06:00', on: true });
+    assert.equal(s.enabled, false, 'changing quiet hours leaves the switch alone');
+    assert.equal(getDb().prepare("SELECT value FROM config WHERE key = 'intentions.quiet_start'").pluck().get(), '01:30');
+    assert.equal(places.setPlacesSettings({ quiet_start: '06:00' }).quiet.follow_up.on, false, 'the same start and end means no quiet hours');
+    assert.throws(() => places.setPlacesSettings({ quiet_end: '25:00' }), /time like 03:00/);
+    assert.throws(() => places.setPlacesSettings({}), /Send enabled/);
+    assert.equal(places.setPlacesSettings({ enabled: true }).enabled, true);
   });
 });

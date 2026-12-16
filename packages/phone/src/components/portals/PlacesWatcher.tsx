@@ -1,10 +1,14 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // The places watcher: while bytelight is open and Portals is switched on, it
 // reads where she is about once a minute and asks when she seems to have
-// arrived at, or left, a place she saved. Foreground only:
-// no background location and no plugin. The reading lives in this function's
+// arrived at, or left, a place she saved. The reading lives in this function's
 // memory for one check and is never stored or sent; the house only hears
 // "arrive" or "leave" for a place, after she taps to confirm.
+//
+// With the app closed, Android's own geofencing does the watching
+// (bytelight/portals-arrivals.ts). This hands Android the watch list,
+// marks a place noticed when the card shows so she never gets both, and opens
+// the same card when she taps a notice.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MapPin, X } from 'lucide-react';
 import { ThemeConfig } from '../../lib/theme';
@@ -12,6 +16,7 @@ import { cn } from '../../lib/utils';
 import { checkPosition, clientKey, type WatchedPlace } from '../../lib/places';
 import { placesCall, placesStyles, readPosition, type PlacePrompt } from './places-ui';
 import { setPortalTarget, targetFor } from '../../lib/portal-target';
+import { nativeArrivals, placeForTap, type ArrivalTap, type ArrivalsDriver, type WatchList } from '../../bytelight/portals-arrivals';
 
 const CHECK_EVERY_MS = 60_000;
 const REFRESH_LIST_MS = 5 * 60_000;
@@ -25,6 +30,8 @@ interface Props {
   /** True while the phone is locked: no checks, no card. */
   paused?: boolean;
   onOpen: (screen: PlacesTarget) => void;
+  /** Android's side; a test hands in a stand-in. */
+  arrivals?: ArrivalsDriver;
 }
 
 interface Card {
@@ -46,7 +53,7 @@ export function actionLabel(type: string): string | null {
   }
 }
 
-export function PlacesWatcher({ themeConfig, themeMode, paused, onOpen }: Props) {
+export function PlacesWatcher({ themeConfig, themeMode, paused, onOpen, arrivals = nativeArrivals }: Props) {
   const s = placesStyles(themeConfig, themeMode);
   const [card, setCard] = useState<Card | null>(null);
   const places = useRef<WatchedPlace[]>([]);
@@ -58,14 +65,17 @@ export function PlacesWatcher({ themeConfig, themeMode, paused, onOpen }: Props)
 
   const loadList = useCallback(async () => {
     try {
-      const w = await placesCall<{ enabled: boolean; places: WatchedPlace[] }>('/watch');
+      const w = await placesCall<WatchList>('/watch');
       enabled.current = w.enabled;
       places.current = w.places;
+      // Android keeps its own copy for when the app is closed. When the house
+      // can't be reached, the copy it already has stays as it is.
+      void arrivals.sync(w);
     } catch {
       enabled.current = false;
       places.current = [];
     }
-  }, []);
+  }, [arrivals]);
 
   const check = useCallback(async () => {
     if (paused || checking.current || cardOpen.current) return;
@@ -82,12 +92,36 @@ export function PlacesWatcher({ themeConfig, themeMode, paused, onOpen }: Props)
       if (!next) return;
       const preview = await placesCall<{ visit: number; prompts: PlacePrompt[] }>(`/${encodeURIComponent(next.place.id)}/preview?kind=${next.kind}`);
       setCard({ place: next.place, kind: next.kind, visit: preview.visit, prompts: preview.prompts, key: clientKey(next.place.id, next.kind), stage: 'ask' });
+      void arrivals.mark(next.place.id, next.kind);
     } catch {
       // No reading, or the house is away: try again next time, quietly.
     } finally {
       checking.current = false;
     }
-  }, [paused]);
+  }, [paused, arrivals]);
+
+  // She tapped a background notice: open that place's card, the same one the
+  // open app would have shown. Nothing is confirmed until she taps here.
+  const openFromTap = useCallback(async (tap: ArrivalTap) => {
+    await loadList();
+    const place = placeForTap(tap, places.current);
+    if (!place || !enabled.current) return;
+    try {
+      const preview = await placesCall<{ visit: number; prompts: PlacePrompt[] }>(`/${encodeURIComponent(place.id)}/preview?kind=${tap.kind}`);
+      setCard({ place, kind: tap.kind, visit: preview.visit, prompts: preview.prompts, key: clientKey(place.id, tap.kind), stage: 'ask' });
+      void arrivals.mark(place.id, tap.kind);
+    } catch {
+      // The house is away; the notice said what it could.
+    }
+  }, [loadList, arrivals]);
+
+  useEffect(() => {
+    let gone = false;
+    // A cold start from a notice, then any later tap while the app is open.
+    void arrivals.takeTap().then((tap) => { if (tap && !gone) void openFromTap(tap); });
+    const off = arrivals.onTapped((tap) => { if (!gone) void openFromTap(tap); });
+    return () => { gone = true; off(); };
+  }, [arrivals, openFromTap]);
 
   useEffect(() => {
     let alive = true;

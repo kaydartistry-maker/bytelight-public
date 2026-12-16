@@ -512,6 +512,8 @@ export function initDb(dbPath: string): Database.Database {
     // Letters that open at a saved place (Portals), on a given visit.
     ['letters', 'unlock_place_id', 'TEXT'],
     ['letters', 'unlock_visit', 'INTEGER CHECK (unlock_visit IS NULL OR unlock_visit >= 1)'],
+    // Portals: "Tell me when I get here", per place. On unless turned off.
+    ['saved_places', 'notify', 'INTEGER NOT NULL DEFAULT 1 CHECK (notify IN (0, 1))'],
   ] as const) {
     const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
     if (!cols.some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);

@@ -27,6 +27,7 @@ import crypto from 'node:crypto';
 import { getDb } from './init.js';
 import { getConfigBool, setConfig } from './config.js';
 import { getBytelightConfig } from '../../config.js';
+import { followUpQuiet, setFollowUpQuiet, doNotDisturb, type QuietWindow } from './quiet-hours.js';
 
 export const PLACE_KINDS = ['place', 'home'] as const;
 export type PlaceKind = typeof PLACE_KINDS[number];
@@ -37,6 +38,8 @@ export type EventKind = 'arrive' | 'leave';
 export interface SavedPlace {
   id: string; name: string; kind: PlaceKind; lat: number; lng: number; radius_m: number;
   note: string | null; created_at: string; updated_at: string;
+  /** "Tell me when I get here": 1 (the default) or 0. Off, her phone posts no notice for this place. */
+  notify?: number;
 }
 export interface PlaceTrigger {
   id: string; place_id: string; kind: TriggerKind; visit_n: number | null; on_date: string | null;
@@ -44,7 +47,9 @@ export interface PlaceTrigger {
 }
 export interface PlaceEvent { id: string; place_id: string; kind: EventKind; at: string; client_key: string | null; created_at: string }
 
-export interface PlaceSummary extends SavedPlace {
+export interface PlaceSummary extends Omit<SavedPlace, 'notify'> {
+  /** "Tell me when I get here". */
+  notify: boolean;
   visits: number;
   /** True when her last confirmed event here was an arrival. */
   here: boolean;
@@ -61,6 +66,8 @@ export interface PlacePrompt {
   action?: { type: string; [key: string]: unknown };
   /** A short list to show with it (e.g. a checklist). */
   items?: string[];
+  /** Who it is from, by name, when a companion left it (a letter). The lock screen shows only this. */
+  from?: string;
 }
 
 export interface PlaceMoment {
@@ -75,6 +82,11 @@ export interface PlaceMoment {
 
 export type PlaceHook = (moment: PlaceMoment) => PlacePrompt[];
 
+/** A day with work booked, and the saved places it is at (by id). */
+export interface WorkDay { date: string; place_ids: string[] }
+/** Who can say which days have work booked (a module that books work, if the house has one). Dates only, never what the work is. */
+export type WorkDaysSource = (fromDate: string, days: number) => WorkDay[];
+
 export class PlaceError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
 }
@@ -85,10 +97,16 @@ const TEXT_MAX = 500;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const hooks = new Map<string, PlaceHook>();
+let workDaysSource: WorkDaysSource | null = null;
 
 /** Add (or replace, by name) what an arrival or departure brings. */
 export function registerPlaceHook(name: string, hook: PlaceHook): void {
   hooks.set(name, hook);
+}
+
+/** Tell the places module which days have work booked, for her phone's quiet-hours rule. */
+export function registerWorkDays(source: WorkDaysSource | null): void {
+  workDaysSource = source;
 }
 
 // ---------------------------------------------------------------------------
@@ -104,6 +122,32 @@ export function setPlacesEnabled(on: unknown): boolean {
   if (typeof on !== 'boolean') throw new PlaceError('enabled must be true or false.');
   setConfig(ENABLED_KEY, on ? 'true' : 'false');
   return on;
+}
+
+export interface PlacesSettings {
+  enabled: boolean;
+  /** Quiet hours as her phone keeps them: the follow-up window (editable here) and do-not-disturb. */
+  quiet: { follow_up: QuietWindow; dnd: QuietWindow };
+}
+
+export function placesSettings(): PlacesSettings {
+  return { enabled: placesEnabled(), quiet: { follow_up: followUpQuiet(), dnd: doNotDisturb() } };
+}
+
+/** { enabled?, quiet_start?, quiet_end? }: the switch, and the follow-up quiet window (the intentions' own). */
+export function setPlacesSettings(input: Record<string, unknown>): PlacesSettings {
+  const has = (k: string) => k in input && input[k] !== undefined;
+  if (!has('enabled') && !has('quiet_start') && !has('quiet_end')) throw new PlaceError('Send enabled, quiet_start or quiet_end.');
+  if (has('enabled') && typeof input.enabled !== 'boolean') throw new PlaceError('enabled must be true or false.');
+  if (has('quiet_start') || has('quiet_end')) {
+    try {
+      setFollowUpQuiet({ start: input.quiet_start, end: input.quiet_end });
+    } catch (err) {
+      throw new PlaceError(err instanceof Error ? err.message : 'Quiet hours could not be saved.');
+    }
+  }
+  if (has('enabled')) setPlacesEnabled(input.enabled);
+  return placesSettings();
 }
 
 function requireEnabled(): void {
@@ -138,6 +182,11 @@ function radius(v: unknown): number {
   const n = typeof v === 'string' && v.trim() ? Number(v) : v;
   if (typeof n !== 'number' || !Number.isInteger(n) || n < 50 || n > 2000) throw new PlaceError('radius_m must be a whole number of metres from 50 to 2000.');
   return n;
+}
+
+function flag(v: unknown, field: string): number {
+  if (typeof v !== 'boolean') throw new PlaceError(`${field} must be true or false.`);
+  return v ? 1 : 0;
 }
 
 function kindOf(v: unknown): PlaceKind {
@@ -175,7 +224,7 @@ export function listTriggers(placeId: string): PlaceTrigger[] {
 
 export function summarize(place: SavedPlace): PlaceSummary {
   const last = lastEvent(place.id);
-  return { ...place, visits: visitCount(place.id), here: last?.kind === 'arrive', last_event: last, triggers: listTriggers(place.id) };
+  return { ...place, notify: place.notify !== 0, visits: visitCount(place.id), here: last?.kind === 'arrive', last_event: last, triggers: listTriggers(place.id) };
 }
 
 export function listPlaces(): PlaceSummary[] {
@@ -183,12 +232,40 @@ export function listPlaces(): PlaceSummary[] {
   return rows.map(summarize);
 }
 
-/** Only what her phone needs to notice she has arrived. Empty when switched off. */
-export function watchList(): { enabled: boolean; places: Array<Pick<SavedPlace, 'id' | 'name' | 'kind' | 'lat' | 'lng' | 'radius_m'> & { here: boolean }> } {
-  if (!placesEnabled()) return { enabled: false, places: [] };
+/** How many days ahead her phone is told which days have work booked. */
+export const WORK_DAYS_AHEAD = 14;
+
+export interface WatchList {
+  enabled: boolean;
+  places: Array<Pick<SavedPlace, 'id' | 'name' | 'kind' | 'lat' | 'lng' | 'radius_m'> & { here: boolean; notify: boolean }>;
+  /** The house's time zone, so her phone reads "today" and quiet hours the same way. */
+  zone: string;
+  /** The follow-up quiet window and her do-not-disturb window. Personal notices are silent inside either. */
+  quiet: { follow_up: QuietWindow; dnd: QuietWindow };
+  /** Days with work booked, today on, and where; on these days work notices ring through quiet hours. */
+  work_days: WorkDay[];
+}
+
+/**
+ * Only what her phone needs to notice she has arrived, and to post a notice
+ * when the app is closed. Empty when switched off.
+ */
+export function watchList(now = new Date()): WatchList {
+  const zone = getBytelightConfig().identity.timezone;
+  const quiet = { follow_up: followUpQuiet(), dnd: doNotDisturb() };
+  if (!placesEnabled()) return { enabled: false, places: [], zone, quiet, work_days: [] };
+  let work_days: WorkDay[] = [];
+  try {
+    work_days = workDaysSource ? workDaysSource(localDay(now), WORK_DAYS_AHEAD) : [];
+  } catch (err) {
+    console.error('[places] Work days could not be read:', err instanceof Error ? err.message : err);
+  }
   return {
     enabled: true,
-    places: listPlaces().map((p) => ({ id: p.id, name: p.name, kind: p.kind, lat: p.lat, lng: p.lng, radius_m: p.radius_m, here: p.here })),
+    places: listPlaces().map((p) => ({ id: p.id, name: p.name, kind: p.kind, lat: p.lat, lng: p.lng, radius_m: p.radius_m, here: p.here, notify: p.notify })),
+    zone,
+    quiet,
+    work_days,
   };
 }
 
@@ -202,11 +279,12 @@ export function createPlace(input: Record<string, unknown>): PlaceSummary {
     lng: coord(input.lng, 'lng'),
     radius_m: input.radius_m === undefined ? 150 : radius(input.radius_m),
     note: text(input.note, 'note', TEXT_MAX, false),
+    notify: input.notify === undefined ? 1 : flag(input.notify, 'notify'),
     created_at: at,
     updated_at: at,
   };
-  getDb().prepare(`INSERT INTO saved_places (id, name, kind, lat, lng, radius_m, note, created_at, updated_at)
-    VALUES (@id, @name, @kind, @lat, @lng, @radius_m, @note, @created_at, @updated_at)`).run(place);
+  getDb().prepare(`INSERT INTO saved_places (id, name, kind, lat, lng, radius_m, note, notify, created_at, updated_at)
+    VALUES (@id, @name, @kind, @lat, @lng, @radius_m, @note, @notify, @created_at, @updated_at)`).run(place);
   return summarize(place);
 }
 
@@ -217,6 +295,7 @@ export function updatePlace(id: string, patch: Record<string, unknown>): PlaceSu
   if ('kind' in patch) next.kind = kindOf(patch.kind);
   if ('radius_m' in patch) next.radius_m = radius(patch.radius_m);
   if ('note' in patch) next.note = text(patch.note, 'note', TEXT_MAX, false);
+  if ('notify' in patch) next.notify = flag(patch.notify, 'notify');
   // Moving a place takes both halves, so a typo can't move it to the sea.
   if ('lat' in patch || 'lng' in patch) {
     if (!('lat' in patch && 'lng' in patch)) throw new PlaceError('Moving a place needs both lat and lng.');
@@ -224,7 +303,8 @@ export function updatePlace(id: string, patch: Record<string, unknown>): PlaceSu
     next.lng = coord(patch.lng, 'lng');
   }
   next.updated_at = nowIso();
-  getDb().prepare(`UPDATE saved_places SET name = @name, kind = @kind, lat = @lat, lng = @lng, radius_m = @radius_m, note = @note, updated_at = @updated_at WHERE id = @id`).run(next);
+  next.notify = next.notify === 0 ? 0 : 1;
+  getDb().prepare(`UPDATE saved_places SET name = @name, kind = @kind, lat = @lat, lng = @lng, radius_m = @radius_m, note = @note, notify = @notify, updated_at = @updated_at WHERE id = @id`).run(next);
   return summarize(next);
 }
 
