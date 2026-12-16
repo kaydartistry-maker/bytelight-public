@@ -68,6 +68,7 @@ import {
 import { createJournalEntry, listJournalEntries, recallJournalEntry, anchorJournalEntry, updateJournalEntry, effectiveVividness, JournalRemoteError } from '../services/db/journal.js';
 import { listCompanions } from '../services/db/rooms.js';
 import { sealLetter, listLetters, openLetter, unopenedLettersFor, LetterError } from '../services/db/letters.js';
+import { placeNames } from '../services/db/places.js';
 import { addFieldNote, listFieldNotes, fieldNotesLimit, FieldNoteError } from '../services/db/field-notes.js';
 import { getStatusSnapshot, setCompanionStatus, StatusError } from '../services/db/statuses.js';
 import {
@@ -1505,6 +1506,13 @@ export function createInternalRoutes(): Router {
   router.delete('/internal/note/:id', requireLocalhost, (req, res) => {
     getDb().prepare('DELETE FROM notes WHERE id = ?').run(String(req.params.id));
     res.json({ ok: true });
+  });
+
+  // ── places (agent-facing) ──
+  // Her saved places by name, with how often she's confirmed being there.
+  // Never where they are: a companion seals a letter to a place by its id.
+  router.get('/internal/places', requireLocalhost, (_req, res) => {
+    res.json({ places: placeNames() });
   });
 
   // ── The owner's field notes (agent-facing) ──

@@ -585,28 +585,11 @@ switch (cmd) {
   }
 
   case 'places': {
-    // Thresholds: her pinned places and what waits at them.
-    const sub = args[0];
-    if (sub === 'list') {
-      await get('thresholds/places', (j) => ({ places: (j.places ?? []).map(withoutCoordinates) }));
-    } else if (sub === 'read') {
-      if (!args[1]) { console.log('Usage: sc places read <placeId>'); break; }
-      await get(`thresholds/${encodeURIComponent(args[1])}`, (j) => ({ ...j, place: withoutCoordinates(j.place) }));
-    } else if (sub === 'leave') {
-      if (!args[1] || !args[2]) {
-        console.log('Usage: sc places leave <placeId> "<note>" --as <slug> [--seal immediate|first_visit|date] [--open-at <ISO>] [--say "<voice note words>"]');
-        break;
-      }
-      const body = { place_id: args[1], content: args[2], author: flagValue(args, '--as') || '' };
-      const seal = flagValue(args, '--seal');
-      const openAt = flagValue(args, '--open-at');
-      const say = flagValue(args, '--say');
-      if (seal) body.seal = seal;
-      if (openAt) body.open_at = openAt;
-      if (say) body.say = say;
-      await post('thresholds', body, 60000);
+    // Her saved places, by name. Never where they are.
+    if (args[0] === 'list') {
+      await get('places', (j) => ({ places: (j.places ?? []).map(withoutCoordinates) }));
     } else {
-      console.log('Usage: sc places list | read <placeId> | leave <placeId> "<note>" --as <slug> [--seal ...] [--say "..."]');
+      console.log('Usage: sc places list');
     }
     break;
   }

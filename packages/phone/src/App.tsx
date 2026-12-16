@@ -19,6 +19,8 @@ import { NotesApp } from './components/NotesApp';
 import { JournalApp } from './components/JournalApp';
 import { LibraryApp } from './components/LibraryApp';
 import { LettersApp } from './components/LettersApp';
+import { PortalsApp } from './components/portals/PortalsApp';
+import { PlacesWatcher } from './components/portals/PlacesWatcher';
 import { TreehouseApp } from './components/TreehouseApp';
 import { TheaterApp } from './components/TheaterApp';
 import { FamiliarHouseApp } from './components/FamiliarHouseApp';
@@ -357,6 +359,7 @@ export type OsScreen =
   | 'memory'
   | 'journal'
   | 'letters'
+  | 'portals'
   | 'fieldnotes'
   | 'spotify'
   | 'treehouse'
@@ -2119,6 +2122,15 @@ export default function App() {
           thread AND the composer under it. */}
       <StudioJobTray onOpen={() => setOsState('studio')} inStudio={osState === 'studio'} />
 
+      {/* Portals: while the app is open and Portals is on, asks when she
+          arrives at or leaves a place she saved. Foreground only. */}
+      <PlacesWatcher
+        themeConfig={activeTheme}
+        themeMode={theme.mode}
+        paused={osState === 'locked'}
+        onOpen={(screen) => setOsState(screen)}
+      />
+
       <AnimatePresence initial={false}>
         {osState === 'locked' && (
           <LockScreen
@@ -2287,6 +2299,14 @@ export default function App() {
         {osState === 'letters' && (
           <LettersApp
             key="letters"
+            onClose={closeApp}
+            themeConfig={activeTheme}
+            themeMode={theme.mode}
+          />
+        )}
+        {osState === 'portals' && (
+          <PortalsApp
+            key="portals"
             onClose={closeApp}
             themeConfig={activeTheme}
             themeMode={theme.mode}

@@ -1215,6 +1215,28 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
     },
   },
 
+  // 16. places_list → GET /internal/places
+  {
+    schema: {
+      name: 'places_list',
+      description:
+        "List the places she has saved, by name and id, with how many visits she has confirmed at each. Never where they are. To leave her a letter that opens at one, seal it with seal 'place' and this place_id.",
+      input_schema: { type: 'object', properties: {}, required: [] },
+    },
+    handler: async () => {
+      try {
+        const r = await getInternal('places');
+        if (!r.ok) return { ok: false, result: JSON.stringify({ ok: false, error: errorFrom(r) }) };
+        // The side door already sends names only; keep only those fields anyway.
+        const places = ((r.json as { places?: Array<Record<string, unknown>> })?.places ?? [])
+          .map((p) => ({ id: p.id, name: p.name, kind: p.kind, visits: p.visits }));
+        return { ok: true, result: JSON.stringify({ places }) };
+      } catch (e) {
+        return { ok: false, result: JSON.stringify({ ok: false, error: errMessage(e) }) };
+      }
+    },
+  },
+
   // 19-22. canvas_* → POST /internal/canvas (what `sc canvas` sends). The
   // content is always typed in; a file path is never taken, so an engine
   // with no files makes a canvas the same way one with a shell does.

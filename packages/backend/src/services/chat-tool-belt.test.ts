@@ -35,7 +35,7 @@ const BELT_NAMES = [
   'core_memory_view', 'core_memory_append', 'core_memory_replace', 'core_memory_rethink',
   'library_status', 'library_read', 'library_highlights', 'library_note',
   'set_intention', 'cancel_intention', 'list_intentions', 'defer_intention', 'resolve_intention', 'set_status',
-  'battleship_fire',
+  'battleship_fire', 'places_list',
   'canvas_create', 'canvas_update', 'canvas_read', 'canvas_list', 'react_to_message',
   'schedule_wakes', 'timer', 'star_message', 'impulse', 'watcher', 'telegram_send', 'search_backfill',
   'self_knowledge',
@@ -287,6 +287,18 @@ describe('games and places', () => {
     assert.deepEqual(fetchCalls[0].body, { gameId: 'g1', companion: 'companion-a', coordinate: 'C5' });
   });
 
+  it('places_list gives names and visit counts, never where a place is', async () => {
+    fetchImpl = () => ({
+      ok: true,
+      status: 200,
+      text: JSON.stringify({ places: [{ id: 'p1', name: 'Test Studio', kind: 'place', visits: 2, lat: 10.5, lng: -20.25, radius_m: 150 }] }),
+    });
+    const res = await executeBeltTool('places_list', {});
+    assert.equal(res?.ok, true);
+    assert.match(fetchCalls[0].url, /\/api\/internal\/places$/);
+    assert.ok(!/10\.5|-20\.25|lat|lng|radius/.test(res!.result), res!.result);
+    assert.match(res!.result, /Test Studio/);
+  });
 });
 
 describe('canvas and chat reactions', () => {

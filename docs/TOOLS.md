@@ -399,3 +399,9 @@ These localhost-only tools use registered companion IDs; the operator slug `user
 - `POST /api/internal/letters/:id/open`: `{ "companion": "<recipient id>" }` irreversibly opens an eligible seal once.
 
 Sealed metadata may be visible while content is withheld. There is deliberately no PATCH or DELETE endpoint. Authenticated operator routes are available under `/api/letters` for list, detail, seal, and open.
+
+### Places (Portals)
+
+- `GET /api/internal/places`: her saved places by `id`, `name`, `kind` (`place` or `home`) and `visits` (arrivals she confirmed). Never where they are. Also `sc places list` and the `places_list` tool.
+
+Her phone notices she has arrived while the app is open and asks her; only what she confirms is stored. The authenticated app API is under `/api/places` (places, triggers, the on/off switch, preview and confirm).

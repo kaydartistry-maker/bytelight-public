@@ -504,6 +504,9 @@ export function initDb(dbPath: string): Database.Database {
   runMigration(db, 'migrations/063_drawer_descriptions.sql', { required: true });
   // 064: Doubles & Dice in the Games room: sessions, rounds and her bag (services/doubles.ts).
   runMigration(db, 'migrations/064_doubles.sql', { required: true });
+  // 065: places — saved places, their triggers and the arrivals the owner
+  // confirmed (services/db/places.ts). Portals on the phone.
+  runMigration(db, 'migrations/065_places.sql', { required: true });
 
   // 001 wrote push_subscriptions with a type list of web_push and apns, which
   // predates Android push, so an FCM device token from the app would be

@@ -22,7 +22,7 @@ export const loginRateLimiter = rateLimit({
 export function securityHeaders(req: Request, res: Response, next: NextFunction): void {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  // geolocation=(self): Thresholds and Weather ask for her position;
+  // geolocation=(self): Weather and Portals ask for her position (Portals only while the app is open);
   // an empty list refused them before Chrome could ever prompt.
   res.setHeader('Permissions-Policy', 'geolocation=(self), microphone=(self), camera=()');
   next();

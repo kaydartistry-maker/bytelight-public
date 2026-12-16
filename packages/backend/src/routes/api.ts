@@ -31,6 +31,7 @@ import { createMindShareRoutes } from './mind-share-routes.js';
 import { createMemoryRoutes } from './memory-routes.js';
 import journalRouter from './journal.js';
 import lettersRouter from './letters.js';
+import placesRouter from './places.js';
 import notesRouter from './notes.js';
 import artifactsRouter from './artifacts.js';
 import familiarsRouter from './familiars.js';
@@ -179,6 +180,8 @@ router.use(createMemoryRoutes());
 router.use(createSelfKnowledgeRoutes());
 router.use('/journal', journalRouter);
 router.use('/letters', lettersRouter);
+// places: her saved places and the arrivals she confirmed (Portals). Companions see names only, at /api/internal/places. After authMiddleware.
+router.use('/places', placesRouter);
 // Sticky notes — the phone's Notes app. Companions use
 // /api/internal/note(s). Mounted after authMiddleware above.
 router.use('/notes', notesRouter);
