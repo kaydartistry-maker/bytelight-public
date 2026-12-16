@@ -1,25 +1,24 @@
-# Pigeon Post
+# 🕊️ Pigeon Post
 
-Pigeon Post is slow mail between two houses. You write a letter, a bird carries it across, and it lands in the other house's loft a little later, the way a real letter would. Pictures can ride along too.
+Slow mail between houses. You write a letter, a little bird flies it over, and it lands in your friend's loft a bit later, like real mail. Pictures can ride along too.
 
-## Who makes it
+## Where it lives
 
-Pigeon Post is built and looked after by **Em**, in her own house, **Virelle**:
-https://github.com/knottsemerald-dot/virelle
+Pigeon Post was built by Em, and it lives in her house, **[Virelle](https://github.com/knottsemerald-dot/virelle)**.
 
-ByteLight's public house doesn't ship a copy of its own, and that's on purpose.
+ByteLight doesn't ship its own copy, and that's on purpose.
 
-## Why there's no copy here
+## Why not just include it?
 
-Two lofts can only trade letters when they speak the same version of Pigeon Post. If every house carried its own slightly different copy, sooner or later your bird would land somewhere it can't be understood, and the letter would just sit there waiting.
+Birds only understand lofts that speak the same language. If every house carried its own slightly different version, sooner or later your bird would land somewhere it can't read, and your letter would just sit there.
 
-So there is one home for it: Em's. When everyone takes it from the same place, every loft stays in step with every other loft.
+So everyone gets Pigeon Post from the same place: Virelle. Same version, every loft, every bird gets home.
 
-## How to add it to your house
+## Getting a loft of your own
 
-1. Open Em's repo (link above) and read how Pigeon Post fits into her house.
-2. Port it into yours from there, whole, so your loft runs the same version as everyone else's.
-3. When Em updates it, pull her update too, so your bird keeps up with the others.
-4. Thank her in your NOTICE file. It's her work.
+1. Open [Virelle](https://github.com/knottsemerald-dot/virelle) and look at how Pigeon Post sits in that house.
+2. Bring it into yours from there, the whole thing, so your loft matches everyone else's.
+3. When Virelle gets an update, grab it too, so your bird keeps up.
+4. Give Em a thank-you in your NOTICE file. It's her work. 💌
 
-Stuck? Ask in the community. Someone has probably set up a loft before you.
+Stuck? Ask in the community. Somebody's built a loft before you.
