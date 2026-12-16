@@ -1,4 +1,5 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
+// Modified by ByteLight.
 // The Spotify app: its promises read off the source, and its three states
 // rendered on the server (playing with covers, nothing playing, and the old
 // house that needs a restart), the way the phone would draw them.

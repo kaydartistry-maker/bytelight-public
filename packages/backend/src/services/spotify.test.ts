@@ -1,4 +1,5 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
+// Modified by ByteLight.
 // Spotify, for seeing: the reader, with the network replaced by a fake. The
 // answers below are the shapes their server gave on Oct 20 2026.
 import test from 'node:test';

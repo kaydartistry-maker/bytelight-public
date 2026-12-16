@@ -1,4 +1,5 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
+// Modified by ByteLight.
 // Spotify in the house: the player's extras, a song's sheet, the device sheet
 // and the name sheet (Oct 23 2026; so nothing sends the owner out to the Spotify app). Like SpotifyViews.tsx, nothing in here fetches; every
 // press is a callback SpotifyApp.tsx sends and then reads again after.

@@ -1,4 +1,5 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
+// Modified by ByteLight.
 // The owner field notes over HTTP: the loopback door the companions write
 // through. The shapes asserted here are the contract the phone's Field Notes
 // page is built against.

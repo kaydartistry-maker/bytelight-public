@@ -1,4 +1,5 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
+// Modified by ByteLight.
 // Euchre — twenty-four cards, partners, and the one rule nobody can defend.
 //
 // Nine up only. Five each, four left over, the top one turned face up. Round

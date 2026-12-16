@@ -1,4 +1,5 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0.
+// Modified by ByteLight.
 // Cutout — single-image background removal, and a still exporter that respects
 // a size budget without wrecking the picture.
 //

@@ -1,4 +1,5 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
+// Modified by ByteLight.
 // Who was handed which of their messages, and which of them nobody was: the
 // handoff receipts on disk and the choice of what a turn's [MISSED] block holds.
 

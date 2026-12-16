@@ -4,7 +4,7 @@ import { errMessage } from '../util/errors.js';
 /**
  * MCP Client — proper MCP protocol handshake for discovery and tool execution.
  *
- * Ported from reference implementation's dual-transport MCP implementation.
+ * Ported from Haven's dual-transport MCP implementation.
  * Supports Streamable HTTP (primary) with SSE fallback.
  *
  * Protocol sequence:

@@ -1,4 +1,5 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
+// Modified by ByteLight.
 // The player, their library and their playlists, as the phone reads and presses
 // them (Oct 23 2026). Like lib/spotify.ts, nothing in here
 // draws, so every decision can be checked without a browser.

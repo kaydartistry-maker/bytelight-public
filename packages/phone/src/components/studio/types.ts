@@ -1,4 +1,5 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0.
+// Modified by ByteLight.
 import type { ChangeEvent, MouseEvent, MutableRefObject, RefObject, TouchEvent } from 'react';
 import type { ThemeColors, ThemeConfig } from '../../lib/theme';
 import type { OneOffRef } from './one-off-refs';

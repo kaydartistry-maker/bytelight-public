@@ -1,4 +1,5 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0.
+// Modified by ByteLight.
 import { useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { motion, AnimatePresence } from 'motion/react';

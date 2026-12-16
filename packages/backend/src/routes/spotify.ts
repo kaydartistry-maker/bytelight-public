@@ -1,4 +1,5 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
+// Modified by ByteLight.
 // Spotify in the house: the phone's read of the owner listening, with covers, its
 // presses, and since Oct 23 2026 the player, their library and their playlists.
 //

@@ -1,4 +1,5 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
+// Modified by ByteLight.
 // The lock screen's Spotify card (Oct 20 2026): while a song is playing or paused, its cover, the
 // song and the artist, and previous, play or pause, and next, pressed the way
 // the Spotify app presses them (the one keeper, lib/spotify.ts

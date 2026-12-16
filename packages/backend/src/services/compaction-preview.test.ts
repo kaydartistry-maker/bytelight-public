@@ -1,4 +1,5 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
+// Modified by ByteLight.
 // The preview on the owner Compactions page is the part of a summary that changes.
 //
 // Every summary of the shared room opens with the same standing paragraph, so a

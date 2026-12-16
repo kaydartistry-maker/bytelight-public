@@ -1,4 +1,5 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
+// Modified by ByteLight.
 // The lock screen's cards: one look for all three, dark, light, or read off
 // the wallpaper behind them.
 import test from 'node:test';

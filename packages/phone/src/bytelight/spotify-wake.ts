@@ -1,4 +1,5 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
+// Modified by ByteLight.
 // Waking Spotify on their phone from inside the app (Oct 23 2026). A play tapped while Spotify is not running comes back as
 // nowhere to play; in the installed app, SpotifyRemote (android
 // SpotifyRemotePlugin.java, Spotify's App Remote kit) starts Spotify in the

@@ -1,4 +1,5 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
+// Modified by ByteLight.
 // The lock screen's Spotify card (Oct 20 2026), apart from how it is drawn: its switch, what it shows,
 // when it reads, and where it sits. components/LockSpotifyCard.tsx draws it.
 //

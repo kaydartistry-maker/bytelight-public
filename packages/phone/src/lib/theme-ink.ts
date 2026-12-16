@@ -1,4 +1,5 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
+// Modified by ByteLight.
 // One rule for a companion's own color used as words or a small icon: it has
 // to read on whatever the theme puts under it, in both modes (a deep navy on
 // a dark theme was nearly invisible). The color is fitted

@@ -1,4 +1,5 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
+// Modified by ByteLight.
 // How the lock screen's cards look (the owner's idea, Oct 20 2026, after the Spotify
 // card came out the theme's light surface in Daylight while the other two
 // stayed dark). One switch in Settings > Lock

@@ -1,4 +1,5 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0.
+// Modified by ByteLight.
 import type { AspectRatioValue, ThemeMode } from './types';
 
 export const CODEX_MODELS = [

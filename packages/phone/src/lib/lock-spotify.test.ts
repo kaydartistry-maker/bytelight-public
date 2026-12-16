@@ -1,4 +1,5 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
+// Modified by ByteLight.
 // The lock screen's Spotify card: its switch, when it reads, what it shows, how
 // it presses (the Spotify app's own keeper), and where it sits, with the house
 // replaced by a fake and the clock by a hand-wound one. Nothing here reaches a
