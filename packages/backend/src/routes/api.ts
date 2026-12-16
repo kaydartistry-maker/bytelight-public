@@ -63,6 +63,7 @@ import mcpServersRouter from './mcp-servers.js';
 import secretsRouter from './secrets.js';
 import cardsRouter from './cards.js';
 import battleshipRouter from './battleship.js';
+import doublesRouter from './doubles.js';
 
 // ============================================================================
 // API Router Composition
@@ -115,6 +116,8 @@ router.use(createProfilesRoutes());
 router.use(createAppSettingsRoutes());
 // The picture library her glass picks from (theme-assets-routes.ts).
 router.use(createThemeAssetsRoutes());
+// Doubles & Dice in the Games room (doubles.ts): rounds, the d20, her bag.
+router.use(doublesRouter);
 // Companion settings — thread-override routes powering the chat-header
 // model pill (Slice 5a resurrection). Tag position: directly after
 // createPreferencesRoutes(), after authMiddleware above

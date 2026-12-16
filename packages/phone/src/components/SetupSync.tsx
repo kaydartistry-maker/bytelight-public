@@ -11,9 +11,8 @@ interface Props {
 }
 
 // Everything worth carrying that lives outside the theme/contacts/appSettings
-// trio: reactions + bookmarks, Studio picks, Press rail state, game bests,
-// radar notes. All small JSON/scalar strings — safe to ride along in the
-// server blob next to the wallpapers.
+// trio: reactions + bookmarks, Studio picks, Press rail state, radar notes.
+// All small JSON/scalar strings — safe to ride along in the server blob next to the wallpapers.
 export const EXTRA_KEYS = [
   'bytelight_metadata',
   'bytelight-studio-backend',
@@ -23,12 +22,6 @@ export const EXTRA_KEYS = [
   'bytelight-studio-openart-model',
   'bytelight-studio-history',
   'bytelight.press.spread-rail-collapsed',
-  'core_defense_best',
-  'firewall_breach_best',
-  'radar_ping_best',
-  'radar_reaction_best',
-  'signal_glide_high_score',
-  'signal_landing_best',
   'radar_os_notes',
 ];
 
@@ -100,8 +93,8 @@ export function SetupSync({ themeConfig, themeMode }: Props) {
     <section className={cn('space-y-4 p-4 rounded-2xl border backdrop-blur-md', colors.panelBg, colors.panelBorder)}>
       <h3 className={cn('micro-label', colors.accentText)}>Setup Sync</h3>
       <p className={cn('text-xs leading-relaxed', colors.textMuted)}>
-        Theme, wallpapers, contacts, dock, custom emojis, Studio picks, game
-        bests, radar notes. Send from the device that looks right; bring on
+        Theme, wallpapers, contacts, dock, custom emojis, Studio picks, radar
+        notes. Send from the device that looks right; bring on
         the one that doesn&apos;t.
       </p>
       <div className="grid grid-cols-1 gap-2">
