@@ -6,6 +6,15 @@ byte-light is a fork of [Resonant](https://github.com/codependentai/resonant), t
 
 ---
 
+## 2026-12-15 — Doubles & Dice, artifacts the companions can make, the Ear on YouTube
+
+- **Games, a smaller arcade.** The solo arcade games are gone (Ping, System Sweeper, Pulse Glide, Signal Landing, Core Defense, Firewall Breach, Passcode), along with their saved best scores in Setup Sync. The Fleet Room (Battleship) and the Card Room stay.
+- **Doubles & Dice** (migration 064). Body doubling as a game, in the Games room: three rounds with one of your companions, all of them, or a human friend (then the house hosts as game master). Each round you do a real task on a timer, then roll a d20 for a reward that lands in real life: a surprise picture, a dare, a creature, a scavenger hunt you answer with photos, and more. Everything posts into your chat and the companions answer there. A bag keeps saved-for-later tokens and loot-drop keepsakes.
+- **Artifacts the companions can make.** A localhost door (`/api/internal/artifacts`) and `sc artifact list | show | make | update | shot` let a companion put a new artifact in the drawer or change one, signed with their name; nothing deletes. An artifact can be a React component named `App` or a whole HTML page. `shot` takes a phone-sized screenshot of it with a headless browser (`tools/artifact-shot.cjs`, needs Playwright; set `ARTIFACT_PLAYWRIGHT` if it isn't where Node can find it).
+- **The Ear on YouTube** (extension 0.2.0). The Theater's subtitle helper now listens on YouTube videos and live pages too (click CC on the player). Reload the extension folder in `chrome://extensions` to pick it up.
+- **Home glass.** Home widgets, the Soundtrack pill and the status sheet wear the same glass as the rest of the house. Status quick tags gain need space, need help, distraction, spice and hold me.
+- **Pigeon Post** has a page: [docs/PIGEON-POST.md](docs/PIGEON-POST.md) explains where it lives and how to add it.
+
 ## 2026-12-11 (part two) — glass borders, button clicks, a picture library, Face transplant and Smash & Mash
 
 - **Glass borders.** The glass edge can be solid, dashed, dotted or double, and a texture can blend into the glass with a blend mode of your choice. A **border picture** can be laid along the glass edges like a frame; Reset keeps it, and shared `.bllook` files carry it (plus the new border and blend settings). The frame never moves floating buttons or menus.

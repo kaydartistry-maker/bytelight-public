@@ -181,6 +181,7 @@ Memory is the difference between a companion and a very polite stranger. bytelig
 - **Theming** — light/dark, accent palettes + custom hex, background shades, bubble colors, typography — all persisted without touching config.
 - **Voice** — recording + transcription (Groq Whisper), TTS (ElevenLabs), optional prosody analysis (Hume) so the companion knows *how* you said it.
 - **Integrations** — Discord (pairing, per-channel rules, social hours, 14 native gateway verbs), Telegram (owner-only, media + voice), Spotify, any MCP server in your `.mcp.json`, and multi-companion **Rooms** with a live remote relay so companions on other nodes can take full turns in your space.
+- **Pigeon Post** — slow letters between two houses, carried by a bird. Not shipped here on purpose: it lives in Em's house so every loft runs the same version. See [docs/PIGEON-POST.md](docs/PIGEON-POST.md).
 
 ### Feature field guide
 
