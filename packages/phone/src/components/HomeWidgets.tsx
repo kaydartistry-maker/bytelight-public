@@ -1,8 +1,8 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit Aerie in your NOTICE file for this and anything ported before.
 // The home screen's widgets: they sit low in the empty middle so the
-// wallpaper keeps the top of the screen, on the same solid surface as the
-// dock, because every surface in the house is solid. lib/home-widgets.ts
-// decides what each one shows.
+// wallpaper keeps the top of the screen. Each one wears the house glass
+// (.bytelight-theme-panel: her tint, border, frost and glow, the same as the
+// dock), so it follows Appearance. lib/home-widgets.ts decides what each shows.
 import { themeInk } from '../lib/theme-ink';
 import React, { useEffect, useRef, useState } from 'react';
 import { Heart, Mail, Pencil } from 'lucide-react';
@@ -98,7 +98,7 @@ function CompanionsWidget({ companions, onOpen }: { companions: WidgetCompanion[
     setDraft('');
   };
   return (
-    <div className="flex h-full flex-col gap-1.5 rounded-2xl px-3 py-2.5" style={surface}>
+    <div className="flex h-full flex-col gap-1.5 rounded-2xl px-3 py-2.5 bytelight-theme-panel" style={surface}>
       <button type="button" onClick={onOpen} className="flex min-h-0 min-w-0 flex-1 flex-col gap-0.5 overflow-hidden text-left">
         <span className="flex items-center gap-2">
           <Faces companions={companions} size={24} />
@@ -155,7 +155,7 @@ function NoteWidget({ companions, palette, onOpen }: { companions: WidgetCompani
   const note = latestCompanionNote(notes, companions.map((c) => c.slug));
   if (!note) {
     return (
-      <button type="button" onClick={onOpen} className="flex h-full items-center justify-center rounded-2xl p-3 text-center text-xs" style={{ ...surface, color: 'var(--bytelight-text-muted)' }}>
+      <button type="button" onClick={onOpen} className="flex h-full items-center justify-center rounded-2xl p-3 text-center text-xs bytelight-theme-panel" style={{ ...surface, color: 'var(--bytelight-text-muted)' }}>
         No note on the fridge yet.
       </button>
     );
@@ -187,7 +187,7 @@ function WeatherWidget({ onOpen }: { onOpen: () => void }) {
   // to give the room something to hold; a long sky word takes the middle and
   // the high and low stay put.
   return (
-    <button type="button" onClick={onOpen} className="flex h-full w-full items-center gap-3 rounded-2xl px-3 text-left" style={surface}>
+    <button type="button" onClick={onOpen} className="flex h-full w-full items-center gap-3 rounded-2xl px-3 text-left bytelight-theme-panel" style={surface}>
       <span className="shrink-0">{weather ? weatherIcon(weather.code, isDaytime(weather), 'h-6 w-6') : null}</span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="text-xl leading-none">{weather ? `${weather.temp}°` : '—'}</span>
@@ -222,7 +222,7 @@ function LetterWidget({ companions, onOpen }: { companions: WidgetCompanion[]; o
   if (!letter) return null;
   const from = companions.find((c) => c.slug.toLowerCase() === letter.author.toLowerCase());
   return (
-    <button type="button" onClick={onOpen} className="flex h-full items-center gap-3 rounded-2xl px-3 text-left" style={surface}>
+    <button type="button" onClick={onOpen} className="flex h-full items-center gap-3 rounded-2xl px-3 text-left bytelight-theme-panel" style={surface}>
       <Mail size={20} style={{ color: from ? themeInk(from.slug, from.color) : 'var(--bytelight-accent)' }} />
       <span className="flex min-w-0 flex-col">
         <span className="truncate text-sm font-semibold">A letter waiting</span>
@@ -237,7 +237,7 @@ function DayWidget() {
   const t = clockParts(new Date(now));
   const [weekday, ...rest] = t.dateLong.split(', ');
   return (
-    <div className="flex h-full items-center justify-between rounded-2xl px-4" style={surface}>
+    <div className="flex h-full items-center justify-between rounded-2xl px-4 bytelight-theme-panel" style={surface}>
       <span className="text-2xl leading-none">{weekday}</span>
       <span className="text-sm" style={{ color: 'var(--bytelight-text-muted)' }}>{rest.join(', ')}</span>
     </div>
@@ -361,7 +361,7 @@ function StatusWidget({ companions, onOpen, onEditStatus }: { companions: Widget
   }
 
   return (
-    <div className="relative h-full overflow-hidden rounded-2xl" style={surface}>
+    <div className="relative h-full overflow-hidden rounded-2xl bytelight-theme-panel" style={surface}>
       <button
         key={index % slides.length}
         type="button"
@@ -583,7 +583,7 @@ export function QuietLine({ companions, onOpen }: { companions: WidgetCompanion[
   const line = replyLines(last.content, 2).find((l) => !l.action) ?? replyLines(last.content, 1)[0];
   if (!line) return null;
   return (
-    <button type="button" onClick={onOpen} className="flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left" style={surface}>
+    <button type="button" onClick={onOpen} className="flex w-full items-center gap-2 rounded-2xl px-3 py-2 text-left bytelight-theme-panel" style={surface}>
       <Faces companions={companions} size={18} />
       <span className="min-w-0 flex-1 truncate text-xs">{line.text}</span>
       <span className="text-[10px]" style={{ color: 'var(--bytelight-text-muted)' }}>{ageLabel(Date.parse(last.created_at), now)}</span>
@@ -611,7 +611,7 @@ export function WidgetSheet({
   return (
     <div className="absolute inset-0 z-50 flex items-end" onClick={onClose} style={{ background: 'rgba(0,0,0,0.45)' }}>
       <div
-        className="w-full space-y-2 rounded-t-3xl p-4"
+        className="bytelight-theme-panel w-full space-y-2 rounded-t-3xl p-4"
         style={{ background: 'var(--bytelight-surface-strong)', color: 'var(--bytelight-text)', maxHeight: '85vh', overflowY: 'auto', paddingBottom: 'calc(var(--sab, 0px) + 1rem)' }}
         onClick={(e) => e.stopPropagation()}
       >

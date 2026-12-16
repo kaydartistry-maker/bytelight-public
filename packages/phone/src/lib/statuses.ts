@@ -38,7 +38,11 @@ export const PRESENCES: readonly { id: OwnerPresence; label: string; dot: string
 ];
 
 /** Tags she can add beside her own words; they never replace them. */
-export const QUICK_TAGS: readonly string[] = ['at work', 'gym', 'with Sam', 'driving', 'need you'];
+// What she's doing, then what she needs from us: same row, same tap.
+export const QUICK_TAGS: readonly string[] = [
+  'at work', 'gym', 'with Sam', 'driving',
+  'need you', 'need space', 'need help', 'distraction', 'spice', 'hold me',
+];
 export const STATUS_TAGS_MAX = 5;
 
 /** A tag on or off, keeping the order they were picked in. */

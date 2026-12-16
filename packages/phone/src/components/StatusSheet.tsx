@@ -66,7 +66,7 @@ export function StatusSheet({ current, onClose }: { current: OwnerStatus | null;
       <div
         role="dialog"
         aria-label="Your status"
-        className="w-full space-y-4 rounded-t-3xl p-4"
+        className="bytelight-theme-panel w-full space-y-4 rounded-t-3xl p-4"
         style={{ background: 'var(--bytelight-surface-strong)', color: 'var(--bytelight-text)', paddingBottom: 'calc(var(--sab, 0px) + 1rem)' }}
         onClick={(e) => e.stopPropagation()}
       >
