@@ -1194,6 +1194,11 @@ export class HeartbeatSession {
    *  house kit reads it so a guest's turn is refused tools (routes/mcp-belt.ts). */
   turnAudience: TurnAudience | null = null;
 
+  /** True while the in-flight turn is the house's own (a wake, watcher, bell,
+   *  timer): not an answer to her. Her messages never become side notes on
+   *  one of those (deliverSideNoteToBusySession). */
+  turnAutonomous = false;
+
   /**
    * Epoch ms when the in-flight turn began; 0 when idle. The watchdog measures
    * a live turn from HERE rather than from the last file write, because the
@@ -2198,6 +2203,12 @@ export function deliverSideNoteToBusySession(text: string, threadId?: string): b
   // there, the caller queues it normally.
   const busy = [...sessions.values()].filter((s) => s.turnActive && (!threadId || s.turnThreadId === threadId));
   if (busy.length !== 1) return false;
+  // Never behind the house's own turn. A wake or watcher may end on a silent
+  // sentinel without ever looking at the notes, and nothing then queues a turn
+  // for her: on Dec 17 her message sat 28 minutes behind a "say hi" watcher
+  // and surfaced only as MISSED. Refused here, it queues as a real turn of her
+  // own, at her priority, right after the wake ends.
+  if (busy[0].turnAutonomous) return false;
   return busy[0].sendSideNote(text, threadId);
 }
 

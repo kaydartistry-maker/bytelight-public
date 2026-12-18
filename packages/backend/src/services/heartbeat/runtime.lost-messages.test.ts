@@ -278,3 +278,14 @@ test('nothing owed: a restart starts at the outbox end, exactly as before', asyn
   assert.deepEqual(state.unresolved, []);
   assert.equal(state.consumedOffset, 2);
 });
+
+// ─── D: the session says when its turn is the house's own ──────────────────
+
+test("the session is marked autonomous only while the house's own turn runs", async () => {
+  const session = new Session('autonomous-mark') as any;
+  let seen: boolean | undefined;
+  session.onPoll = (s: any) => { seen = s.turnAutonomous; s.say(s.inbox[0].turn, 'hi'); };
+  await runOne('autonomous-mark', session, 'thread-a');
+  assert.equal(seen, true, 'a wake turn is marked while it runs');
+  assert.equal(session.turnAutonomous, false, 'and cleared when it ends');
+});

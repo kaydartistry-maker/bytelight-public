@@ -1135,6 +1135,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
     session.turnStartedAt = Date.now();
     session.turnThreadId = input.thread.id;
     session.turnAudience = input.audience ?? null;
+    session.turnAutonomous = input.isAutonomous === true;
     try {
       if (state.idleDelivery) {
         try { await state.idleDelivery; } catch { /* watcher logs its own failures */ }
@@ -1177,6 +1178,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
       session.turnStartedAt = 0;
       session.turnThreadId = null;
       session.turnAudience = null;
+      session.turnAutonomous = false;
       // Mark where this lane's sight ends. Written to disk as well, because the
       // map it lives in is empty after every restart and a reopened room has
       // no other way to date itself. The room that wrote it goes beside it.

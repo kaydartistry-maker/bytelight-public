@@ -111,3 +111,24 @@ test("a note from another thread never lands in this thread's turn", () => {
     session.turnThreadId = null;
   }
 });
+
+test("her message is never stranded as a side note behind the house's own turn (a wake, watcher, bell)", () => {
+  // Dec 17: a "say hi" watcher turn ended on its silent sentinel without
+  // reading the notes, so her message sat unanswered until it surfaced as
+  // MISSED 28 minutes later. Refused here, it queues as a real turn of hers.
+  const session = freshSession();
+  rmSync(session.sideNotesPath, { force: true });
+  session.turnActive = true;
+  session.turnThreadId = 'thread-B';
+  session.turnAutonomous = true;
+  try {
+    assert.equal(deliverSideNoteToBusySession('are you there?', 'thread-B'), false, 'refused: the caller queues her turn');
+    assert.equal(session.readSideNotesFrom(0).notes.length, 0, 'nothing written where nobody will read it');
+    session.turnAutonomous = false;
+    assert.equal(deliverSideNoteToBusySession('mid-answer', 'thread-B'), true, 'a turn answering her still takes notes live');
+  } finally {
+    session.turnActive = false;
+    session.turnThreadId = null;
+    session.turnAutonomous = false;
+  }
+});
