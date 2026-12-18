@@ -216,3 +216,65 @@ test('the idle watcher sends a late reply to the thread its turn was asked in', 
   await state.idleDelivery;
   assert.deepEqual(delivered, [{ threadId: 'thread-asked', contents: ['late, between turns'] }]);
 });
+
+// ─── C: the owed list survives a restart ───────────────────────────────────
+
+test('a restart remembers the owed turn: its reply still lands in the thread it was asked in', async () => {
+  const { __TEST_INTERNALS__, resumeOwedHeartbeatLanes, OWED_TURNS_FILE } = await import('./runtime.js');
+  const session = new Session('restart');
+  const controller = new AbortController();
+  session.onPoll = (_s, poll) => { if (poll === 2) abortForWatchdog(controller); };
+  await runOne('restart', session, 'thread-asked', controller.signal);
+  const owedTurn = session.inbox[0].turn;
+  const onDisk = JSON.parse(readFileSync(join(session.dir, 'io', OWED_TURNS_FILE), 'utf8'));
+  assert.equal(onDisk.lane_key, 'restart');
+  assert.deepEqual(onDisk.turns.map((t: any) => [t.turn_id, t.thread_id]), [[owedTurn, 'thread-asked']]);
+
+  // The backend restarts: every lane forgotten, nothing has spoken yet.
+  __resetLaneStateForTests();
+  __setIdleDeliveryForTests(async (_key, threadId, deliveries) => {
+    delivered.push({ threadId, contents: deliveries.map((d) => d.content) });
+  });
+  assert.deepEqual(resumeOwedHeartbeatLanes(ROOT), ['restart']);
+  const state = __getLaneStateForTests('restart')!;
+  assert.deepEqual(state.unresolved, [owedTurn]);
+  assert.equal(state.boundThreadId, null, 'no turn has bound a thread yet');
+
+  session.onPoll = null;
+  session.say(owedTurn, 'finished after the restart');
+  __TEST_INTERNALS__.idleWatchTick();
+  await state.idleDelivery;
+  assert.deepEqual(delivered, [{ threadId: 'thread-asked', contents: ['finished after the restart'] }]);
+  assert.equal(session.orphans().length, 0);
+});
+
+test('a turn in flight when the backend died is owed after the restart, from the offset it had read to', async () => {
+  const { writeFileSync } = await import('node:fs');
+  const { OWED_TURNS_FILE, __bindLaneForTests } = await import('./runtime.js');
+  const session = new Session('in-flight');
+  session.lines = ['{"turn_id":"older","content":"already delivered"}'];
+  writeFileSync(join(session.dir, 'io', OWED_TURNS_FILE), JSON.stringify({
+    lane_key: 'in-flight',
+    outbox_offset: 1,
+    turns: [
+      { turn_id: 'mid-turn', thread_id: 'thread-x', at: new Date().toISOString(), in_flight: true },
+      { turn_id: 'ancient', thread_id: 'thread-x', at: new Date(Date.now() - 25 * 3600_000).toISOString() },
+    ],
+  }));
+  // Written while the backend was down.
+  session.say('mid-turn', 'the answer that was still being written');
+  __setHeartbeatSessionForTests('in-flight', session as any);
+  const state = __bindLaneForTests('in-flight', 'thread-x');
+  assert.deepEqual(state.unresolved, ['mid-turn'], 'in-flight is owed; the day-old entry aged out');
+  assert.equal(state.consumedOffset, 1, 'reads from where it stopped, not the end');
+});
+
+test('nothing owed: a restart starts at the outbox end, exactly as before', async () => {
+  const { __bindLaneForTests } = await import('./runtime.js');
+  const session = new Session('nothing-owed');
+  session.lines = ['{"turn_id":"a","content":"old"}', '{"turn_id":"b","content":"old"}'];
+  __setHeartbeatSessionForTests('nothing-owed', session as any);
+  const state = __bindLaneForTests('nothing-owed', 'thread-x');
+  assert.deepEqual(state.unresolved, []);
+  assert.equal(state.consumedOffset, 2);
+});

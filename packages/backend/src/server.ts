@@ -29,7 +29,7 @@ import { TelegramService } from './services/telegram/index.js';
 import { rateLimiter, securityHeaders } from './middleware/security.js';
 import { recordActivity } from './services/activity-ring.js';
 import { shutdownAllHeartbeats } from './services/heartbeat/supervisor.js';
-import { setHeartbeatPushService } from './services/heartbeat/runtime.js';
+import { setHeartbeatPushService, resumeOwedHeartbeatLanes } from './services/heartbeat/runtime.js';
 import { codexSupervisor } from './services/runtimes/codex-supervisor.js';
 import { shutdownEmbeddings } from './services/embeddings.js';
 import { refreshSelfKnowledgeIndex } from './services/self-knowledge-index.js';
@@ -392,6 +392,15 @@ import('./services/limit-watch.js').then(m => m.startLimitWatch({
 // Heartbeat idle outbox watcher notifies through the same service — a
 // background-task finding delivered out-of-turn pushes like any reply.
 setHeartbeatPushService(pushService);
+// Replies still owed from before this restart (a turn in flight, timed out,
+// or aborted by a watchdog) are delivered the moment they land, to the thread
+// they were asked in, instead of waiting for the next message.
+try {
+  const owedLanes = resumeOwedHeartbeatLanes();
+  if (owedLanes.length > 0) console.log(`[Heartbeat] resumed owed turns on: ${owedLanes.join(', ')}`);
+} catch (err) {
+  console.error('[Heartbeat] could not resume owed turns:', err);
+}
 
 // Initialize Discord gateway (config-gated with env fallback)
 import { getConfigBool } from './services/db.js';

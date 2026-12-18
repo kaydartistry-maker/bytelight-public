@@ -25,7 +25,7 @@
  * glue) — it lands here typecheck-clean but unreachable.
  */
 
-import { writeFileSync, appendFileSync, readFileSync } from 'fs';
+import { writeFileSync, appendFileSync, readFileSync, readdirSync } from 'fs';
 import { join } from 'path';
 import { randomUUID, createHash } from 'crypto';
 import type { ModelRef, ProviderId, RuntimeId, StatusTagUpdate } from '@bytelight/shared';
@@ -60,6 +60,7 @@ import type { PushService } from '../push.js';
 import type { ThinkingInsertion } from '../agent.js';
 import { errMessage } from '../../util/errors.js';
 import { isWatchdogAbort } from '../agent/watchdog-abort.js';
+import { atomicWrite } from './atomic-write.js';
 // NOTE: `db.js` and `ws.js` are LAZY-imported inside `postSystemLine` to
 // break a module-load cycle. A future dispatcher (`runtimes/index.ts`) will
 // construct a singleton of this runtime at module-load time; if we eagerly
@@ -95,6 +96,49 @@ export const HANDED_FROM_THE_BEGINNING = '1970-01-01T00:00:00.000Z';
  * hold exactly one ISO stamp and nothing else.
  */
 export const TURN_WATERMARK_FILE = '.last-turn';
+
+/**
+ * The owed list on disk: turns whose reply is still due (timed out, aborted by
+ * a watchdog, or in flight when the backend went down), with the thread each
+ * was asked in, plus where this lane had read the outbox to. Without it a
+ * restart emptied the ledger and a reply that landed afterwards for one of
+ * those turns was set aside as an orphan instead of delivered.
+ */
+export const OWED_TURNS_FILE = '.owed-turns.json';
+/** Owed entries older than this are dropped on load and on every write. */
+export const OWED_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+export interface OwedTurnRecord {
+  turn_id: string;
+  thread_id: string;
+  at: string;
+  guest?: boolean;
+  /** The turn was still running when this was written. */
+  in_flight?: boolean;
+}
+export interface OwedTurnsFile {
+  lane_key: string;
+  outbox_offset: number;
+  turns: OwedTurnRecord[];
+}
+
+/** Read the owed list; anything missing or damaged reads as nothing owed. */
+export function readOwedTurns(path: string, nowMs = Date.now()): OwedTurnsFile | null {
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.turns)) return null;
+    const turns = (parsed.turns as any[]).filter((t): t is OwedTurnRecord =>
+      t && typeof t.turn_id === 'string' && t.turn_id && typeof t.thread_id === 'string' && t.thread_id
+      && typeof t.at === 'string' && Number.isFinite(Date.parse(t.at)) && nowMs - Date.parse(t.at) <= OWED_MAX_AGE_MS);
+    return {
+      lane_key: typeof parsed.lane_key === 'string' ? parsed.lane_key : '',
+      outbox_offset: Number.isInteger(parsed.outbox_offset) && parsed.outbox_offset >= 0 ? parsed.outbox_offset : -1,
+      turns,
+    };
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Which room wrote the marks above.
@@ -230,7 +274,9 @@ function localClock12(timezone: string): string {
 
 // Per-session bookkeeping that outlives individual turns: how far into the
 // outbox we've consumed, and which timed-out turns are still owed a reply.
-// In-memory — a backend restart starts the slate at the current outbox end.
+// The offset starts at the current outbox end after a restart, except that a
+// lane that left owed turns behind (io/.owed-turns.json) resumes them and the
+// offset it had read to (hydrateOwed).
 interface LaneState {
   consumedOffset: number;
   activityOffset: number;
@@ -242,6 +288,13 @@ interface LaneState {
   /** The thread each ledgered turn was asked in, so its late reply lands
    *  there and not in whichever room the lane happens to be in next. */
   owedThreads: Map<string, string>;
+  /** When each owed turn went on the ledger (ages out after OWED_MAX_AGE_MS). */
+  owedAt: Map<string, string>;
+  /** The turn running right now, written to the owed file so a restart in the
+   *  middle of it still knows its reply is due. */
+  inFlight: { turnId: string; threadId: string; at: string; guest: boolean } | null;
+  /** The last owed file written, so an unchanged list costs no write. */
+  owedWritten: string;
   /** Consecutive routed turns that timed out with zero chunks AND zero tool
    *  activity — the mute-zombie shape (session ticks but cannot speak). */
   silentTimeouts: number;
@@ -354,6 +407,9 @@ function laneStateFor(key: string, session: HeartbeatSession): LaneState {
       unresolved: [],
       guestTurns: [],
       owedThreads: new Map(),
+      owedAt: new Map(),
+      inFlight: null,
+      owedWritten: '',
       silentTimeouts: 0,
       boundThreadId: null,
       turnActive: false,
@@ -370,9 +426,96 @@ function laneStateFor(key: string, session: HeartbeatSession): LaneState {
       lastHandedUserAt: readHandedWatermark(join(session.dir, 'io', HANDED_WATERMARK_FILE)),
       lastTurnAt: readHandedWatermark(join(session.dir, 'io', TURN_WATERMARK_FILE)),
     };
+    hydrateOwed(key, state, session);
     laneStates.set(key, state);
   }
   return state;
+}
+
+function owedPath(session: HeartbeatSession): string {
+  return join(session.dir, 'io', OWED_TURNS_FILE);
+}
+
+/** A new process picks up the owed list the last one left: every turn still
+ *  owed (an in-flight one too, since the backend died before it ended), and,
+ *  when anything is owed, the outbox offset it had read to, so a reply written
+ *  while the backend was down is still read. */
+function hydrateOwed(key: string, state: LaneState, session: HeartbeatSession): void {
+  const file = readOwedTurns(owedPath(session));
+  if (!file || file.turns.length === 0) return;
+  for (const t of file.turns.slice(-MAX_UNRESOLVED)) {
+    if (state.unresolved.includes(t.turn_id)) continue;
+    state.unresolved.push(t.turn_id);
+    state.owedThreads.set(t.turn_id, t.thread_id);
+    state.owedAt.set(t.turn_id, t.at);
+    if (t.guest) state.guestTurns.push(t.turn_id);
+  }
+  if (file.outbox_offset >= 0 && file.outbox_offset <= session.outboxSize()) {
+    state.consumedOffset = file.outbox_offset;
+  }
+  state.owedWritten = JSON.stringify(file);
+  console.log(`[Heartbeat:${key}] ${state.unresolved.length} owed turn(s) carried over from before the restart`);
+}
+
+/** Write the owed list (and the in-flight turn) to disk. Ages out old entries
+ *  first. Fail-quiet: bookkeeping never breaks a turn. */
+function persistOwed(key: string, state: LaneState, session: HeartbeatSession): void {
+  try {
+    const now = Date.now();
+    for (const t of [...state.unresolved]) {
+      const at = state.owedAt.get(t);
+      if (at && now - Date.parse(at) > OWED_MAX_AGE_MS) state.unresolved = state.unresolved.filter((u) => u !== t);
+    }
+    pruneOwed(state);
+    const turns: OwedTurnRecord[] = [];
+    for (const t of state.unresolved) {
+      const thread = state.owedThreads.get(t);
+      if (!thread) continue; // owed before threads were remembered; nothing to route by
+      turns.push({
+        turn_id: t, thread_id: thread, at: state.owedAt.get(t) ?? new Date(now).toISOString(),
+        ...(state.guestTurns.includes(t) ? { guest: true } : {}),
+      });
+    }
+    if (state.inFlight && !state.unresolved.includes(state.inFlight.turnId)) {
+      turns.push({
+        turn_id: state.inFlight.turnId, thread_id: state.inFlight.threadId, at: state.inFlight.at,
+        ...(state.inFlight.guest ? { guest: true } : {}), in_flight: true,
+      });
+    }
+    const body = JSON.stringify({ lane_key: key, outbox_offset: state.consumedOffset, turns } satisfies OwedTurnsFile);
+    // Nothing owed and nothing was: skip the write (an offset alone matters
+    // only while something is owed).
+    if (turns.length === 0 && (!state.owedWritten || state.owedWritten.includes('"turns":[]'))) return;
+    if (body === state.owedWritten) return;
+    atomicWrite(owedPath(session), body);
+    state.owedWritten = body;
+  } catch (err) {
+    console.error(`[Heartbeat:${key}] could not write the owed list:`, errMessage(err));
+  }
+}
+
+/**
+ * At boot: bring up every lane that left owed turns behind, and start the idle
+ * watcher, so a reply landing before anyone speaks is still delivered (to the
+ * thread it was asked in). Lanes with nothing owed stay lazy, as before.
+ */
+export function resumeOwedHeartbeatLanes(root = join(PROJECT_ROOT, 'data', 'heartbeat')): string[] {
+  if (!isHeartbeatEnabled()) return [];
+  const resumed: string[] = [];
+  let dirs: string[] = [];
+  try { dirs = readdirSync(root); } catch { return []; }
+  for (const dir of dirs) {
+    const file = readOwedTurns(join(root, dir, 'io', OWED_TURNS_FILE));
+    if (!file || !file.lane_key || file.turns.length === 0) continue;
+    try {
+      laneStateFor(file.lane_key, getHeartbeatSession(file.lane_key));
+      resumed.push(file.lane_key);
+    } catch (err) {
+      console.error(`[Heartbeat] could not resume owed lane ${file.lane_key}:`, errMessage(err));
+    }
+  }
+  if (resumed.length > 0) ensureIdleWatcher();
+  return resumed;
 }
 
 /**
@@ -385,6 +528,7 @@ function oweTurn(state: LaneState, turnId: string, threadId: string, guest: bool
   while (state.unresolved.length > MAX_UNRESOLVED) state.unresolved.shift();
   if (guest && !state.guestTurns.includes(turnId)) state.guestTurns.push(turnId);
   state.owedThreads.set(turnId, threadId);
+  if (!state.owedAt.has(turnId)) state.owedAt.set(turnId, new Date().toISOString());
   pruneOwed(state);
 }
 
@@ -393,6 +537,9 @@ function pruneOwed(state: LaneState): void {
   state.guestTurns = state.guestTurns.filter((t) => state.unresolved.includes(t));
   for (const t of [...state.owedThreads.keys()]) {
     if (!state.unresolved.includes(t)) state.owedThreads.delete(t);
+  }
+  for (const t of [...state.owedAt.keys()]) {
+    if (!state.unresolved.includes(t)) state.owedAt.delete(t);
   }
 }
 
@@ -1023,6 +1170,8 @@ export class InteractiveCliRuntime implements AgentRuntime {
           writeHandedWatermark(otherLaneMarkPath(join(session.dir, 'io'), input.thread.id), mark);
         }
       }
+      state.inFlight = null;
+      persistOwed(key, state, session);
       state.turnActive = false;
       session.turnActive = false;
       session.turnStartedAt = 0;
@@ -1536,6 +1685,10 @@ export class InteractiveCliRuntime implements AgentRuntime {
     // Where this turn's line sits in the inbox. The hook's read offset passing
     // its end is the only proof a room actually read it.
     session.registerWaitingTurn(turnId);
+    // On disk before the line goes out: if the backend dies mid-turn, the next
+    // process still knows this turn's reply is due, and where.
+    state.inFlight = { turnId, threadId: input.thread.id, at: new Date().toISOString(), guest: guestTurn };
+    persistOwed(key, state, session);
     let lineStart = session.inboxSize();
     session.appendInbox(inboxLine(deliveredContent, fresh));
     let lineEnd = session.inboxSize();
@@ -2039,6 +2192,7 @@ function idleWatchTick(): void {
     state.consumedOffset = newOffset;
     state.unresolved = classified.unresolved;
     pruneOwed(state);
+    persistOwed(key, state, session);
     if (classified.deliveries.length === 0) continue;
 
     state.idleDelivery = (async () => {
