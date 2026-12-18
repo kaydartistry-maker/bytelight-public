@@ -118,7 +118,7 @@ after(() => {
   rmSync(ROOT, { recursive: true, force: true });
 });
 
-function turnInput(threadId: string, signal?: AbortSignal) {
+function turnInput(threadId: string, signal?: AbortSignal, extra: Record<string, unknown> = {}) {
   return {
     thread: { id: threadId },
     tier: 'primary',
@@ -129,14 +129,15 @@ function turnInput(threadId: string, signal?: AbortSignal) {
     systemPrompt: '',
     messages: [{ role: 'user', content: 'hello', createdAt: new Date().toISOString() }],
     ...(signal ? { abortSignal: signal } : {}),
+    ...extra,
   } as any;
 }
 
-async function runOne(key: string, session: Session, threadId: string, signal?: AbortSignal): Promise<AgentRuntimeEvent[]> {
+async function runOne(key: string, session: Session, threadId: string, signal?: AbortSignal, extra: Record<string, unknown> = {}): Promise<AgentRuntimeEvent[]> {
   __setHeartbeatSessionForTests(key, session as any);
   const runtime = new InteractiveCliRuntime({ sessionKey: key });
   const events: AgentRuntimeEvent[] = [];
-  for await (const event of runtime.runTurn(turnInput(threadId, signal))) events.push(event);
+  for await (const event of runtime.runTurn(turnInput(threadId, signal, extra))) events.push(event);
   return events;
 }
 const said = (events: AgentRuntimeEvent[]) =>
@@ -288,4 +289,127 @@ test("the session is marked autonomous only while the house's own turn runs", as
   await runOne('autonomous-mark', session, 'thread-a');
   assert.equal(seen, true, 'a wake turn is marked while it runs');
   assert.equal(session.turnAutonomous, false, 'and cleared when it ends');
+});
+
+// ─── E: a line written after the turn's final line is a follow-up ──────────
+
+/** A turn answered normally, then a second turn during which the session
+ *  writes one more line for the first one. */
+async function answeredThenFollowup(name: string, secondThread: string, firstExtra: Record<string, unknown> = {}) {
+  const session = new Session(name);
+  session.onPoll = (s, poll) => { if (poll === 1) s.say(s.inbox[0].turn, 'first answer'); };
+  const first = await runOne(name, session, 'thread-asked', undefined, firstExtra);
+  assert.equal(said(first), 'first answer');
+  const firstTurn = session.inbox[0].turn;
+  session.polls = 0;
+  session.onPoll = (s, poll) => {
+    if (poll === 2) {
+      s.say(firstTurn, 'one more thing, for the first turn');
+      s.say(s.inbox[1].turn, 'the second answer');
+    }
+  };
+  const second = await runOne(name, session, secondThread);
+  await __getLaneStateForTests(name)?.idleDelivery;
+  return { session, firstTurn, second };
+}
+
+test('a follow-up to a delivered turn lands in that turn\'s thread as its own bubble', async () => {
+  const { session, second } = await answeredThenFollowup('followup-other', 'thread-elsewhere');
+  assert.equal(said(second), 'the second answer', 'not glued into the answer being written');
+  assert.deepEqual(delivered, [{ threadId: 'thread-asked', contents: ['one more thing, for the first turn'] }]);
+  assert.equal(session.orphans().length, 0);
+});
+
+test('same thread: still its own bubble, never glued into the current answer', async () => {
+  const { second } = await answeredThenFollowup('followup-same', 'thread-asked');
+  assert.equal(said(second), 'the second answer');
+  assert.deepEqual(delivered, [{ threadId: 'thread-asked', contents: ['one more thing, for the first turn'] }]);
+});
+
+test('a follow-up in chunks is held until its final chunk and delivered as one bubble', async () => {
+  const session = new Session('followup-chunks');
+  session.onPoll = (s, poll) => { if (poll === 1) s.say(s.inbox[0].turn, 'first answer'); };
+  await runOne('followup-chunks', session, 'thread-asked');
+  const firstTurn = session.inbox[0].turn;
+  session.polls = 0;
+  session.onPoll = (s, poll) => {
+    if (poll === 2) s.lines.push(JSON.stringify({ turn_id: firstTurn, content: 'part one', more: true }));
+    if (poll === 3) { s.say(firstTurn, 'part two'); s.say(s.inbox[1].turn, 'second'); }
+  };
+  await runOne('followup-chunks', session, 'thread-other');
+  await __getLaneStateForTests('followup-chunks')?.idleDelivery;
+  assert.deepEqual(delivered, [{ threadId: 'thread-asked', contents: ['part one', 'part two'] }]);
+});
+
+test('lines after the final line in the same read are no longer skipped', async () => {
+  const session = new Session('followup-same-read');
+  session.onPoll = (s, poll) => {
+    if (poll === 1) { s.say(s.inbox[0].turn, 'the answer'); s.say(s.inbox[0].turn, 'and a p.s.'); }
+  };
+  const events = await runOne('followup-same-read', session, 'thread-asked');
+  await __getLaneStateForTests('followup-same-read')?.idleDelivery;
+  assert.equal(said(events), 'the answer');
+  assert.deepEqual(delivered, [{ threadId: 'thread-asked', contents: ['and a p.s.'] }]);
+});
+
+test('a retracted turn\'s later line stays unsaid, in the live loop and between turns', async () => {
+  const { __TEST_INTERNALS__ } = await import('./runtime.js');
+  const session = new Session('retracted-idle');
+  const controller = new AbortController();
+  session.onPoll = (_s, poll) => { if (poll === 2) controller.abort(); };
+  await runOne('retracted-idle', session, 'thread-asked', controller.signal);
+  const state = __getLaneStateForTests('retracted-idle')!;
+  session.onPoll = null;
+  session.say(session.inbox[0].turn, 'answer to a retracted message');
+  __TEST_INTERNALS__.idleWatchTick();
+  await state.idleDelivery;
+  assert.equal(delivered.length, 0);
+  assert.equal(session.orphans().length, 1);
+});
+
+test('a follow-up is never delivered twice, not even after a restart', async () => {
+  const { __TEST_INTERNALS__, __bindLaneForTests } = await import('./runtime.js');
+  const session = new Session('followup-dedupe');
+  session.onPoll = (s, poll) => { if (poll === 1) s.say(s.inbox[0].turn, 'first answer'); };
+  await runOne('followup-dedupe', session, 'thread-asked');
+  const firstTurn = session.inbox[0].turn;
+  session.onPoll = null;
+  session.say(firstTurn, 'the p.s.');
+  session.say(firstTurn, 'the p.s.'); // written twice
+  __TEST_INTERNALS__.idleWatchTick();
+  await __getLaneStateForTests('followup-dedupe')!.idleDelivery;
+  assert.deepEqual(delivered, [{ threadId: 'thread-asked', contents: ['the p.s.'] }]);
+
+  // Restart, and the same line turns up again (a replayed read).
+  __resetLaneStateForTests();
+  const again: unknown[] = [];
+  __setIdleDeliveryForTests(async (_k, threadId, d) => { again.push({ threadId, contents: d.map((x) => x.content) }); });
+  const state = __bindLaneForTests('followup-dedupe', 'thread-asked');
+  assert.ok(state.doneTurns.has(firstTurn), 'the delivered turn is remembered across the restart');
+  state.consumedOffset = 0; // the whole outbox read again
+  __TEST_INTERNALS__.idleWatchTick();
+  await state.idleDelivery;
+  assert.deepEqual(again, [], 'neither the answer nor the p.s. is delivered again');
+});
+
+test('a follow-up outside the window stays orphaned', async () => {
+  const session = new Session('followup-window');
+  session.onPoll = (s, poll) => { if (poll === 1) s.say(s.inbox[0].turn, 'first answer'); };
+  await runOne('followup-window', session, 'thread-asked');
+  const firstTurn = session.inbox[0].turn;
+  const { FOLLOWUP_WINDOW_MS } = await import('./runtime.js');
+  __getLaneStateForTests('followup-window')!.doneTurns.get(firstTurn)!.finalAt = Date.now() - FOLLOWUP_WINDOW_MS - 1000;
+  session.polls = 0;
+  session.onPoll = (s, poll) => {
+    if (poll === 2) { s.say(firstTurn, 'far too late'); s.say(s.inbox[1].turn, 'second'); }
+  };
+  await runOne('followup-window', session, 'thread-asked');
+  assert.equal(delivered.length, 0);
+  assert.deepEqual(session.orphans().map((o) => o.content), ['far too late']);
+});
+
+test('a guest turn\'s later line stays orphaned, as before', async () => {
+  const { session } = await answeredThenFollowup('followup-guest', 'thread-elsewhere', { audience: { kind: 'guest', trust: 'standard' } });
+  assert.equal(delivered.length, 0);
+  assert.deepEqual(session.orphans().map((o) => o.content), ['one more thing, for the first turn']);
 });

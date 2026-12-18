@@ -116,10 +116,35 @@ export interface OwedTurnRecord {
   /** The turn was still running when this was written. */
   in_flight?: boolean;
 }
+/** A turn whose final line was delivered. A line written for it afterwards
+ *  is a follow-up, delivered as its own bubble in that turn's thread, for
+ *  FOLLOWUP_WINDOW_MS after the final line. `seen` holds a digest of every
+ *  line already delivered for it, so none is ever delivered twice. */
+export interface DoneTurnRecord {
+  turn_id: string;
+  thread_id: string;
+  final_at: string;
+  seen: string[];
+}
+/** A turn she stopped or retracted: a later line for it stays unsaid. */
+export interface RetractedTurnRecord { turn_id: string; at: string }
 export interface OwedTurnsFile {
   lane_key: string;
   outbox_offset: number;
   turns: OwedTurnRecord[];
+  done?: DoneTurnRecord[];
+  retracted?: RetractedTurnRecord[];
+}
+
+/** How long after a turn's final line a further line for it is still
+ *  delivered as a follow-up. Older ones stay orphaned. */
+export const FOLLOWUP_WINDOW_MS = Math.max(1000, (parseInt(process.env.HEARTBEAT_FOLLOWUP_WINDOW || '7200', 10) || 7200) * 1000);
+/** Most delivered turns remembered at once (newest kept). */
+const MAX_DONE_TURNS = 40;
+
+/** Digest of one delivered line: same turn and same words means the same line. */
+export function outboxLineDigest(turnId: string, content: string): string {
+  return createHash('sha256').update(`${turnId}\u0000${content}`).digest('hex').slice(0, 16);
 }
 
 /** Read the owed list; anything missing or damaged reads as nothing owed. */
@@ -130,10 +155,20 @@ export function readOwedTurns(path: string, nowMs = Date.now()): OwedTurnsFile |
     const turns = (parsed.turns as any[]).filter((t): t is OwedTurnRecord =>
       t && typeof t.turn_id === 'string' && t.turn_id && typeof t.thread_id === 'string' && t.thread_id
       && typeof t.at === 'string' && Number.isFinite(Date.parse(t.at)) && nowMs - Date.parse(t.at) <= OWED_MAX_AGE_MS);
+    const done = (Array.isArray(parsed.done) ? parsed.done as any[] : []).filter((t): t is DoneTurnRecord =>
+      t && typeof t.turn_id === 'string' && t.turn_id && typeof t.thread_id === 'string' && t.thread_id
+      && typeof t.final_at === 'string' && Number.isFinite(Date.parse(t.final_at))
+      && nowMs - Date.parse(t.final_at) <= FOLLOWUP_WINDOW_MS)
+      .map((t) => ({ ...t, seen: Array.isArray(t.seen) ? t.seen.filter((h: unknown) => typeof h === 'string') : [] }));
+    const retracted = (Array.isArray(parsed.retracted) ? parsed.retracted as any[] : []).filter((t): t is RetractedTurnRecord =>
+      t && typeof t.turn_id === 'string' && t.turn_id && typeof t.at === 'string'
+      && Number.isFinite(Date.parse(t.at)) && nowMs - Date.parse(t.at) <= OWED_MAX_AGE_MS);
     return {
       lane_key: typeof parsed.lane_key === 'string' ? parsed.lane_key : '',
       outbox_offset: Number.isInteger(parsed.outbox_offset) && parsed.outbox_offset >= 0 ? parsed.outbox_offset : -1,
       turns,
+      done,
+      retracted,
     };
   } catch {
     return null;
@@ -295,6 +330,10 @@ interface LaneState {
   inFlight: { turnId: string; threadId: string; at: string; guest: boolean } | null;
   /** The last owed file written, so an unchanged list costs no write. */
   owedWritten: string;
+  /** Turns whose final line was delivered (owner's only), for follow-ups. */
+  doneTurns: Map<string, { threadId: string; finalAt: number; seen: Set<string> }>;
+  /** Turns she stopped or retracted, with when. */
+  retracted: Map<string, number>;
   /** Consecutive routed turns that timed out with zero chunks AND zero tool
    *  activity — the mute-zombie shape (session ticks but cannot speak). */
   silentTimeouts: number;
@@ -410,6 +449,8 @@ function laneStateFor(key: string, session: HeartbeatSession): LaneState {
       owedAt: new Map(),
       inFlight: null,
       owedWritten: '',
+      doneTurns: new Map(),
+      retracted: new Map(),
       silentTimeouts: 0,
       boundThreadId: null,
       turnActive: false,
@@ -442,7 +483,20 @@ function owedPath(session: HeartbeatSession): string {
  *  while the backend was down is still read. */
 function hydrateOwed(key: string, state: LaneState, session: HeartbeatSession): void {
   const file = readOwedTurns(owedPath(session));
-  if (!file || file.turns.length === 0) return;
+  if (!file) return;
+  for (const d of file.done ?? []) {
+    state.doneTurns.set(d.turn_id, { threadId: d.thread_id, finalAt: Date.parse(d.final_at), seen: new Set(d.seen) });
+  }
+  for (const r of file.retracted ?? []) state.retracted.set(r.turn_id, Date.parse(r.at));
+  if (file.turns.length === 0) {
+    // Nothing owed. The offset is still worth keeping when follow-ups are
+    // being tracked: their digests keep a re-read from delivering twice.
+    if (state.doneTurns.size > 0 && file.outbox_offset >= 0 && file.outbox_offset <= session.outboxSize()) {
+      state.consumedOffset = file.outbox_offset;
+    }
+    state.owedWritten = JSON.stringify(file);
+    return;
+  }
   for (const t of file.turns.slice(-MAX_UNRESOLVED)) {
     if (state.unresolved.includes(t.turn_id)) continue;
     state.unresolved.push(t.turn_id);
@@ -482,10 +536,16 @@ function persistOwed(key: string, state: LaneState, session: HeartbeatSession): 
         ...(state.inFlight.guest ? { guest: true } : {}), in_flight: true,
       });
     }
-    const body = JSON.stringify({ lane_key: key, outbox_offset: state.consumedOffset, turns } satisfies OwedTurnsFile);
-    // Nothing owed and nothing was: skip the write (an offset alone matters
-    // only while something is owed).
-    if (turns.length === 0 && (!state.owedWritten || state.owedWritten.includes('"turns":[]'))) return;
+    pruneDone(state, now);
+    const done: DoneTurnRecord[] = [...state.doneTurns].map(([turn_id, d]) => ({
+      turn_id, thread_id: d.threadId, final_at: new Date(d.finalAt).toISOString(), seen: [...d.seen],
+    }));
+    const retracted: RetractedTurnRecord[] = [...state.retracted].map(([turn_id, at]) => ({ turn_id, at: new Date(at).toISOString() }));
+    const body = JSON.stringify({ lane_key: key, outbox_offset: state.consumedOffset, turns, done, retracted } satisfies OwedTurnsFile);
+    // Nothing tracked and nothing was: skip the write (an offset alone
+    // matters only while something is tracked).
+    const empty = turns.length === 0 && done.length === 0 && retracted.length === 0;
+    if (empty && (!state.owedWritten || /"turns":\[\](,"done":\[\],"retracted":\[\])?\}$/.test(state.owedWritten))) return;
     if (body === state.owedWritten) return;
     atomicWrite(owedPath(session), body);
     state.owedWritten = body;
@@ -543,6 +603,73 @@ function pruneOwed(state: LaneState): void {
   }
 }
 
+/** Age out delivered turns past the follow-up window and retractions past a day. */
+function pruneDone(state: LaneState, now = Date.now()): void {
+  for (const [t, d] of state.doneTurns) if (now - d.finalAt > FOLLOWUP_WINDOW_MS) state.doneTurns.delete(t);
+  while (state.doneTurns.size > MAX_DONE_TURNS) state.doneTurns.delete(state.doneTurns.keys().next().value as string);
+  for (const [t, at] of state.retracted) if (now - at > OWED_MAX_AGE_MS) state.retracted.delete(t);
+}
+
+/**
+ * Remember a turn whose final line was delivered, with the lines it delivered.
+ * A guest's turn is not remembered: a later line for it stays orphaned, as
+ * before (see the follow-up notes in the live loop).
+ */
+function markTurnDone(state: LaneState, turnId: string, threadId: string, guest: boolean, seen: Iterable<string>): void {
+  if (guest) return;
+  const prev = state.doneTurns.get(turnId);
+  const all = new Set([...(prev?.seen ?? []), ...seen]);
+  state.doneTurns.delete(turnId); // re-insert: newest last
+  state.doneTurns.set(turnId, { threadId, finalAt: Date.now(), seen: all });
+  pruneDone(state);
+}
+
+/** The delivered turn a later line for `tid` is a follow-up to, if any. */
+function followupTurn(state: LaneState, tid: string | null): { threadId: string; seen: Set<string> } | null {
+  if (!tid) return null;
+  const d = state.doneTurns.get(tid);
+  if (!d || Date.now() - d.finalAt > FOLLOWUP_WINDOW_MS) return null;
+  return d;
+}
+
+/** What the out-of-turn classifier needs to know about turns that are over. */
+function turnMemory(state: LaneState): ClassifyTurnMemory {
+  return {
+    followup: (tid) => followupTurn(state, tid) !== null,
+    seen: (tid, content) => followupTurn(state, tid)?.seen.has(outboxLineDigest(tid, content)) ?? false,
+    retracted: (tid) => state.retracted.has(tid),
+  };
+}
+
+/** Where a delivery goes: an owed turn's thread, a delivered turn's thread, else the fallback. */
+function deliveryTarget(state: LaneState, owedThreads: ReadonlyMap<string, string>, d: OutboxDelivery, fallback: string | null): string | null {
+  if (!d.answers) return fallback;
+  return owedThreads.get(d.answers) ?? state.doneTurns.get(d.answers)?.threadId ?? fallback;
+}
+
+/** After deliveries are committed: record follow-up digests (no repeats, even
+ *  after a restart) and turn each paid-off late reply into a delivered turn. */
+function noteDelivered(state: LaneState, deliveries: readonly OutboxDelivery[], owedThreadsBefore: ReadonlyMap<string, string>): void {
+  const byTurn = new Map<string, { kind: OutboxDeliveryKind; guest: boolean; digests: string[] }>();
+  for (const d of deliveries) {
+    if (!d.answers) continue;
+    const entry = byTurn.get(d.answers) ?? { kind: d.kind, guest: d.guest === true, digests: [] };
+    entry.digests.push(outboxLineDigest(d.answers, d.content));
+    byTurn.set(d.answers, entry);
+  }
+  for (const [turnId, e] of byTurn) {
+    if (e.kind === 'followup') {
+      const done = state.doneTurns.get(turnId);
+      if (done) for (const h of e.digests) done.seen.add(h);
+    } else if (e.kind === 'late' && !state.unresolved.includes(turnId)) {
+      // A late reply that paid its turn off: from here on that turn is
+      // delivered, and a further line for it is a follow-up.
+      const thread = owedThreadsBefore.get(turnId);
+      if (thread) markTurnDone(state, turnId, thread, e.guest, e.digests);
+    }
+  }
+}
+
 /**
  * Split deliveries into runs that share a target thread: a late reply goes to
  * the thread its turn was asked in; everything else (proactive lines, late
@@ -552,13 +679,18 @@ function groupDeliveriesByThread(
   deliveries: readonly OutboxDelivery[],
   owedThreads: ReadonlyMap<string, string>,
   fallback: string | null,
+  state?: LaneState,
 ): Array<{ threadId: string | null; deliveries: OutboxDelivery[] }> {
-  const groups: Array<{ threadId: string | null; deliveries: OutboxDelivery[] }> = [];
+  const groups: Array<{ threadId: string | null; deliveries: OutboxDelivery[]; bubble?: string }> = [];
   for (const d of deliveries) {
-    const target = (d.answers ? owedThreads.get(d.answers) : undefined) ?? fallback;
+    const target = state
+      ? deliveryTarget(state, owedThreads, d, fallback)
+      : ((d.answers ? owedThreads.get(d.answers) : undefined) ?? fallback);
+    // A follow-up is its own bubble: never merged with a neighbour's lines.
+    const bubble = d.kind === 'followup' ? `followup:${d.answers}` : 'other';
     const last = groups[groups.length - 1];
-    if (last && last.threadId === target) last.deliveries.push(d);
-    else groups.push({ threadId: target, deliveries: [d] });
+    if (last && last.threadId === target && last.bubble === bubble) last.deliveries.push(d);
+    else groups.push({ threadId: target, deliveries: [d], bubble });
   }
   return groups;
 }
@@ -595,7 +727,17 @@ function otherLaneMarkFor(state: LaneState, session: HeartbeatSession, threadId:
 // sentinels (a sentinel is only honored live, by the turn it names — see the
 // in-turn handling in runTurn; out-of-turn it is inert by design).
 
-export type OutboxDeliveryKind = 'late' | 'proactive';
+export type OutboxDeliveryKind = 'late' | 'proactive' | 'followup';
+
+/** What the classifier is told about turns that already ended. */
+export interface ClassifyTurnMemory {
+  /** The turn's final line was delivered and the follow-up window is open. */
+  followup(tid: string): boolean;
+  /** This exact line was already delivered for that turn. */
+  seen(tid: string, content: string): boolean;
+  /** She stopped or retracted that turn. */
+  retracted(tid: string): boolean;
+}
 
 export interface OutboxDelivery {
   content: string;
@@ -615,15 +757,20 @@ export interface OutboxClassification {
   /** True when the last deliverable line carried `more:true` — a chunked
    *  reply is mid-flight and more lines are expected shortly. */
   endsWithMore: boolean;
+  /** Lines that stay unsaid: written for a turn she retracted. */
+  orphans: Array<{ turnId: string; content: string }>;
 }
 
 function classifyOutboxLines(
   lines: readonly string[],
   unresolved: readonly string[],
   guestTurns: readonly string[] = [],
+  memory?: ClassifyTurnMemory,
 ): OutboxClassification {
   const ledger = [...unresolved];
   const deliveries: OutboxDelivery[] = [];
+  const orphans: Array<{ turnId: string; content: string }> = [];
+  const seenHere = new Set<string>();
   let endsWithMore = false;
   // parseOutboxLine recovers replies glued onto one line by a write that
   // missed its newline — a bare JSON.parse threw and took BOTH replies with
@@ -657,6 +804,15 @@ function classifyOutboxLines(
     } else if (tid === null && ledger.length > 0) {
       answers = ledger.shift() ?? null; // no id — assume it answers the oldest owed turn
       kind = 'late';
+    } else if (tid !== null && memory?.retracted(tid)) {
+      orphans.push({ turnId: tid, content }); // she retracted it: stays unsaid
+      continue;
+    } else if (tid !== null && memory?.followup(tid)) {
+      const digest = outboxLineDigest(tid, content);
+      if (memory.seen(tid, content) || seenHere.has(digest)) continue; // already delivered
+      seenHere.add(digest);
+      kind = 'followup';
+      answers = tid;
     } else {
       kind = 'proactive';
     }
@@ -668,7 +824,7 @@ function classifyOutboxLines(
     });
     endsWithMore = more;
   }
-  return { deliveries, unresolved: ledger, endsWithMore };
+  return { deliveries, unresolved: ledger, endsWithMore, orphans };
 }
 
 /**
@@ -1431,16 +1587,20 @@ export class InteractiveCliRuntime implements AgentRuntime {
     {
       const swept = session.readOutboxFrom(state.consumedOffset);
       state.consumedOffset = swept.newOffset;
-      const classified = classifyOutboxLines(swept.lines, state.unresolved, state.guestTurns);
+      const classified = classifyOutboxLines(swept.lines, state.unresolved, state.guestTurns, turnMemory(state));
       const owedThreadsBefore = new Map(state.owedThreads);
       state.unresolved = classified.unresolved;
       pruneOwed(state);
+      noteDelivered(state, classified.deliveries, owedThreadsBefore);
+      for (const o of classified.orphans) recordOrphanedReply(session.orphanedRepliesPath, o.turnId, o.content);
       state.idleHoldSince = null; // whatever the watcher was holding for, we own it now
       // A late reply owed to ANOTHER thread goes to that thread as its own
-      // message, not glued into this room's answer.
+      // message, not glued into this room's answer. A follow-up to a finished
+      // turn is always its own bubble, in its own turn's thread.
       const deliverNow: OutboxDelivery[] = [];
-      for (const group of groupDeliveriesByThread(classified.deliveries, owedThreadsBefore, input.thread.id)) {
-        if (group.threadId && group.threadId !== input.thread.id) {
+      for (const group of groupDeliveriesByThread(classified.deliveries, owedThreadsBefore, input.thread.id, state)) {
+        const isFollowup = group.deliveries.every((d) => d.kind === 'followup');
+        if (group.threadId && (group.threadId !== input.thread.id || isFollowup)) {
           try { await idleDeliver(key, group.threadId, group.deliveries); } catch (err) {
             console.error(`[Heartbeat:${key}] late delivery to thread ${group.threadId} failed:`, err);
           }
@@ -1732,6 +1892,45 @@ export class InteractiveCliRuntime implements AgentRuntime {
     let resentFor = 0;
 
     let lastKeepaliveAt = Date.now();
+    // Digests of this turn's own delivered chunks, and of late chunks per
+    // owed turn, kept when the turn is marked delivered (no line twice).
+    const ownDigests: string[] = [];
+    const lateDigests = new Map<string, string[]>();
+    // Follow-up chunks for finished turns, held until their final chunk.
+    const followupsHeld = new Map<string, { threadId: string; items: OutboxDelivery[] }>();
+    // Delivery work started mid-turn is chained on idleDelivery, which the
+    // next turn awaits before its sweep, so nothing interleaves.
+    const chainDelivery = (work: () => Promise<void>): void => {
+      const prev = state.idleDelivery ?? Promise.resolve();
+      const next: Promise<void> = prev.catch(() => {}).then(work).catch((err) => {
+        console.error(`[Heartbeat:${key}] out-of-turn delivery failed:`, err);
+      }).finally(() => {
+        if (state.idleDelivery === next) state.idleDelivery = null;
+      });
+      state.idleDelivery = next;
+    };
+    const flushFollowup = (tid: string): void => {
+      const held = followupsHeld.get(tid);
+      followupsHeld.delete(tid);
+      if (!held || held.items.length === 0) return;
+      chainDelivery(() => idleDeliver(key, held.threadId, held.items));
+    };
+    /** The rest of a read after this turn's final line: classified like any
+     *  out-of-turn read (late, follow-up, proactive, retracted) and delivered
+     *  to their own threads as their own messages. */
+    const deliverLeftovers = (rest: any[]): void => {
+      if (rest.length === 0) return;
+      const classified = classifyOutboxLines(rest.map((o) => JSON.stringify(o)), state.unresolved, state.guestTurns, turnMemory(state));
+      const owedThreadsBefore = new Map(state.owedThreads);
+      state.unresolved = classified.unresolved;
+      pruneOwed(state);
+      noteDelivered(state, classified.deliveries, owedThreadsBefore);
+      for (const o of classified.orphans) recordOrphanedReply(session.orphanedRepliesPath, o.turnId, o.content);
+      const groups = groupDeliveriesByThread(classified.deliveries, owedThreadsBefore, input.thread.id, state);
+      chainDelivery(async () => {
+        for (const g of groups) if (g.threadId) await idleDeliver(key, g.threadId, g.deliveries);
+      });
+    };
     // Late chunks owed to another thread, held until their final chunk.
     const crossThreadLate = new Map<string, OutboxDelivery[]>();
     const flushCrossThreadLate = (target: string): void => {
@@ -1808,7 +2007,8 @@ export class InteractiveCliRuntime implements AgentRuntime {
           }
           // Otherwise an intentional retraction (her stop, a message edit) —
           // do NOT ledger this turn: a late answer to a retracted message
-          // should stay retracted.
+          // should stay retracted. Remembered, so no reader delivers it.
+          else state.retracted.set(turnId, Date.now());
           yield { type: 'done', finishReason: 'aborted' };
           return;
         }
@@ -1907,7 +2107,8 @@ export class InteractiveCliRuntime implements AgentRuntime {
           for (const obj of objs) liveParsed.push(obj);
         }
 
-        for (const parsed of liveParsed) {
+        for (let pi = 0; pi < liveParsed.length; pi++) {
+          const parsed = liveParsed[pi];
           // Silent-completion sentinel: a turn that genuinely warrants no
           // visible output (rare — internal wakes still narrate) can end the
           // turn cleanly instead of stalling into a timeout by writing
@@ -1918,6 +2119,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
             state.consumedOffset = offset;
             state.silentTimeouts = 0;
             session.clearBusy();
+            deliverLeftovers(liveParsed.slice(pi + 1));
             yield { type: 'done', finishReason: 'stop', silent: true };
             return;
           }
@@ -1937,6 +2139,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
             yield { type: 'text_delta', text: joined(content) };
             emittedText = true;
             chunks++;
+            ownDigests.push(outboxLineDigest(turnId, content));
             if (more) {
               deadline = Date.now() + REPLY_TIMEOUT_MS; // every chunk re-arms the window
               continue;
@@ -1945,6 +2148,11 @@ export class InteractiveCliRuntime implements AgentRuntime {
             state.silentTimeouts = 0;
             // The final line landing ends the declared-busy window.
             session.clearBusy();
+            // Delivered: a line written for this turn from now on is a
+            // follow-up, not an orphan. Then the rest of this read, which
+            // used to be skipped for good once the final line returned.
+            markTurnDone(state, turnId, input.thread.id, guestTurn, ownDigests);
+            deliverLeftovers(liveParsed.slice(pi + 1));
             yield { type: 'done', finishReason: 'stop' };
             return;
           }
@@ -1962,9 +2170,12 @@ export class InteractiveCliRuntime implements AgentRuntime {
                 const held = crossThreadLate.get(owedThread) ?? [];
                 held.push({ content, thinking, more, kind: 'late', answers: tid, ...(guestLate ? { guest: true } : {}) });
                 crossThreadLate.set(owedThread, held);
+                lateDigests.set(tid, [...(lateDigests.get(tid) ?? []), outboxLineDigest(tid, content)]);
                 if (!more) {
                   state.unresolved = state.unresolved.filter((t) => t !== tid);
                   pruneOwed(state);
+                  markTurnDone(state, tid, owedThread, guestLate, lateDigests.get(tid) ?? []);
+                  lateDigests.delete(tid);
                   flushCrossThreadLate(owedThread);
                 }
                 continue;
@@ -1977,9 +2188,13 @@ export class InteractiveCliRuntime implements AgentRuntime {
               // final chunk leaves the entry behind, which costs one extra
               // delivery attempt and never a drop.
               const guestLate = state.guestTurns.includes(tid);
+              lateDigests.set(tid, [...(lateDigests.get(tid) ?? []), outboxLineDigest(tid, content)]);
               if (!more) {
+                const owedThreadNow = state.owedThreads.get(tid) ?? input.thread.id;
                 state.unresolved = state.unresolved.filter((t) => t !== tid);
                 pruneOwed(state);
+                markTurnDone(state, tid, owedThreadNow, guestLate, lateDigests.get(tid) ?? []);
+                lateDigests.delete(tid);
               }
               if (thinking) {
                 yield { type: 'thinking_delta', text: thinking, kind: 'authored' };
@@ -1988,10 +2203,27 @@ export class InteractiveCliRuntime implements AgentRuntime {
               yield { type: 'text_delta', text: joined(guestLate ? extractStatusTags(content).text : content) };
               emittedText = true;
             } else {
-              // Not owed, so it was written after that turn's final line. This
-              // used to skip on a bare continue and leave no trace at all —
-              // and the offset advance below the loop makes the skip permanent.
-              recordOrphanedReply(session.orphanedRepliesPath, tid, content);
+              // Not owed, so it was written after that turn's final line.
+              // A turn whose final line was delivered within the window: a
+              // follow-up, posted as its own bubble in that turn's thread
+              // (never glued into this answer), once its final chunk lands.
+              // A turn she retracted, a guest's turn, one past the window or
+              // one this lane never saw: set aside, exactly as before.
+              const fu = state.retracted.has(tid) ? null : followupTurn(state, tid);
+              if (fu) {
+                const digest = outboxLineDigest(tid, content);
+                if (fu.seen.has(digest)) {
+                  console.log(`[Heartbeat:${key}] follow-up for ${tid} already delivered; not delivering it twice`);
+                } else {
+                  fu.seen.add(digest);
+                  const held = followupsHeld.get(tid) ?? { threadId: fu.threadId, items: [] };
+                  held.items.push({ content, thinking, more, kind: 'followup', answers: tid });
+                  followupsHeld.set(tid, held);
+                  if (!more) flushFollowup(tid);
+                }
+              } else {
+                recordOrphanedReply(session.orphanedRepliesPath, tid, content);
+              }
             }
             continue;
           }
@@ -2014,6 +2246,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
             state.consumedOffset = offset;
             state.silentTimeouts = 0;
             session.clearBusy();
+            markTurnDone(state, turnId, input.thread.id, guestTurn, [outboxLineDigest(turnId, fallback.content)]);
             yield { type: 'done', finishReason: 'stop' };
             return;
           }
@@ -2027,6 +2260,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
       // Anything still held for another room goes now, partial or not:
       // late, never lost.
       for (const target of [...crossThreadLate.keys()]) flushCrossThreadLate(target);
+      for (const tid of [...followupsHeld.keys()]) flushFollowup(tid);
     }
 
     // Window closed on sustained silence. Ledger the turn so its reply is
@@ -2171,7 +2405,7 @@ function idleWatchTick(): void {
     // Classify WITHOUT committing: if we end up holding for a mid-flight
     // chunked reply, the next tick re-reads and re-classifies from the same
     // offset (the classifier is pure).
-    const classified = classifyOutboxLines(lines, state.unresolved, state.guestTurns);
+    const classified = classifyOutboxLines(lines, state.unresolved, state.guestTurns, turnMemory(state));
     if (classified.endsWithMore) {
       if (state.idleHoldSince === null) {
         state.idleHoldSince = Date.now();
@@ -2188,12 +2422,15 @@ function idleWatchTick(): void {
     // the bound thread. With no bound thread yet (right after a restart, only
     // owed turns known) a line with nowhere to go leaves the whole batch
     // unread for the next turn's sweep, exactly as before.
-    const groups = groupDeliveriesByThread(classified.deliveries, state.owedThreads, state.boundThreadId);
+    const groups = groupDeliveriesByThread(classified.deliveries, state.owedThreads, state.boundThreadId, state);
     if (groups.some((g) => !g.threadId)) continue;
 
+    const owedThreadsBefore = new Map(state.owedThreads);
     state.consumedOffset = newOffset;
     state.unresolved = classified.unresolved;
     pruneOwed(state);
+    noteDelivered(state, classified.deliveries, owedThreadsBefore);
+    for (const o of classified.orphans) recordOrphanedReply(session.orphanedRepliesPath, o.turnId, o.content);
     persistOwed(key, state, session);
     if (classified.deliveries.length === 0) continue;
 
