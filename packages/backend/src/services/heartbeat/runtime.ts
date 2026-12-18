@@ -59,6 +59,7 @@ import { getBytelightConfig } from '../../config.js';
 import type { PushService } from '../push.js';
 import type { ThinkingInsertion } from '../agent.js';
 import { errMessage } from '../../util/errors.js';
+import { isWatchdogAbort } from '../agent/watchdog-abort.js';
 // NOTE: `db.js` and `ws.js` are LAZY-imported inside `postSystemLine` to
 // break a module-load cycle. A future dispatcher (`runtimes/index.ts`) will
 // construct a singleton of this runtime at module-load time; if we eagerly
@@ -238,6 +239,9 @@ interface LaneState {
    *  to one of them is still delivered, but its status tags are dropped, the
    *  same as on a live guest turn: a guest never moves the Status widget. */
   guestTurns: string[];
+  /** The thread each ledgered turn was asked in, so its late reply lands
+   *  there and not in whichever room the lane happens to be in next. */
+  owedThreads: Map<string, string>;
   /** Consecutive routed turns that timed out with zero chunks AND zero tool
    *  activity — the mute-zombie shape (session ticks but cannot speak). */
   silentTimeouts: number;
@@ -349,6 +353,7 @@ function laneStateFor(key: string, session: HeartbeatSession): LaneState {
       activityOffset: session.activitySize(),
       unresolved: [],
       guestTurns: [],
+      owedThreads: new Map(),
       silentTimeouts: 0,
       boundThreadId: null,
       turnActive: false,
@@ -368,6 +373,47 @@ function laneStateFor(key: string, session: HeartbeatSession): LaneState {
     laneStates.set(key, state);
   }
   return state;
+}
+
+/**
+ * Put a turn on the owed ledger: its reply, whenever it lands, is delivered
+ * (late) instead of set aside as an orphan. Used when the reply window closes
+ * on silence and when a watchdog (not her) aborts the turn.
+ */
+function oweTurn(state: LaneState, turnId: string, threadId: string, guest: boolean): void {
+  if (!state.unresolved.includes(turnId)) state.unresolved.push(turnId);
+  while (state.unresolved.length > MAX_UNRESOLVED) state.unresolved.shift();
+  if (guest && !state.guestTurns.includes(turnId)) state.guestTurns.push(turnId);
+  state.owedThreads.set(turnId, threadId);
+  pruneOwed(state);
+}
+
+/** Drop guest and thread entries for turns no longer on the ledger. */
+function pruneOwed(state: LaneState): void {
+  state.guestTurns = state.guestTurns.filter((t) => state.unresolved.includes(t));
+  for (const t of [...state.owedThreads.keys()]) {
+    if (!state.unresolved.includes(t)) state.owedThreads.delete(t);
+  }
+}
+
+/**
+ * Split deliveries into runs that share a target thread: a late reply goes to
+ * the thread its turn was asked in; everything else (proactive lines, late
+ * lines whose thread is unknown) to `fallback`. Order is kept.
+ */
+function groupDeliveriesByThread(
+  deliveries: readonly OutboxDelivery[],
+  owedThreads: ReadonlyMap<string, string>,
+  fallback: string | null,
+): Array<{ threadId: string | null; deliveries: OutboxDelivery[] }> {
+  const groups: Array<{ threadId: string | null; deliveries: OutboxDelivery[] }> = [];
+  for (const d of deliveries) {
+    const target = (d.answers ? owedThreads.get(d.answers) : undefined) ?? fallback;
+    const last = groups[groups.length - 1];
+    if (last && last.threadId === target) last.deliveries.push(d);
+    else groups.push({ threadId: target, deliveries: [d] });
+  }
+  return groups;
 }
 
 /**
@@ -411,6 +457,8 @@ export interface OutboxDelivery {
   kind: OutboxDeliveryKind;
   /** A late reply to a guest's turn: delivered, but its status tags never apply. */
   guest?: boolean;
+  /** For a late line: the owed turn it answered (routes it to that turn's thread). */
+  answers?: string;
 }
 
 export interface OutboxClassification {
@@ -466,7 +514,11 @@ function classifyOutboxLines(
       kind = 'proactive';
     }
     const guest = answers !== null && guestTurns.includes(answers);
-    deliveries.push({ content, thinking, more, kind, ...(guest ? { guest: true } : {}) });
+    deliveries.push({
+      content, thinking, more, kind,
+      ...(guest ? { guest: true } : {}),
+      ...(answers !== null ? { answers } : {}),
+    });
     endsWithMore = more;
   }
   return { deliveries, unresolved: ledger, endsWithMore };
@@ -1229,10 +1281,22 @@ export class InteractiveCliRuntime implements AgentRuntime {
       const swept = session.readOutboxFrom(state.consumedOffset);
       state.consumedOffset = swept.newOffset;
       const classified = classifyOutboxLines(swept.lines, state.unresolved, state.guestTurns);
+      const owedThreadsBefore = new Map(state.owedThreads);
       state.unresolved = classified.unresolved;
-      state.guestTurns = state.guestTurns.filter((t) => state!.unresolved.includes(t));
+      pruneOwed(state);
       state.idleHoldSince = null; // whatever the watcher was holding for, we own it now
-      const deliverNow = classified.deliveries;
+      // A late reply owed to ANOTHER thread goes to that thread as its own
+      // message, not glued into this room's answer.
+      const deliverNow: OutboxDelivery[] = [];
+      for (const group of groupDeliveriesByThread(classified.deliveries, owedThreadsBefore, input.thread.id)) {
+        if (group.threadId && group.threadId !== input.thread.id) {
+          try { await idleDeliver(key, group.threadId, group.deliveries); } catch (err) {
+            console.error(`[Heartbeat:${key}] late delivery to thread ${group.threadId} failed:`, err);
+          }
+        } else {
+          deliverNow.push(...group.deliveries);
+        }
+      }
       if (deliverNow.length > 0) {
         const lateCount = deliverNow.filter((d) => d.kind === 'late').length;
         const noteHead =
@@ -1513,6 +1577,16 @@ export class InteractiveCliRuntime implements AgentRuntime {
     let resentFor = 0;
 
     let lastKeepaliveAt = Date.now();
+    // Late chunks owed to another thread, held until their final chunk.
+    const crossThreadLate = new Map<string, OutboxDelivery[]>();
+    const flushCrossThreadLate = (target: string): void => {
+      const held = crossThreadLate.get(target);
+      crossThreadLate.delete(target);
+      if (!held || held.length === 0) return;
+      idleDeliver(key, target, held).catch((err) => {
+        console.error(`[Heartbeat:${key}] late delivery to thread ${target} failed:`, err);
+      });
+    };
     try {
       while (Date.now() < deadline) {
         // Still inside our own window (open tool, fresh io/.busy, reply
@@ -1566,9 +1640,20 @@ export class InteractiveCliRuntime implements AgentRuntime {
           }
         }
         if (this.aborted) {
-          // Intentional retraction (message edit) — do NOT ledger this turn:
-          // a late answer to a retracted message should stay retracted.
           state.consumedOffset = offset;
+          if (isWatchdogAbort(input.abortSignal)) {
+            // NOT a retraction: the house's own clock gave up waiting while
+            // the session was still working (Dec 17: one long tool call). The
+            // reply it is still writing is owed — ledger it exactly like a
+            // reply-window timeout, so it is delivered late, in this thread,
+            // instead of being set aside as an orphan.
+            oweTurn(state, turnId, input.thread.id, input.audience?.kind === 'guest');
+            if (!emittedText) rollbackHandedWatermark(state, join(session.dir, 'io', HANDED_WATERMARK_FILE));
+            console.warn(`[Heartbeat:${key}] turn ${turnId} aborted by a watchdog — still owed; its reply will be delivered late`);
+          }
+          // Otherwise an intentional retraction (her stop, a message edit) —
+          // do NOT ledger this turn: a late answer to a retracted message
+          // should stay retracted.
           yield { type: 'done', finishReason: 'aborted' };
           return;
         }
@@ -1713,6 +1798,22 @@ export class InteractiveCliRuntime implements AgentRuntime {
             // A different turn_id: if it's a turn we timed out on, deliver it
             // late rather than dropping it; anything else is stale — skip.
             if (state.unresolved.includes(tid)) {
+              const owedThread = state.owedThreads.get(tid);
+              if (owedThread && owedThread !== input.thread.id) {
+                // Owed to another room: collect it and post it THERE once its
+                // final chunk lands (or at the end of this turn), never glued
+                // into the answer being written here.
+                const guestLate = state.guestTurns.includes(tid);
+                const held = crossThreadLate.get(owedThread) ?? [];
+                held.push({ content, thinking, more, kind: 'late', answers: tid, ...(guestLate ? { guest: true } : {}) });
+                crossThreadLate.set(owedThread, held);
+                if (!more) {
+                  state.unresolved = state.unresolved.filter((t) => t !== tid);
+                  pruneOwed(state);
+                  flushCrossThreadLate(owedThread);
+                }
+                continue;
+              }
               // Pay the ledger on the FINAL chunk only. A late reply is as
               // likely to be five lines as one, and clearing the entry on the
               // first of them made every chunk after it read as owed to nobody
@@ -1723,7 +1824,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
               const guestLate = state.guestTurns.includes(tid);
               if (!more) {
                 state.unresolved = state.unresolved.filter((t) => t !== tid);
-                state.guestTurns = state.guestTurns.filter((t) => t !== tid);
+                pruneOwed(state);
               }
               if (thinking) {
                 yield { type: 'thinking_delta', text: thinking, kind: 'authored' };
@@ -1768,15 +1869,15 @@ export class InteractiveCliRuntime implements AgentRuntime {
     } finally {
       input.abortSignal?.removeEventListener('abort', abortHandler);
       session.unregisterWaitingTurn(turnId);
+      // Anything still held for another room goes now, partial or not:
+      // late, never lost.
+      for (const target of [...crossThreadLate.keys()]) flushCrossThreadLate(target);
     }
 
     // Window closed on sustained silence. Ledger the turn so its reply is
     // delivered with the next turn instead of dropped.
     state.consumedOffset = offset;
-    state.unresolved.push(turnId);
-    if (state.unresolved.length > MAX_UNRESOLVED) state.unresolved.shift();
-    if (input.audience?.kind === 'guest') state.guestTurns.push(turnId);
-    state.guestTurns = state.guestTurns.filter((t) => state!.unresolved.includes(t));
+    oweTurn(state, turnId, input.thread.id, input.audience?.kind === 'guest');
 
     if (emittedText) {
       // Something already reached the UI — end the turn gracefully; the
@@ -1891,7 +1992,8 @@ function ensureIdleWatcher(): void {
 function idleWatchTick(): void {
   if (!isHeartbeatEnabled()) return;
   for (const [key, state] of laneStates) {
-    if (state.turnActive || state.idleDelivery || !state.boundThreadId) continue;
+    if (state.turnActive || state.idleDelivery) continue;
+    if (!state.boundThreadId && state.owedThreads.size === 0) continue;
     const session = getHeartbeatSession(key);
 
     // Cheap stat-only gate before any parsing.
@@ -1927,13 +2029,23 @@ function idleWatchTick(): void {
 
     // Commit synchronously BEFORE any async delivery work: offset + ledger
     // move together, and no other consumer can interleave a read in between.
+    // Late replies go to the thread their turn was asked in; anything else to
+    // the bound thread. With no bound thread yet (right after a restart, only
+    // owed turns known) a line with nowhere to go leaves the whole batch
+    // unread for the next turn's sweep, exactly as before.
+    const groups = groupDeliveriesByThread(classified.deliveries, state.owedThreads, state.boundThreadId);
+    if (groups.some((g) => !g.threadId)) continue;
+
     state.consumedOffset = newOffset;
     state.unresolved = classified.unresolved;
-    state.guestTurns = state.guestTurns.filter((t) => state!.unresolved.includes(t));
+    pruneOwed(state);
     if (classified.deliveries.length === 0) continue;
 
-    const threadId = state.boundThreadId;
-    state.idleDelivery = idleDeliver(key, threadId, classified.deliveries)
+    state.idleDelivery = (async () => {
+      for (const group of groups) {
+        await idleDeliver(key, group.threadId as string, group.deliveries);
+      }
+    })()
       .catch((err) => {
         // Bytes are consumed but delivery failed — log loudly; same
         // best-effort posture as postSystemLine.

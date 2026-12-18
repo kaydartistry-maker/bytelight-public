@@ -30,9 +30,10 @@ process.env.HEARTBEAT_REPLY_TIMEOUT = '8';
 process.env.HEARTBEAT_KEEPALIVE_MS = '50';
 process.env.CLAUDE_CLI_HEARTBEAT_ENABLED = 'true';
 const {
-  InteractiveCliRuntime, __resetLaneStateForTests, __setIdleDeliveryForTests,
+  InteractiveCliRuntime, __resetLaneStateForTests, __getLaneStateForTests, __setIdleDeliveryForTests,
 } = await import('./runtime.js');
 const { __setHeartbeatSessionForTests, shutdownAllHeartbeats } = await import('./supervisor.js');
+const { abortForWatchdog } = await import('../agent/watchdog-abort.js');
 
 interface InboxLine { turn: string }
 const ROOT = join(tmpdir(), `hb-lost-messages-test-${process.pid}`);
@@ -151,4 +152,67 @@ test('a turn that is still being worked on sends keepalives to its consumer', as
   assert.equal(said(events), 'finished, eventually');
   assert.ok(events.filter((e) => e.type === 'keepalive').length >= 1, 'at least one keepalive while it waited');
   assert.equal(done(events)?.finishReason, 'stop');
+});
+
+// ─── B: a watchdog abort is not a retraction ───────────────────────────────
+
+/** First turn aborted on its 2nd poll; the second turn is answered on its
+ *  2nd poll, and the first turn's real reply lands just before that. */
+async function abortThenLateReply(name: string, abort: (c: AbortController) => void, secondThread: string) {
+  const session = new Session(name);
+  const controller = new AbortController();
+  session.onPoll = (_s, poll) => { if (poll === 2) abort(controller); };
+  const first = await runOne(name, session, 'thread-asked', controller.signal);
+  assert.equal(done(first)?.finishReason, 'aborted');
+  const firstTurn = session.inbox[0].turn;
+
+  session.polls = 0;
+  session.onPoll = (s, poll) => {
+    if (poll === 2) {
+      s.say(firstTurn, 'the reply to the aborted turn');
+      s.say(s.inbox[1].turn, 'the second answer');
+    }
+  };
+  const second = await runOne(name, session, secondThread);
+  await new Promise((r) => setTimeout(r, 20)); // let a fire-and-forget delivery land
+  return { session, firstTurn, second };
+}
+
+test('a watchdog abort keeps the turn owed: its late reply is delivered, not orphaned', async () => {
+  const { session, firstTurn, second } = await abortThenLateReply('watchdog', abortForWatchdog, 'thread-asked');
+  assert.match(said(second), /the reply to the aborted turn/);
+  assert.match(said(second), /the second answer/);
+  assert.equal(session.orphans().length, 0, 'nothing set aside');
+  assert.equal(__getLaneStateForTests('watchdog')?.unresolved.includes(firstTurn), false, 'ledger paid');
+});
+
+test('her own stop is still a retraction: the late line stays unsaid (orphaned, as before)', async () => {
+  const { session, firstTurn, second } = await abortThenLateReply('user-stop', (c) => c.abort(), 'thread-asked');
+  assert.equal(said(second), 'the second answer');
+  const orphans = session.orphans();
+  assert.equal(orphans.length, 1);
+  assert.equal(orphans[0].turn_id, firstTurn);
+  assert.equal(delivered.length, 0);
+});
+
+test('a late reply owed to another thread lands in that thread, not glued into this one', async () => {
+  const { session, second } = await abortThenLateReply('other-thread', abortForWatchdog, 'thread-elsewhere');
+  assert.equal(said(second), 'the second answer');
+  assert.deepEqual(delivered, [{ threadId: 'thread-asked', contents: ['the reply to the aborted turn'] }]);
+  assert.equal(session.orphans().length, 0);
+});
+
+test('the idle watcher sends a late reply to the thread its turn was asked in', async () => {
+  const { __TEST_INTERNALS__ } = await import('./runtime.js');
+  const session = new Session('idle-route');
+  const controller = new AbortController();
+  session.onPoll = (_s, poll) => { if (poll === 2) abortForWatchdog(controller); };
+  await runOne('idle-route', session, 'thread-asked', controller.signal);
+  const state = __getLaneStateForTests('idle-route')!;
+  state.boundThreadId = 'thread-bound-later';
+  session.onPoll = null;
+  session.say(session.inbox[0].turn, 'late, between turns');
+  __TEST_INTERNALS__.idleWatchTick();
+  await state.idleDelivery;
+  assert.deepEqual(delivered, [{ threadId: 'thread-asked', contents: ['late, between turns'] }]);
 });
