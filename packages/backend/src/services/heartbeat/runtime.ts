@@ -177,6 +177,13 @@ export const RECYCLE_SEED_MESSAGES = 30;
 export const RECYCLE_SEED_MSG_CHARS = 4_000;
 export const RECYCLE_SEED_TOTAL_CHARS = 50_000;
 const POLL_MS = 500;
+// How often a held turn tells the consumer it is still alive. The agent's
+// no-activity watchdog (agent.ts, 5 minutes) only resets on runtime events,
+// and one long Bash call or a stretch of declared background work forwards
+// none, so a healthy held turn was aborted at the 5-minute mark (Dec 17).
+// Well under that, and only from the poll loop: a runtime that is genuinely
+// wedged stops polling, stops sending these, and the watchdog still fires.
+const KEEPALIVE_MS = Math.max(50, parseInt(process.env.HEARTBEAT_KEEPALIVE_MS || '30000', 10) || 30000);
 /** The most of her missed messages one turn lists (newest kept). The witness
  *  file still records every one; the block must never become a replay of the
  *  whole thread, which an unknown mark would otherwise make it. */
@@ -1505,8 +1512,17 @@ export class InteractiveCliRuntime implements AgentRuntime {
     let relaunchedMidTurn = false;
     let resentFor = 0;
 
+    let lastKeepaliveAt = Date.now();
     try {
       while (Date.now() < deadline) {
+        // Still inside our own window (open tool, fresh io/.busy, reply
+        // window): say so, so the consumer's watchdog never mistakes a held
+        // turn for a hung one. The loop condition above is the bound: when
+        // our own window closes these stop with it.
+        if (Date.now() - lastKeepaliveAt >= KEEPALIVE_MS) {
+          lastKeepaliveAt = Date.now();
+          yield { type: 'keepalive' };
+        }
         // Checked first: nothing this loop does afterwards can be answered by a
         // room that is no longer there, and the old turn id went with it.
         {

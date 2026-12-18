@@ -77,6 +77,7 @@ import { attachImagesToLatestUserMessage } from './agent/attachment-images.js';
 import { rewriteCodexSkillInvocation } from './agent/codex-skill-invocation.js';
 import { computeContextUsageUpdate } from './agent/context-usage.js';
 import { buildUsageEventRow } from './agent/usage-event-row.js';
+import { abortForWatchdog, abortCause } from './agent/watchdog-abort.js';
 import { getManagedServerConfigs, getForeignLaneTools, type ToolSchema } from './mcp-bridge.js';
 import { readMcpJson } from './mcp-json.js';
 import { runtimeNeedsRouterToolPayload } from './runtime-tool-delivery.js';
@@ -366,7 +367,10 @@ function resetSafetyTimer(): void {
   safetyTimer = setTimeout(() => {
     if (activeAbortController) {
       console.error('[Agent] Safety timeout — aborting hung query (no activity for 5 minutes)');
-      activeAbortController.abort();
+      // Marked as a watchdog abort, so the turn logs as a timeout (never as
+      // her stop) and the heartbeat lane keeps the reply owed instead of
+      // treating it as a retraction (agent/watchdog-abort.ts).
+      abortForWatchdog(activeAbortController);
       registry.broadcast({ type: 'generation_stopped' });
     }
   }, AGENT_SAFETY_TIMEOUT_MS);
@@ -1552,7 +1556,7 @@ export class AgentService {
       agentTimeoutHandle = setTimeout(() => {
         console.warn('[Agent] Timeout: aborting hung session after 20 minutes');
         agentTimedOut = true;
-        activeAbortController?.abort();
+        abortForWatchdog(activeAbortController);
       }, AGENT_TIMEOUT_MS);
 
       // File checkpointing for rewind support
@@ -1937,7 +1941,8 @@ export class AgentService {
               break;
             case 'done':
               if (event.finishReason === 'aborted') {
-                if (agentTimedOut) {
+                if (abortCause(agentTimedOut, options.abortController?.signal) === 'timeout') {
+                  agentTimedOut = true;
                   console.warn('[Agent] Session terminated by safety timeout');
                   registry.broadcast({ type: 'error', code: 'agent_timeout', message: 'Agent session timed out and was reset. Please try again.' });
                 } else {
@@ -1953,6 +1958,12 @@ export class AgentService {
                 // corpse instead of persisting an empty message.
                 endedSilently = true;
               }
+              break;
+            case 'keepalive':
+              // The runtime is still legitimately holding this turn open (a
+              // long tool call, declared background work, its own reply
+              // window). resetSafetyTimer() above already ran for it; that is
+              // the whole point of the event.
               break;
             default:
               // 'start', 'compaction_notice', 'suppressed' — no side
@@ -2219,7 +2230,8 @@ export class AgentService {
             });
             isCompactionInProgress = false;
           }
-          if (agentTimedOut) {
+          if (abortCause(agentTimedOut, options.abortController?.signal) === 'timeout') {
+            agentTimedOut = true;
             console.warn('[Agent] Session terminated by safety timeout');
             registry.broadcast({ type: 'error', code: 'agent_timeout', message: 'Agent session timed out and was reset. Please try again.' });
           } else {

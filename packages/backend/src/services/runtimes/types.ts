@@ -259,6 +259,11 @@ export type AgentRuntimeEvent =
    *  PULSE_OK from a provider that emits its own suppression
    *  signal). Generalizes today's `stream_end { suppressed: true }`. */
   | { type: 'suppressed'; reason: string }
+  /** The runtime is still legitimately working on this turn while nothing
+   *  visible is happening (one long tool call, declared background work,
+   *  its own reply window). No side effects; it only tells the consumer's
+   *  no-activity watchdog the turn is not hung (heartbeat/runtime.ts). */
+  | { type: 'keepalive' }
   /** Ambient memory recall surfaced on this turn (the shiver). Emitted once,
    *  before text, by runtimes that run the whisper (heartbeat/runtime.ts).
    *  `cards` are short excerpts for the shimmer panel; `dejavu` is a
