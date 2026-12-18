@@ -6,7 +6,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const phoneSrc = join(dirname(fileURLToPath(import.meta.url)), '..');
-const expected = ['gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna'];
+const expected = ['gpt-6.3-astra', 'gpt-6.1-sol', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna'];
 
 test('House engine fallback carries the current GPT-6 Codex CLI shelf', () => {
   const source = readFileSync(join(phoneSrc, 'lib', 'house-engine.ts'), 'utf8');

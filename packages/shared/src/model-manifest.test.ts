@@ -194,6 +194,13 @@ describe('model-manifest — BYOK / Codex separation', () => {
     }
   });
 
+  test('GPT-6.3 Astra rides only the Codex CLI lane until pi-ai knows it', () => {
+    const entries = MODELS.filter((m) => m.id === 'gpt-6.3-astra');
+    assert.deepEqual(entries.map((m) => m.provider), ['codex-cli']);
+    assert.equal(entries[0].ref, 'codex-cli/gpt-6.3-astra');
+    assert.equal(entries[0].runtime, 'codex-cli');
+  });
+
   test('no MODELS entry has provider "openai" (BYOK is discovery-only)', () => {
     const openaiEntries = MODELS.filter((m) => m.provider === 'openai');
     assert.deepEqual(openaiEntries.map((m) => m.id), [],

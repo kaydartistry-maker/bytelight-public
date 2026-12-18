@@ -341,6 +341,9 @@ export const MODELS: readonly ModelEntry[] = [
   // The GPT-6 family on the warm daemon. Like the codexEntry rows, these
   // ride the ChatGPT account, never an OpenAI API/BYOK entitlement.
   // GPT-6.2 needs Codex CLI >= 0.172.0; older clients are not told it exists.
+  // GPT-6.3 Astra is CLI-lane only until pi-ai (the house's own Codex door,
+  // pinned 1.8.0) is bumped to >= 1.10.0, the first release that knows it.
+  codexCliEntry('gpt-6.3-astra', 'GPT-6.3 Astra (Codex CLI)', ['interactive', 'autonomous']),
   codexCliEntry('gpt-6.2-astra', 'GPT-6.2 Astra (Codex CLI)', ['interactive', 'autonomous']),
   codexCliEntry('gpt-6.2-sol', 'GPT-6.2 Sol (Codex CLI)', ['interactive', 'autonomous']),
   codexCliEntry('gpt-6.1-terra', 'GPT-6.1 Terra (Codex CLI)', ['interactive', 'autonomous']),
