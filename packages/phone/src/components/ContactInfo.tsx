@@ -196,6 +196,10 @@ export const ContactInfo: React.FC<ContactInfoProps> = ({ themeConfig, themeMode
     return () => mq.removeEventListener?.('change', onChange);
   }, []);
   const [failedClip, setFailedClip] = useState<string | null>(null);
+  // The clip stays invisible over the photo until it is actually playing, then
+  // fades in, so the photo melts into it instead of snapping. If it never
+  // plays, it never shows, and the photo underneath is the card as before.
+  const [playingClip, setPlayingClip] = useState<string | null>(null);
   const windowClip = !isOwnerCard ? (row?.window_url || null) : null;
   const showClip = !!windowClip && !reduceMotion && failedClip !== windowClip;
 
@@ -395,20 +399,7 @@ export const ContactInfo: React.FC<ContactInfoProps> = ({ themeConfig, themeMode
 
         {/* Profile Header */}
         <div className="relative h-56 shrink-0 overflow-hidden">
-          {showClip && windowClip ? (
-            <video
-              key={windowClip}
-              src={windowClip}
-              poster={current.image || undefined}
-              autoPlay
-              muted
-              loop
-              playsInline
-              preload="metadata"
-              className="w-full h-full object-cover"
-              onError={() => setFailedClip(windowClip)}
-            />
-          ) : current.image ? (
+          {current.image ? (
             <img
               src={current.image}
               className="w-full h-full object-cover transition-transform duration-700 hover:scale-110"
@@ -420,6 +411,22 @@ export const ContactInfo: React.FC<ContactInfoProps> = ({ themeConfig, themeMode
             <div className="w-full h-full flex items-center justify-center" style={{ backgroundColor: displayAccent }}>
               <span className="text-7xl italic text-black/30">{current.name?.[0] || ''}</span>
             </div>
+          )}
+          {showClip && windowClip && (
+            <video
+              key={windowClip}
+              src={windowClip}
+              poster={current.image || undefined}
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="auto"
+              className="absolute inset-0 w-full h-full object-cover transition-opacity duration-[400ms] ease-out"
+              style={{ objectPosition: 'center 20%', opacity: playingClip === windowClip ? 1 : 0 }}
+              onPlaying={() => setPlayingClip(windowClip)}
+              onError={() => setFailedClip(windowClip)}
+            />
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
           
