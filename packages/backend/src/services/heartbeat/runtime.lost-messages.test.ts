@@ -413,3 +413,72 @@ test('a guest turn\'s later line stays orphaned, as before', async () => {
   assert.equal(delivered.length, 0);
   assert.deepEqual(session.orphans().map((o) => o.content), ['one more thing, for the first turn']);
 });
+
+// ─── Review fixes: split late replies, and a restart mid-turn ──────────────
+
+test('a late reply in two chunks: both answer the same turn, paid only on the last', async () => {
+  const { __TEST_INTERNALS__ } = await import('./runtime.js');
+  const lines = [
+    JSON.stringify({ turn_id: 'owed-1', content: 'part one', more: true }),
+    JSON.stringify({ turn_id: 'owed-1', content: 'part two' }),
+  ];
+  const firstOnly = __TEST_INTERNALS__.classifyOutboxLines(lines.slice(0, 1), ['owed-1']);
+  assert.deepEqual(firstOnly.unresolved, ['owed-1'], 'still owed after the first chunk');
+  assert.deepEqual(firstOnly.deliveries.map((d) => [d.kind, d.answers]), [['late', 'owed-1']]);
+  const both = __TEST_INTERNALS__.classifyOutboxLines(lines, ['owed-1']);
+  assert.deepEqual(both.deliveries.map((d) => [d.kind, d.answers]), [['late', 'owed-1'], ['late', 'owed-1']]);
+  assert.deepEqual(both.unresolved, [], 'paid on the final chunk');
+  assert.deepEqual(both.paid, [{ turnId: 'owed-1', guest: false }]);
+});
+
+test('a restart mid-turn does not repeat the chunk she already saw', async () => {
+  const { __TEST_INTERNALS__, __bindLaneForTests, OWED_TURNS_FILE } = await import('./runtime.js');
+  const { writeFileSync } = await import('node:fs');
+  const session = new Session('mid-turn-restart');
+  const owedFile = join(session.dir, 'io', OWED_TURNS_FILE);
+  let turn = '';
+  let crashSnapshot = '';
+  const controller = new AbortController();
+  session.onPoll = (s, poll) => {
+    if (poll === 1) {
+      turn = s.inbox[0].turn;
+      s.lines.push(JSON.stringify({ turn_id: turn, content: 'chunk one', more: true }));
+    }
+    // Chunk one is out. The backend dies here: this is the disk it leaves.
+    if (poll === 2) { crashSnapshot = readFileSync(owedFile, 'utf8'); abortForWatchdog(controller); }
+  };
+  const events = await runOne('mid-turn-restart', session, 'thread-asked', controller.signal);
+  assert.equal(said(events), 'chunk one');
+
+  // Restart: lanes forgotten, the owed file as the crash left it.
+  writeFileSync(owedFile, crashSnapshot);
+  __resetLaneStateForTests();
+  __setIdleDeliveryForTests(async (_k, threadId, d) => { delivered.push({ threadId, contents: d.map((x) => x.content) }); });
+  session.onPoll = null;
+  session.lines.push(JSON.stringify({ turn_id: turn, content: 'chunk two' }));
+  const state = __bindLaneForTests('mid-turn-restart', 'thread-asked');
+  assert.equal(state.consumedOffset, 0, 'the read rolled back to the turn start');
+  assert.deepEqual(state.unresolved, [turn], 'the in-flight turn is owed');
+  __TEST_INTERNALS__.idleWatchTick();
+  await state.idleDelivery;
+  assert.deepEqual(delivered, [{ threadId: 'thread-asked', contents: ['chunk two'] }], 'chunk two once, chunk one not again');
+  assert.deepEqual(state.unresolved, []);
+});
+
+test('each live chunk is written to the owed file as it is delivered', async () => {
+  const { OWED_TURNS_FILE, outboxLineDigest } = await import('./runtime.js');
+  const session = new Session('chunk-persist');
+  let seenMidTurn: string[] | null = null;
+  session.onPoll = (s, poll) => {
+    const turn = s.inbox[0].turn;
+    if (poll === 1) s.lines.push(JSON.stringify({ turn_id: turn, content: 'chunk one', more: true }));
+    if (poll === 2) {
+      const f = JSON.parse(readFileSync(join(s.dir, 'io', OWED_TURNS_FILE), 'utf8'));
+      seenMidTurn = f.turns.find((t: any) => t.turn_id === turn)?.seen ?? null;
+      s.lines.push(JSON.stringify({ turn_id: turn, content: 'chunk two' }));
+    }
+  };
+  const events = await runOne('chunk-persist', session, 'thread-asked');
+  assert.equal(done(events)?.finishReason, 'stop');
+  assert.deepEqual(seenMidTurn, [outboxLineDigest(session.inbox[0].turn, 'chunk one')]);
+});
