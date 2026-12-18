@@ -9,6 +9,7 @@ import { getDiscordRouting, setDiscordRouting, getOwnThreadChannels, setOwnThrea
 import type { ServerRule, ChannelRule, UserRule, RulesData } from '../services/discord/rules.js';
 import { registry } from '../services/registry.js';
 import { shareWithInternal } from '../internal-server.js';
+import { getSecret } from '../services/secrets.js';
 
 export function createDiscordRoutes(): Router {
   const router = Router();
@@ -19,7 +20,8 @@ export function createDiscordRoutes(): Router {
     try {
       const discordService = req.app.locals.discordService as DiscordService | null;
       const configEnabled = getConfigBool('discord.enabled', false);
-      const hasToken = !!process.env.DISCORD_BOT_TOKEN;
+      // Secrets first, then the environment: the same place the gateway reads its key.
+      const hasToken = !!getSecret('discord_bot_token');
       if (!discordService) {
         res.json({ enabled: false, configEnabled, hasToken });
         return;
@@ -50,8 +52,8 @@ export function createDiscordRoutes(): Router {
 
       if (enabled) {
         // Start Discord gateway
-        if (!process.env.DISCORD_BOT_TOKEN) {
-          res.status(400).json({ error: 'DISCORD_BOT_TOKEN not set in .env' });
+        if (!getSecret('discord_bot_token')) {
+          res.status(400).json({ error: 'No Discord bot token: add one in Secrets' });
           return;
         }
         if (req.app.locals.discordService) {
