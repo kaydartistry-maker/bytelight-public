@@ -4,8 +4,9 @@ import { readdirSync, readFileSync, writeFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import yaml from 'js-yaml';
 import { getBytelightConfig, reloadConfig, findBytelightConfigPath } from '../config.js';
-import { getAllConfig, setConfig, getConfig, getConfigBool } from '../services/db.js';
+import { getAllConfig, setConfig, getConfig } from '../services/db.js';
 import { withoutSecrets } from '../services/secrets.js';
+import { shownEnabled } from '../services/integration-shown.js';
 import { settingsForClient, isGuardedSettingKey } from '../services/settings-view.js';
 import { roomBiosReady } from '../services/heartbeat/lane-identity.js';
 import { getArchivistSettings } from '../services/memory-extraction.js';
@@ -79,10 +80,11 @@ export function createPreferencesRoutes(): Router {
           enabled: (parsed as any)?.voice?.enabled ?? config.voice.enabled,
         },
         discord: {
-          enabled: getConfigBool('discord.enabled', (parsed as any)?.discord?.enabled ?? config.discord.enabled),
+          // What boot actually did when the switch was never tapped; see shownEnabled.
+          enabled: shownEnabled(getConfig('discord.enabled'), req.app.locals.discordService, (parsed as any)?.discord?.enabled ?? config.discord.enabled),
         },
         telegram: {
-          enabled: getConfigBool('telegram.enabled', (parsed as any)?.telegram?.enabled ?? config.telegram.enabled),
+          enabled: shownEnabled(getConfig('telegram.enabled'), req.app.locals.telegramService, (parsed as any)?.telegram?.enabled ?? config.telegram.enabled),
         },
         auth: {
           has_password: !!config.auth.password,
