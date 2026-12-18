@@ -25,7 +25,7 @@ import {
 } from '../lib/home-widgets';
 import { inkFor, resolveNoteColor } from '../lib/note-colors';
 import { haptic } from '../lib/utils';
-import { liveOwner, moodColor, ownerLine, PRESENCES, STATUS_SLIDE_MS, statusSlides, withAlpha, type OwnerStatus } from '../lib/statuses';
+import { liveOwner, moodColor, ownerLine, PRESENCES, ringColor, ringStyle, STATUS_SLIDE_MS, statusSlides, withAlpha, type OwnerStatus } from '../lib/statuses';
 import { isDaytime, weatherIcon } from './LockClock';
 import { useWeather } from './useWeather';
 import { useStatuses } from './useStatuses';
@@ -48,13 +48,14 @@ const surface: React.CSSProperties = {
 };
 
 function Faces({ companions, size }: { companions: WidgetCompanion[]; size: number }) {
+  const snapshot = useStatuses();
   return (
     <span className="flex shrink-0 -space-x-2">
       {companions.slice(0, 3).map((c, i) => (
         <span
           key={c.slug}
-          className="overflow-hidden rounded-full border-2"
-          style={{ width: size, height: size, borderColor: c.color || 'var(--bytelight-hairline)', zIndex: 3 - i, background: 'var(--bytelight-surface-strong)' }}
+          className="mood-ring overflow-hidden rounded-full border-2"
+          style={{ width: size, height: size, ...ringStyle(ringColor(snapshot, c.slug, c.color), 'var(--bytelight-hairline)'), zIndex: 3 - i, background: 'var(--bytelight-surface-strong)' }}
         >
           {c.avatar && <img src={c.avatar} alt="" className="h-full w-full object-cover" />}
         </span>

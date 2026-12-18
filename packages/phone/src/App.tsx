@@ -150,6 +150,8 @@ import { NookPlayerProvider } from './lib/nook-player';
 import { nookReturnTo } from './lib/library-audiobook';
 import { NookNowPlaying } from './components/NookNowPlaying';
 import { installClickSounds } from './lib/house-sounds';
+import { ringColor, ringStyle } from './lib/statuses';
+import { useStatuses } from './components/useStatuses';
 
 // A push tap that cold-started the app carries its target in the URL. Read
 // once at load and strip it, so a later reload doesn't jump again.
@@ -689,6 +691,8 @@ export default function App() {
   // these avatars. Threads with no explicit assignments fall back to all
   // companions.
   const [threadCompanions, setThreadCompanions] = useState<DBCompanion[]>([]);
+  // One shared status read for the chat header's faces: each ring wears his mood.
+  const statusSnapshot = useStatuses();
   useEffect(() => {
     if (!ksActiveThreadId) { setThreadCompanions([]); return; }
     let stale = false;
@@ -2547,10 +2551,10 @@ export default function App() {
                 {(threadCompanions.length > 0 ? threadCompanions : dbCompanions.length > 0 ? dbCompanions : Object.values(contacts)).map((c: any, index: number) => (
                   <div 
                     key={c.id || c.slug || index}
-                    className="w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center overflow-hidden transition-all duration-500 group-hover:scale-110 border-2"
+                    className="mood-ring mood-ring-lift w-8 h-8 sm:w-10 sm:h-10 rounded-full flex items-center justify-center overflow-hidden group-hover:scale-110 border-2"
                     style={{ 
                       backgroundColor: (c.color || colors.accent) + '22',
-                      borderColor: c.color || colors.accent,
+                      ...ringStyle(ringColor(statusSnapshot, c.slug || c.id, c.color || colors.accent), colors.accent),
                       zIndex: 10 - index,
                       transform: `rotate(${index % 2 === 0 ? 3 : -3}deg)`
                     }}

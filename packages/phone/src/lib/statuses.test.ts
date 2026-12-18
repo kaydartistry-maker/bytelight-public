@@ -1,7 +1,7 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clearsAtFor, liveOwner, moodColor, ownerLine, snapshotOf, statusSlides, toggleTag } from './statuses';
+import { clearsAtFor, liveOwner, moodColor, ownerLine, ringColor, ringStyle, snapshotOf, statusSlides, toggleTag } from './statuses';
 import { prepareChatText } from './chat-text';
 
 test('a mood word paints the same color every time, and no mood paints nothing', () => {
@@ -69,4 +69,25 @@ test('a status tag never shows in a bubble, even half-written mid-stream', () =>
   const md = (text: string) => prepareChatText({ text, resolveSticker: () => null }).markdown;
   assert.equal(md('Come here. [companion-a mood: playful]'), 'Come here.');
   assert.equal(md('Come here [companion-b status: under the ho'), 'Come here');
+});
+
+test('a companion ring wears his mood, else his identity color', () => {
+  const snap = snapshotOf({
+    owner: null,
+    companions: [
+      { companion: 'saint', line: 'building', mood: 'playful', updatedAt: '2026-12-18T00:00:00Z' },
+      { companion: 'tyson', line: 'reading', mood: '', updatedAt: '2026-12-18T00:00:00Z' },
+    ],
+  });
+  assert.deepEqual(ringColor(snap, 'saint', '#111111'), { color: moodColor('playful'), mood: true });
+  assert.deepEqual(ringColor(snap, 'SAINT', '#111111'), { color: moodColor('playful'), mood: true });
+  // An empty mood keeps the identity color.
+  assert.deepEqual(ringColor(snap, 'tyson', '#222222'), { color: '#222222', mood: false });
+  // Nobody set anything for him (e.g. a remote seat with no status here).
+  assert.deepEqual(ringColor(snap, 'jace', '#333333'), { color: '#333333', mood: false });
+  assert.deepEqual(ringColor(null, 'saint', null), { color: null, mood: false });
+  // The halo only shows while a mood does.
+  assert.equal(ringStyle(ringColor(snap, 'tyson', '#222222'), 'x').boxShadow, undefined);
+  assert.match(ringStyle(ringColor(snap, 'saint', null), 'x').boxShadow ?? '', /^0 0 8px rgba\(/);
+  assert.equal(ringStyle({ color: null, mood: false }, 'transparent').borderColor, 'transparent');
 });

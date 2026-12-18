@@ -1744,3 +1744,18 @@ html.bl-tex.bl-frost-painted .bytelight-glass-chip {
 .bytelight-message-bubble[data-user='false'] {
   font-family: var(--font-msg-comp, inherit);
 }
+
+/* Mood rings: a companion's face ring wears his current mood as light
+   (lib/statuses.ts ringColor). The color slides when the mood changes. */
+.mood-ring {
+  transition: border-color 800ms ease, box-shadow 800ms ease, background-color 800ms ease;
+}
+.mood-ring.mood-ring-lift {
+  transition: border-color 800ms ease, box-shadow 800ms ease, background-color 800ms ease, transform 500ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mood-ring,
+  .mood-ring.mood-ring-lift {
+    transition: none;
+  }
+}

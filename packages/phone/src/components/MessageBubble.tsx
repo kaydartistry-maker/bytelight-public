@@ -25,6 +25,8 @@ import type { VoiceCompanion } from '../lib/voices';
 import { saveToDevice } from '../lib/download';
 import { LongPressImage } from './HoldToSaveImage';
 import { thumbSrc } from '../lib/thumb';
+import { ringStyle } from '../lib/statuses';
+import { useMoodRing } from './useStatuses';
 import { discordEmotesToMarkdown, prepareChatText, stickerSizeClass, stickerSrc } from '../lib/chat-text';
 
 /**
@@ -142,6 +144,8 @@ const ELEVENLABS_API_KEY = import.meta.env?.VITE_ELEVENLABS_API_KEY || "";
 
 export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, onReroll, rerollRemoves, onReply, onCopy, copyText, onJumpToReply, themeConfig, themeMode, elevenLabsApiKey, contacts, voiceRoster, isPrivateTab, onMediaLoad, customEmojis, voice, groupPos = 'only', userAvatar, userAvatarColor, centered }: MessageBubbleProps) {
   const [showReactions, setShowReactions] = useState(false);
+  // The voice rail's ring wears this speaker's mood (one shared status read).
+  const voiceRing = ringStyle(useMoodRing(voice?.slug, voice?.color), 'transparent');
   const [showCustomReactions, setShowCustomReactions] = useState(false);
   const [showActions, setShowActions] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -599,13 +603,13 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
               referrerPolicy="no-referrer"
               loading="lazy"
               decoding="async"
-              className="w-9 h-9 rounded-full object-cover border-2"
-              style={{ borderColor: voice.color || 'transparent' }}
+              className="mood-ring w-9 h-9 rounded-full object-cover border-2"
+              style={voiceRing}
             />
           ) : (
             <div
-              className="w-9 h-9 rounded-full flex items-center justify-center text-base border-2"
-              style={{ borderColor: voice.color || 'transparent', background: 'rgba(127,127,127,0.15)' }}
+              className="mood-ring w-9 h-9 rounded-full flex items-center justify-center text-base border-2"
+              style={{ ...voiceRing, background: 'rgba(127,127,127,0.15)' }}
             >
               {voice.emoji || voice.display_name.charAt(0)}
             </div>

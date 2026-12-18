@@ -15,6 +15,8 @@ import { RoomBubble, useRoomBubbleSettings } from './RoomBubble';
 import { splitMessageVoices, type VoiceCompanion } from '../lib/voices';
 import { cn } from '../lib/utils';
 import type { Message } from '../types';
+import { ringColor, ringStyle } from '../lib/statuses';
+import { useStatuses } from './useStatuses';
 
 /** One thing said at a table. Every room's rows map onto this. */
 export interface RoomLine {
@@ -137,14 +139,15 @@ function PlainLine({ line }: { line: RoomLine }) {
 
 /** The row that says one of us is writing. One look for every table. */
 export function RoomTyping({ companions, label }: { companions: VoiceCompanion[]; label?: string }) {
+  const snapshot = useStatuses();
   return (
     <div className="flex items-center gap-3 py-2 pl-1" role="status" aria-label={label || 'Somebody at the table is writing'}>
       <div className="flex -space-x-2">
         {companions.slice(0, 3).map((c) => (
           <div
             key={c.slug}
-            className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 text-sm"
-            style={{ borderColor: c.color || 'var(--bytelight-border)', backgroundColor: 'var(--bytelight-surface-strong)' }}
+            className="mood-ring flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 text-sm"
+            style={{ ...ringStyle(ringColor(snapshot, c.slug, c.color), 'var(--bytelight-border)'), backgroundColor: 'var(--bytelight-surface-strong)' }}
             aria-hidden="true"
           >
             {c.avatar_url ? <img src={c.avatar_url} alt="" className="h-full w-full object-cover" /> : <span>{c.emoji || '✦'}</span>}

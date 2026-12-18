@@ -10,6 +10,8 @@ import { splitWhispers } from '../lib/whisper-lines';
 import { railVoiceSections } from '../lib/rail-voices';
 import { apiFetch, markRead } from '../bytelight';
 import { normalizeCompanionRows } from '../lib/companion-row';
+import { ringColor, ringStyle } from '../lib/statuses';
+import { useStatuses } from './useStatuses';
 
 interface TreehouseAppProps {
   themeConfig: ThemeConfig;
@@ -77,6 +79,8 @@ export function TreehouseApp({ themeConfig, themeMode, onClose, userAvatar, user
   const [residents, setResidents] = useState<Companion[]>([]);
   const faces = residents.length > 0 ? residents : companions;
   const [loading, setLoading] = useState(true);
+  // One shared status read: each face's ring wears its companion's mood.
+  const statusSnapshot = useStatuses();
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const [hasMore, setHasMore] = useState(true);
@@ -99,6 +103,8 @@ export function TreehouseApp({ themeConfig, themeMode, onClose, userAvatar, user
   // One speaker, one card. Multi-voice replies render several of these.
   const renderCard = (card: {
     key: string;
+    /** Whose face this is, so the ring can wear his mood (none for her own). */
+    slug?: string | null;
     name: string;
     color: string;
     avatar: string | null;
@@ -108,8 +114,8 @@ export function TreehouseApp({ themeConfig, themeMode, onClose, userAvatar, user
   }) => (
     <div key={card.key} className={cn('flex gap-3 mb-3 rounded-2xl border p-3 backdrop-blur-md', colors.panelBg, colors.panelBorder)}>
       <div
-        className="w-8 h-8 rounded-full flex items-center justify-center text-sm shrink-0 overflow-hidden border-2"
-        style={{ backgroundColor: card.color + '22', borderColor: card.color }}
+        className="mood-ring w-8 h-8 rounded-full flex items-center justify-center text-sm shrink-0 overflow-hidden border-2"
+        style={{ backgroundColor: card.color + '22', ...(card.slug ? ringStyle(ringColor(statusSnapshot, card.slug, card.color), card.color) : { borderColor: card.color }) }}
       >
         {card.avatar ? (
           <img src={card.avatar} className="w-full h-full object-cover" alt={card.name} />
@@ -310,10 +316,10 @@ export function TreehouseApp({ themeConfig, themeMode, onClose, userAvatar, user
           {faces.map((c, i) => (
             <div
               key={c.slug}
-              className="w-8 h-8 rounded-full flex items-center justify-center text-xs border-2 overflow-hidden"
+              className="mood-ring w-8 h-8 rounded-full flex items-center justify-center text-xs border-2 overflow-hidden"
               style={{
                 backgroundColor: (c.color || FALLBACK_COLORS[i % FALLBACK_COLORS.length]) + '22',
-                borderColor: c.color || FALLBACK_COLORS[i % FALLBACK_COLORS.length],
+                ...ringStyle(ringColor(statusSnapshot, c.slug, c.color || FALLBACK_COLORS[i % FALLBACK_COLORS.length]), FALLBACK_COLORS[i % FALLBACK_COLORS.length]),
                 zIndex: 10 - i,
               }}
             >
@@ -397,6 +403,7 @@ export function TreehouseApp({ themeConfig, themeMode, onClose, userAvatar, user
                   const slug = msg.companion_slug;
                   return renderCard({
                     key: msg.id,
+                    slug,
                     name: companionNames[slug] ||
                       (slug ? slug.charAt(0).toUpperCase() + slug.slice(1) : 'The Treehouse'),
                     color: companionColors[slug] || colors.accent,
@@ -411,6 +418,7 @@ export function TreehouseApp({ themeConfig, themeMode, onClose, userAvatar, user
                   const v = section.voice;
                   return renderCard({
                     key: `${msg.id}-${i}`,
+                    slug: v?.slug,
                     name: v?.display_name || 'The Treehouse',
                     color: v?.color || colors.accent,
                     avatar: v?.avatar_url ?? null,

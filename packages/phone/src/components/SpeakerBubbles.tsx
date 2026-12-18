@@ -12,6 +12,8 @@ import type { MessageSegment } from '../bytelight';
 import type { CustomEmoji } from '../types';
 import { resolveStickerRef } from '../bytelight/stickers';
 import { discordEmoteName, prepareChatText, stickerSizeClass, stickerSrc } from '../lib/chat-text';
+import { ringStyle } from '../lib/statuses';
+import { useMoodRing } from './useStatuses';
 
 // Per-speaker bubble stack — the visual carried over from the Svelte house
 // (MessageBubble.svelte speaker bubbles).
@@ -45,7 +47,9 @@ interface SpeakerBubblesProps {
 // The little face beside a speaker's bubble — same recipe as the voice
 // avatar rail in MessageBubble (w-9 rounded, companion color ring,
 // emoji/initial fallback), one per split row.
-function SpeakerFace({ face, fallbackEmoji, name }: { face?: RosterFace; fallbackEmoji: string; name: string }) {
+function SpeakerFace({ face, fallbackEmoji, name, slug }: { face?: RosterFace; fallbackEmoji: string; name: string; slug: string }) {
+  // Each split face wears its own speaker's mood, matched by slug.
+  const ring = ringStyle(useMoodRing(face?.slug ?? slug, face?.color), 'transparent');
   return (
     <div className="-ml-1.5 mr-2 mt-0.5 shrink-0 self-start" title={name}>
       {face?.avatar_url ? (
@@ -55,13 +59,13 @@ function SpeakerFace({ face, fallbackEmoji, name }: { face?: RosterFace; fallbac
           referrerPolicy="no-referrer"
           loading="lazy"
           decoding="async"
-          className="w-9 h-9 rounded-full object-cover border-2"
-          style={{ borderColor: face.color || 'transparent' }}
+          className="mood-ring w-9 h-9 rounded-full object-cover border-2"
+          style={ring}
         />
       ) : (
         <div
-          className="w-9 h-9 rounded-full flex items-center justify-center text-base border-2"
-          style={{ borderColor: face?.color || 'transparent', background: 'rgba(127,127,127,0.15)' }}
+          className="mood-ring w-9 h-9 rounded-full flex items-center justify-center text-base border-2"
+          style={{ ...ring, background: 'rgba(127,127,127,0.15)' }}
         >
           {face?.emoji || fallbackEmoji}
         </div>
@@ -83,6 +87,7 @@ export function SpeakerBubbles({ rows, roster, colors, textColorClass, isLightTe
           {row.speaker !== 'fallback' && (
             <SpeakerFace
               face={faceFor(row.speaker)}
+              slug={row.speaker}
               fallbackEmoji={AVATAR[row.speaker] ?? AVATAR.fallback}
               name={nameFor(row.speaker)}
             />

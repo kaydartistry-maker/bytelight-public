@@ -124,6 +124,36 @@ export function withAlpha(hex: string, alpha: number): string {
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 }
 
+/** The ring around a companion's face, worn as light: his current mood's
+ *  color when he has one set, else the identity color he always wore. A
+ *  companion with no status (or an empty mood) keeps his identity color, so
+ *  nothing changes for a face nobody has set a mood for. Matched by slug,
+ *  case-blind. Companion statuses have no expiry of their own (they stay up
+ *  until he changes them), so a set mood is a live mood. */
+export function ringColor(
+  snapshot: StatusSnapshot | null | undefined,
+  slug: string | null | undefined,
+  identity: string | null | undefined,
+): { color: string | null; mood: boolean } {
+  const key = (slug ?? '').trim().toLowerCase();
+  const s = key ? snapshot?.companions.find((c) => c.companion.toLowerCase() === key) : undefined;
+  const tint = moodColor(s?.mood);
+  if (tint) return { color: tint, mood: true };
+  return { color: identity || null, mood: false };
+}
+
+/** The inline style for a mood ring: the border, plus a soft halo in the same
+ *  color only while a mood is showing. `fallback` is what the border was when
+ *  there's no color at all. */
+export function ringStyle(
+  ring: { color: string | null; mood: boolean },
+  fallback: string,
+): { borderColor: string; boxShadow?: string } {
+  const borderColor = ring.color || fallback;
+  if (!ring.mood || !ring.color || !ring.color.startsWith('#')) return { borderColor };
+  return { borderColor, boxShadow: `0 0 8px ${withAlpha(ring.color, 0.45)}` };
+}
+
 export type ClearChoice = 'never' | '1h' | '9pm' | 'morning';
 
 export const CLEAR_CHOICES: readonly { id: ClearChoice; label: string }[] = [
