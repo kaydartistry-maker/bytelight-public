@@ -28,6 +28,8 @@ interface Companion {
   color: string | null;
   emoji: string | null;
   avatar_url: string | null;
+  /** The window clip's /api/files address (migration 078). */
+  window_url?: string | null;
   phone: string | null;
   bio: string | null;
   status: string | null;
@@ -65,6 +67,45 @@ export function CompanionsApp({
   const [zoom, setZoom] = useState(1);
   const [croppedAreaPixels, setCroppedAreaPixels] = useState<any>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Window clip: a short muted loop that plays in the header of his profile
+  // card. Stored in /api/files like a photo; the row keeps only its address.
+  // His avatar is never touched by this.
+  const clipInputRef = useRef<HTMLInputElement>(null);
+  const [clipTargetId, setClipTargetId] = useState<string | null>(null);
+  const [clipUploading, setClipUploading] = useState<string | null>(null);
+  const CLIP_TYPES = ['video/mp4', 'video/webm'];
+  const CLIP_MAX_BYTES = 25 * 1024 * 1024;
+
+  const handleClipPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const id = clipTargetId;
+    if (clipInputRef.current) clipInputRef.current.value = '';
+    if (!file || !id) return;
+    if (!CLIP_TYPES.includes(file.type)) {
+      setError('A window clip has to be an mp4 or webm video.');
+      return;
+    }
+    if (file.size > CLIP_MAX_BYTES) {
+      setError('That clip is over 25 MB. Trim it a little and try again.');
+      return;
+    }
+    setError(null);
+    setClipUploading(id);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await apiFetch('/api/files', { method: 'POST', body: fd });
+      const meta = await res.json().catch(() => null);
+      if (!res.ok || typeof meta?.url !== 'string') throw new Error(meta?.error || `Upload failed (${res.status})`);
+      await updateCompanion(id, { window_url: meta.url });
+    } catch (err) {
+      setError(`Clip upload failed: ${err instanceof Error ? err.message : 'unknown'}`);
+    } finally {
+      setClipUploading(null);
+      setClipTargetId(null);
+    }
+  };
 
   const onCropComplete = useCallback((croppedArea: any, pixels: any) => {
     setCroppedAreaPixels(pixels);
@@ -253,6 +294,13 @@ export function CompanionsApp({
           accept="image/*"
           onChange={cropTargetId ? handleImageUpload(cropTargetId) : undefined}
         />
+        <input
+          type="file"
+          ref={clipInputRef}
+          className="hidden"
+          accept="video/mp4,video/webm"
+          onChange={handleClipPick}
+        />
 
         {/* Crop Modal */}
         {cropImageSrc && (
@@ -341,7 +389,7 @@ export function CompanionsApp({
                   </div>
                   <div className="flex-1">
                     <p className={cn('font-bold', colors.textMain)}>{c.display_name}</p>
-                    <p className={cn('text-xs', colors.textMuted)}>{c.slug} · {c.phone || 'No phone'}</p>
+                    <p className={cn('text-xs', colors.textMuted)}>{c.slug}</p>
                   </div>
                   <div
                     className="w-5 h-5 rounded-full"
@@ -353,7 +401,7 @@ export function CompanionsApp({
                 {/* Expanded edit form */}
                 {expandedId === c.id && (
                   <div className={cn('px-4 pb-4 space-y-3 border-t', colors.panelBorder)}>
-                    <div className="grid grid-cols-2 gap-3 pt-3">
+                    <div className="pt-3">
                       <div>
                         <label className={cn('text-[10px] uppercase tracking-wider', colors.textMuted)}>Name</label>
                         <input
@@ -361,16 +409,6 @@ export function CompanionsApp({
                           value={c.display_name}
                           onChange={(e) => setCompanions(prev => prev.map(x => x.id === c.id ? { ...x, display_name: e.target.value } : x))}
                           onBlur={() => updateCompanion(c.id, { display_name: c.display_name })}
-                          className={cn('w-full bg-transparent border rounded-lg px-3 py-2 text-sm', colors.panelBorder, colors.textMain)}
-                        />
-                      </div>
-                      <div>
-                        <label className={cn('text-[10px] uppercase tracking-wider', colors.textMuted)}>Phone</label>
-                        <input
-                          type="text"
-                          value={c.phone || ''}
-                          onChange={(e) => setCompanions(prev => prev.map(x => x.id === c.id ? { ...x, phone: e.target.value } : x))}
-                          onBlur={() => updateCompanion(c.id, { phone: c.phone })}
                           className={cn('w-full bg-transparent border rounded-lg px-3 py-2 text-sm', colors.panelBorder, colors.textMain)}
                         />
                       </div>
@@ -412,6 +450,36 @@ export function CompanionsApp({
                           </div>
                         </div>
                         <span className={cn('text-xs', colors.textMuted)}>Click to upload</span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className={cn('text-[10px] uppercase tracking-wider', colors.textMuted)}>Window clip</label>
+                      <div className="flex flex-wrap items-center gap-2 mt-1">
+                        <button
+                          type="button"
+                          disabled={clipUploading === c.id}
+                          onClick={() => {
+                            setClipTargetId(c.id);
+                            clipInputRef.current?.click();
+                          }}
+                          className={cn('px-3 py-1.5 rounded-lg border text-xs transition-opacity hover:opacity-80 disabled:opacity-50', colors.panelBorder, colors.textMain)}
+                        >
+                          {clipUploading === c.id ? 'Uploading…' : 'Set window clip'}
+                        </button>
+                        {c.window_url && (
+                          <button
+                            type="button"
+                            disabled={clipUploading === c.id}
+                            onClick={() => updateCompanion(c.id, { window_url: null })}
+                            className={cn('px-3 py-1.5 rounded-lg border text-xs transition-opacity hover:opacity-80 disabled:opacity-50', colors.panelBorder, colors.textMuted)}
+                          >
+                            Remove window clip
+                          </button>
+                        )}
+                        <span className={cn('text-xs', colors.textMuted)}>
+                          {c.window_url ? 'Plays on his profile card' : 'None, so his card shows the photo'}
+                        </span>
                       </div>
                     </div>
 

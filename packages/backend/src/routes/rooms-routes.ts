@@ -51,6 +51,9 @@ const CARD_FIELDS: Record<keyof CompanionCardUpdate, number> = {
   avatar: 8_000_000,
   emoji: 16,
   color: 32,
+  // The window clip's address, never the clip itself. Checked below to be an
+  // /api/files path, so the card only ever plays a file the house stored.
+  window_url: 80,
 };
 
 export function createRoomsRoutes(): Router {
@@ -98,6 +101,10 @@ export function createRoomsRoutes(): Router {
           res.status(400).json({ error: `${key} is longer than ${max} characters` });
           return;
         }
+        if (key === 'window_url' && trimmed && !/^\/api\/files\/[0-9a-f-]{36}$/i.test(trimmed)) {
+          res.status(400).json({ error: 'window_url must be an /api/files address' });
+          return;
+        }
         if (key === 'display_name' && !trimmed) {
           res.status(400).json({ error: 'display_name cannot be empty' });
           return;
@@ -105,7 +112,7 @@ export function createRoomsRoutes(): Router {
         (updates as Record<string, string | null>)[key] = trimmed || null;
       }
       if (Object.keys(updates).length === 0) {
-        res.status(400).json({ error: 'nothing to update (display_name, bio, status, phone, avatar, emoji, color)' });
+        res.status(400).json({ error: 'nothing to update (display_name, bio, status, phone, avatar, emoji, color, window_url)' });
         return;
       }
       const companion = updateCompanionCard(req.params.id, updates);

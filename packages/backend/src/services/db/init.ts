@@ -507,6 +507,23 @@ export function initDb(dbPath: string): Database.Database {
   // 065: places — saved places, their triggers and the arrivals the owner
   // confirmed (services/db/places.ts). Portals on the phone.
   runMigration(db, 'migrations/065_places.sql', { required: true });
+  // 078: the window clip on a companion's profile card (an /api/files address).
+  // One ALTER; "duplicate column" means it already ran.
+  const windowSQL = migrationSql('migrations/078_companion_window.sql');
+  if (windowSQL !== null) {
+    const stmt = windowSQL
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('--'))
+      .join('\n')
+      .trim()
+      .replace(/;$/, '');
+    try {
+      db.exec(stmt);
+    } catch (err: unknown) {
+      const msg = errMessage(err);
+      if (!msg.includes('duplicate column')) console.warn('Migration warning (078):', msg);
+    }
+  }
   // Nullable columns, added once; nothing existing changes.
   for (const [table, col, type] of [
     // Letters that open at a saved place (Portals), on a given visit.

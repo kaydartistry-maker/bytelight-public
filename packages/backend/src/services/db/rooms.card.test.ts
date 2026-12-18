@@ -56,6 +56,19 @@ describe('companion card', () => {
     assert.equal(updateCompanionCard('companion-b', { color: null })?.color, null);
   });
 
+  it('the window clip address saves and clears without touching the avatar (migration 078)', () => {
+    const before = listCompanions().find((c) => c.id === 'saint');
+    assert.ok(before);
+    assert.equal(before.window_url, null);
+    const url = '/api/files/11111111-2222-4333-8444-555555555555';
+    const set = updateCompanionCard('saint', { window_url: url });
+    assert.equal(set?.window_url, url);
+    assert.equal(set?.avatar, before.avatar, 'the avatar is never written by the window clip');
+    assert.equal(listCompanions().find((c) => c.id === 'saint')?.window_url, url);
+    assert.equal(updateCompanionCard('saint', { window_url: null })?.window_url, null);
+    assert.equal(listCompanions().find((c) => c.id === 'saint')?.avatar, before.avatar);
+  });
+
   it('an unknown companion is null, not a crash', () => {
     assert.equal(updateCompanionCard('nobody', { bio: 'x' }), null);
   });

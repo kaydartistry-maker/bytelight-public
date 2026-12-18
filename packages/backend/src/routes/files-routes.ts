@@ -9,7 +9,9 @@ import { sendPictureFile } from '../services/image-thumbs.js';
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
+  // 25MB so a window clip can arrive; saveFile still holds everything that
+  // is not video to 10MB.
+  limits: { fileSize: 25 * 1024 * 1024 },
 });
 
 const uploadRateLimiter = rateLimit({

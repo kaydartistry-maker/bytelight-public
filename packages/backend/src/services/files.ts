@@ -6,11 +6,16 @@ import { PROJECT_ROOT } from '../config.js';
 
 const FILES_DIR = join(PROJECT_ROOT, 'data', 'files');
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+// A companion's window clip is a short video; only video gets the larger cap.
+const MAX_VIDEO_SIZE = 25 * 1024 * 1024; // 25MB
 
 const ALLOWED_TYPES: Record<string, string> = {
   'image/jpeg': '.jpg', 'image/png': '.png', 'image/gif': '.gif', 'image/webp': '.webp',
   'audio/mpeg': '.mp3', 'audio/wav': '.wav', 'audio/ogg': '.ogg', 'audio/webm': '.webm',
   'audio/mp4': '.m4a', 'audio/x-m4a': '.m4a',
+  // Window clips. Video webm is stored as .vwebm so it never shares an
+  // extension with audio webm (getFile and listFiles read the type off it).
+  'video/mp4': '.mp4', 'video/webm': '.vwebm',
   'application/pdf': '.pdf', 'text/plain': '.txt', 'text/markdown': '.md',
   'text/csv': '.csv', 'application/json': '.json',
   'application/zip': '.zip', 'application/x-zip-compressed': '.zip',
@@ -24,6 +29,7 @@ const EXT_TO_MIME: Record<string, string> = {
   '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp',
   '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg',
   '.m4a': 'audio/mp4', '.webm': 'audio/webm',
+  '.mp4': 'video/mp4', '.vwebm': 'video/webm',
   '.pdf': 'application/pdf', '.txt': 'text/plain',
   '.md': 'text/markdown', '.csv': 'text/csv', '.json': 'application/json',
   '.zip': 'application/zip',
@@ -58,8 +64,9 @@ export function resolveMimeType(originalFilename: string, browserMime: string): 
 }
 
 export function saveFile(buffer: Buffer, originalFilename: string, mimeType: string): FileMetadata {
-  if (buffer.length > MAX_FILE_SIZE) throw new Error(`File exceeds ${MAX_FILE_SIZE / 1024 / 1024}MB limit`);
   mimeType = resolveMimeType(originalFilename, mimeType);
+  const cap = mimeType.startsWith('video/') ? MAX_VIDEO_SIZE : MAX_FILE_SIZE;
+  if (buffer.length > cap) throw new Error(`File exceeds ${cap / 1024 / 1024}MB limit`);
   if (!ALLOWED_TYPES[mimeType]) throw new Error(`File type ${mimeType} not allowed`);
   ensureFilesDir();
   const fileId = crypto.randomUUID();

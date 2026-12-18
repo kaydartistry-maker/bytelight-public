@@ -1,12 +1,13 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import React, { useRef, useState, useCallback, useEffect } from 'react';
-import { X, Camera, Phone, User, Check, Edit2, Plus, Minus } from 'lucide-react';
+import { X, Camera, User, Check, Edit2, Plus, Minus } from 'lucide-react';
 import { motion } from 'motion/react';
 import Cropper from 'react-easy-crop';
 import { ContactProfile, ThemeMode } from '../types';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { apiFetch } from '../bytelight';
+import { getProfiles, loadProfiles, saveProfiles } from '../bytelight/profiles';
 import getCroppedImg from '../lib/cropImage';
 import { normalizeCompanionRows } from '../lib/companion-row';
 import { ModelPill } from './ModelPill';
@@ -37,8 +38,6 @@ export const ContactInfo: React.FC<ContactInfoProps> = ({ themeConfig, themeMode
   const [tempBio, setTempBio] = useState('');
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState('');
-  const [isEditingPhone, setIsEditingPhone] = useState(false);
-  const [tempPhone, setTempPhone] = useState('');
   
   
   // The machine half of a card. Her card is device-side and pretty; every one
@@ -48,6 +47,8 @@ export const ContactInfo: React.FC<ContactInfoProps> = ({ themeConfig, themeMode
   type CompanionRow = {
     id: string; slug: string; display_name: string;
     bio: string | null; status: string | null; phone: string | null; avatar_url: string | null;
+    /** The window clip's /api/files address (migration 078), straight off the house's row. */
+    window_url?: string | null;
   };
   // Seeded from what the phone already has, so the usual case has no gap to fill at
   // all — the card opens as us. The fetch below still runs and refreshes it.
@@ -181,6 +182,23 @@ export const ContactInfo: React.FC<ContactInfoProps> = ({ themeConfig, themeMode
   // to show, and an empty one reads as loading while a wrong one reads as an answer.
   const current: ContactProfile = cards[activeId] || { name: '', image: '', bio: '', status: '', phone: '' };
 
+  // THE WINDOW. His clip, read off the house's row like his photo. It only
+  // exists while this card is open, and steps aside for the photo when there is
+  // no clip, when it fails to play, or when the phone asks for less motion.
+  const [reduceMotion, setReduceMotion] = useState(
+    () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+  );
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if (!mq) return;
+    const onChange = () => setReduceMotion(mq.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+  const [failedClip, setFailedClip] = useState<string | null>(null);
+  const windowClip = !isOwnerCard ? (row?.window_url || null) : null;
+  const showClip = !!windowClip && !reduceMotion && failedClip !== windowClip;
+
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -209,10 +227,58 @@ export const ContactInfo: React.FC<ContactInfoProps> = ({ themeConfig, themeMode
         { horizontal: false, vertical: false },
         1024
       );
-      onUpdateContact(activeId, { image: croppedImage });
       setCropImageSrc(null);
+      await savePhoto(croppedImage);
     } catch (e) {
       console.error('Failed to crop image:', e);
+    }
+  };
+
+  // THE CAMERA SAVES THROUGH THE HOUSE. It used to write only the phone's local
+  // contact, while the header (and every bubble) reads the house's photo first,
+  // so a new face here showed nowhere. Now the cropped picture is stored in
+  // /api/files like every other photo, then:
+  //  - his card: PATCH the companion row's avatar_url (the Companions app's
+  //    path; the backend copies it onto his speaker profile), then re-read the
+  //    profiles so the bubbles and chat header pick it up;
+  //  - her card: her face lives on the speaker profile 'user' (what Settings ->
+  //    Profiles edits, and what App's ownerAvatar reads first), so it goes there.
+  // A card the house doesn't know keeps the old phone-only save.
+  const savePhoto = async (dataUrl: string) => {
+    if (!isOwnerCard && !row) {
+      onUpdateContact(activeId, { image: dataUrl });
+      return;
+    }
+    setSaveError(null);
+    try {
+      const blob = await (await fetch(dataUrl)).blob();
+      const ext = blob.type === 'image/png' ? 'png' : 'webp';
+      const fd = new FormData();
+      fd.append('file', new File([blob], `photo.${ext}`, { type: blob.type || 'image/webp' }));
+      const up = await apiFetch('/api/files', { method: 'POST', body: fd });
+      const meta = await up.json().catch(() => null);
+      if (!up.ok || typeof meta?.url !== 'string') throw new Error(meta?.error || `Upload failed (${up.status})`);
+      const url: string = meta.url;
+      if (isOwnerCard) {
+        // Her name and emoji ride along unchanged; never send blanks over them.
+        const mine = getProfiles()?.user ?? (await loadProfiles())?.user;
+        if (!mine) throw new Error('Could not read your profile');
+        const ok = await saveProfiles({ user: { ...mine, image: url } });
+        if (!ok) throw new Error('Save failed');
+        return;
+      }
+      if (!row) return;
+      const res = await apiFetch(`/api/companions/${row.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ avatar_url: url }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.companion) throw new Error(data?.error || `Save failed (${res.status})`);
+      setRows(prev => prev.map(r => (r.id === row.id ? { ...r, avatar_url: url } : r)));
+      await loadProfiles();
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Save failed');
     }
   };
 
@@ -238,18 +304,6 @@ export const ContactInfo: React.FC<ContactInfoProps> = ({ themeConfig, themeMode
     if (row) patchRow({ display_name: tempName });
     else onUpdateContact(activeId, { name: tempName });
     setIsEditingName(false);
-  };
-
-  const startEditingPhone = () => {
-    setTempPhone(current.phone);
-    setIsEditingPhone(true);
-  };
-
-  const savePhone = () => {
-    if (isOwnerCard) patchOwner({ phone: tempPhone });
-    else if (row) patchRow({ phone: tempPhone });
-    else onUpdateContact(activeId, { phone: tempPhone });
-    setIsEditingPhone(false);
   };
 
   if (!current) return null;
@@ -341,7 +395,20 @@ export const ContactInfo: React.FC<ContactInfoProps> = ({ themeConfig, themeMode
 
         {/* Profile Header */}
         <div className="relative h-56 shrink-0 overflow-hidden">
-          {current.image ? (
+          {showClip && windowClip ? (
+            <video
+              key={windowClip}
+              src={windowClip}
+              poster={current.image || undefined}
+              autoPlay
+              muted
+              loop
+              playsInline
+              preload="metadata"
+              className="w-full h-full object-cover"
+              onError={() => setFailedClip(windowClip)}
+            />
+          ) : current.image ? (
             <img
               src={current.image}
               className="w-full h-full object-cover transition-transform duration-700 hover:scale-110"
@@ -423,7 +490,7 @@ export const ContactInfo: React.FC<ContactInfoProps> = ({ themeConfig, themeMode
             {cardIds.slice(0, 3).map(id => (
               <button 
                 key={id}
-                onClick={() => { setActiveContact(id); setIsEditingBio(false); setIsEditingName(false); setIsEditingPhone(false); }}
+                onClick={() => { setActiveContact(id); setIsEditingBio(false); setIsEditingName(false); }}
                 className={cn(
                   "px-4 py-1.5 rounded-full text-[9px] font-bold uppercase tracking-[0.2em] transition-all duration-300 whitespace-nowrap",
                   activeId === id 
@@ -441,7 +508,7 @@ export const ContactInfo: React.FC<ContactInfoProps> = ({ themeConfig, themeMode
               {cardIds.slice(3, 5).map(id => (
                 <button 
                   key={id}
-                  onClick={() => { setActiveContact(id); setIsEditingBio(false); setIsEditingName(false); setIsEditingPhone(false); }}
+                  onClick={() => { setActiveContact(id); setIsEditingBio(false); setIsEditingName(false); }}
                   className={cn(
                     "px-4 py-1.5 rounded-full text-[9px] font-bold uppercase tracking-[0.2em] transition-all duration-300 whitespace-nowrap",
                     activeId === id 
@@ -459,48 +526,6 @@ export const ContactInfo: React.FC<ContactInfoProps> = ({ themeConfig, themeMode
 
         {/* Content */}
         <div className="p-6 sm:p-8 space-y-8 flex-1 overflow-y-auto scrollbar-hide">
-          {/* Phone Number */}
-          <div className="space-y-4">
-            <h3 className={cn("micro-label", colors.accentText)}>Phone Number</h3>
-            <div className={cn(
-              "flex items-center justify-between p-4 rounded-2xl border group",
-              colors.panelBg,
-              colors.panelBorder
-            )}>
-              {isEditingPhone ? (
-                <div className="flex items-center gap-2 w-full">
-                  <input 
-                    type="text" 
-                    value={tempPhone} 
-                    onChange={(e) => setTempPhone(e.target.value)} 
-                    className="text-lg font-mono tracking-wider bg-transparent outline-none w-full"
-                    style={{ color: 'var(--bytelight-text)' }}
-                    autoFocus
-                  />
-                  <button onClick={savePhone} className="p-2 bg-white/10 hover:bg-white/20 rounded-full transition-colors">
-                    <Check size={16} className={colors.textMain} />
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <span className={cn("text-lg font-mono tracking-wider", colors.textMain)}>
-                    {current.phone}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button 
-                      onClick={startEditingPhone}
-                      className="p-2 opacity-0 group-hover:opacity-100 transition-opacity hover:bg-white/10 rounded-full"
-                      title="Edit Phone Number"
-                    >
-                      <Edit2 size={16} className={colors.textMuted} />
-                    </button>
-                    <Phone size={18} className={colors.textMuted} />
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-
           {/* Bio */}
           <div className="space-y-4">
             <div className="flex items-center justify-between">
