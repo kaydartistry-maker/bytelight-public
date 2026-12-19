@@ -524,6 +524,26 @@ export function initDb(dbPath: string): Database.Database {
       if (!msg.includes('duplicate column')) console.warn('Migration warning (078):', msg);
     }
   }
+  // 079: the window clip by time of day, four more nullable addresses. Each
+  // ALTER runs alone so one already present doesn't stop the rest.
+  const slotsSQL = migrationSql('migrations/079_companion_window_slots.sql');
+  if (slotsSQL !== null) {
+    const stmts = slotsSQL
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('--'))
+      .join('\n')
+      .split(';')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (const stmt of stmts) {
+      try {
+        db.exec(stmt);
+      } catch (err: unknown) {
+        const msg = errMessage(err);
+        if (!msg.includes('duplicate column')) console.warn('Migration warning (079):', msg);
+      }
+    }
+  }
   // Nullable columns, added once; nothing existing changes.
   for (const [table, col, type] of [
     // Letters that open at a saved place (Portals), on a given visit.

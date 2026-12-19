@@ -39,12 +39,17 @@ export interface Companion {
   color: string | null;
   /** The window clip's /api/files address (078); null shows the photo. */
   window_url: string | null;
+  /** Window clips by time of day (079); an empty slot falls back to window_url. */
+  window_morning_url: string | null;
+  window_afternoon_url: string | null;
+  window_evening_url: string | null;
+  window_latenight_url: string | null;
 }
 
 /** List every companion in the registry, picker order (sort_order, then id). */
 export function listCompanions(): Companion[] {
   const rows = getDb()
-    .prepare('SELECT id, display_name, avatar, brain, model, sort_order, created_at, bio, status, phone, emoji, color, window_url FROM companions ORDER BY sort_order ASC, id ASC')
+    .prepare('SELECT id, display_name, avatar, brain, model, sort_order, created_at, bio, status, phone, emoji, color, window_url, window_morning_url, window_afternoon_url, window_evening_url, window_latenight_url FROM companions ORDER BY sort_order ASC, id ASC')
     .all();
   return rows as unknown as Companion[];
 }
@@ -70,7 +75,7 @@ export function allCompanionsExist(ids: string[]): boolean {
 export function getThreadRoster(threadId: string): Companion[] {
   const rows = getDb()
     .prepare(
-      `SELECT c.id, c.display_name, c.avatar, c.brain, c.model, c.sort_order, c.created_at, c.bio, c.status, c.phone, c.emoji, c.color, c.window_url
+      `SELECT c.id, c.display_name, c.avatar, c.brain, c.model, c.sort_order, c.created_at, c.bio, c.status, c.phone, c.emoji, c.color, c.window_url, c.window_morning_url, c.window_afternoon_url, c.window_evening_url, c.window_latenight_url
          FROM thread_companions tc
          JOIN companions c ON c.id = tc.companion_id
         WHERE tc.thread_id = ?
@@ -101,7 +106,7 @@ export function setThreadRoster(threadId: string, companionIds: string[]): Compa
 }
 
 /** The card fields a companion's profile can edit. */
-export type CompanionCardUpdate = Partial<Pick<Companion, 'display_name' | 'bio' | 'status' | 'phone' | 'avatar' | 'emoji' | 'color' | 'window_url'>>;
+export type CompanionCardUpdate = Partial<Pick<Companion, 'display_name' | 'bio' | 'status' | 'phone' | 'avatar' | 'emoji' | 'color' | 'window_url' | 'window_morning_url' | 'window_afternoon_url' | 'window_evening_url' | 'window_latenight_url'>>;
 
 /**
  * Update a companion's card fields. Only the keys present are written; a null
@@ -109,13 +114,13 @@ export type CompanionCardUpdate = Partial<Pick<Companion, 'display_name' | 'bio'
  */
 export function updateCompanionCard(id: string, updates: CompanionCardUpdate): Companion | null {
   const db = getDb();
-  const keys = (['display_name', 'bio', 'status', 'phone', 'avatar', 'emoji', 'color', 'window_url'] as const).filter((k) => k in updates);
+  const keys = (['display_name', 'bio', 'status', 'phone', 'avatar', 'emoji', 'color', 'window_url', 'window_morning_url', 'window_afternoon_url', 'window_evening_url', 'window_latenight_url'] as const).filter((k) => k in updates);
   if (keys.length > 0) {
     const sets = keys.map((k) => `${k} = ?`).join(', ');
     const result = db.prepare(`UPDATE companions SET ${sets} WHERE id = ?`).run(...keys.map((k) => updates[k] ?? null), id);
     if (result.changes === 0) return null;
   }
   return (db
-    .prepare('SELECT id, display_name, avatar, brain, model, sort_order, created_at, bio, status, phone, emoji, color, window_url FROM companions WHERE id = ?')
+    .prepare('SELECT id, display_name, avatar, brain, model, sort_order, created_at, bio, status, phone, emoji, color, window_url, window_morning_url, window_afternoon_url, window_evening_url, window_latenight_url FROM companions WHERE id = ?')
     .get(id) as Companion | undefined) ?? null;
 }

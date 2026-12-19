@@ -54,7 +54,13 @@ const CARD_FIELDS: Record<keyof CompanionCardUpdate, number> = {
   // The window clip's address, never the clip itself. Checked below to be an
   // /api/files path, so the card only ever plays a file the house stored.
   window_url: 80,
+  // The time-of-day clips (079), held to the same rule as window_url.
+  window_morning_url: 80,
+  window_afternoon_url: 80,
+  window_evening_url: 80,
+  window_latenight_url: 80,
 };
+const WINDOW_KEYS = new Set(['window_url', 'window_morning_url', 'window_afternoon_url', 'window_evening_url', 'window_latenight_url']);
 
 export function createRoomsRoutes(): Router {
   const router = Router();
@@ -101,8 +107,8 @@ export function createRoomsRoutes(): Router {
           res.status(400).json({ error: `${key} is longer than ${max} characters` });
           return;
         }
-        if (key === 'window_url' && trimmed && !/^\/api\/files\/[0-9a-f-]{36}$/i.test(trimmed)) {
-          res.status(400).json({ error: 'window_url must be an /api/files address' });
+        if (WINDOW_KEYS.has(key) && trimmed && !/^\/api\/files\/[0-9a-f-]{36}$/i.test(trimmed)) {
+          res.status(400).json({ error: `${key} must be an /api/files address` });
           return;
         }
         if (key === 'display_name' && !trimmed) {
@@ -112,7 +118,7 @@ export function createRoomsRoutes(): Router {
         (updates as Record<string, string | null>)[key] = trimmed || null;
       }
       if (Object.keys(updates).length === 0) {
-        res.status(400).json({ error: 'nothing to update (display_name, bio, status, phone, avatar, emoji, color, window_url)' });
+        res.status(400).json({ error: 'nothing to update (display_name, bio, status, phone, avatar, emoji, color, window_url, window_morning_url, window_afternoon_url, window_evening_url, window_latenight_url)' });
         return;
       }
       const companion = updateCompanionCard(req.params.id, updates);

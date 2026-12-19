@@ -13,6 +13,7 @@ import { cn } from '../lib/utils';
 import { normalizeCompanionRow, normalizeCompanionRows } from '../lib/companion-row';
 import { loadProfiles } from '../bytelight/profiles';
 import { ModelPill } from './ModelPill';
+import { WINDOW_SLOTS, type WindowClipFields, type WindowClipKey } from '../lib/window-slot';
 
 interface CompanionsAppProps {
   onClose: () => void;
@@ -28,8 +29,12 @@ interface Companion {
   color: string | null;
   emoji: string | null;
   avatar_url: string | null;
-  /** The window clip's /api/files address (migration 078). */
+  /** The window clips' /api/files addresses: window_url is the any-time backup (078), the rest are by time of day (079). */
   window_url?: string | null;
+  window_morning_url?: string | null;
+  window_afternoon_url?: string | null;
+  window_evening_url?: string | null;
+  window_latenight_url?: string | null;
   phone: string | null;
   bio: string | null;
   status: string | null;
@@ -70,18 +75,20 @@ export function CompanionsApp({
 
   // Window clip: a short muted loop that plays in the header of his profile
   // card. Stored in /api/files like a photo; the row keeps only its address.
-  // His avatar is never touched by this.
+  // His avatar is never touched by this. One any-time backup plus four
+  // time-of-day slots, all through the same picker and the same upload.
   const clipInputRef = useRef<HTMLInputElement>(null);
-  const [clipTargetId, setClipTargetId] = useState<string | null>(null);
+  const [clipTarget, setClipTarget] = useState<{ id: string; key: WindowClipKey } | null>(null);
+  // "<companion id>:<column>" while that one row is uploading.
   const [clipUploading, setClipUploading] = useState<string | null>(null);
   const CLIP_TYPES = ['video/mp4', 'video/webm'];
   const CLIP_MAX_BYTES = 25 * 1024 * 1024;
 
   const handleClipPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    const id = clipTargetId;
+    const target = clipTarget;
     if (clipInputRef.current) clipInputRef.current.value = '';
-    if (!file || !id) return;
+    if (!file || !target) return;
     if (!CLIP_TYPES.includes(file.type)) {
       setError('A window clip has to be an mp4 or webm video.');
       return;
@@ -91,19 +98,19 @@ export function CompanionsApp({
       return;
     }
     setError(null);
-    setClipUploading(id);
+    setClipUploading(`${target.id}:${target.key}`);
     try {
       const fd = new FormData();
       fd.append('file', file);
       const res = await apiFetch('/api/files', { method: 'POST', body: fd });
       const meta = await res.json().catch(() => null);
       if (!res.ok || typeof meta?.url !== 'string') throw new Error(meta?.error || `Upload failed (${res.status})`);
-      await updateCompanion(id, { window_url: meta.url });
+      await updateCompanion(target.id, { [target.key]: meta.url });
     } catch (err) {
       setError(`Clip upload failed: ${err instanceof Error ? err.message : 'unknown'}`);
     } finally {
       setClipUploading(null);
-      setClipTargetId(null);
+      setClipTarget(null);
     }
   };
 
@@ -453,35 +460,42 @@ export function CompanionsApp({
                       </div>
                     </div>
 
-                    <div>
-                      <label className={cn('text-[10px] uppercase tracking-wider', colors.textMuted)}>Window clip</label>
-                      <div className="flex flex-wrap items-center gap-2 mt-1">
-                        <button
-                          type="button"
-                          disabled={clipUploading === c.id}
-                          onClick={() => {
-                            setClipTargetId(c.id);
-                            clipInputRef.current?.click();
-                          }}
-                          className={cn('px-3 py-1.5 rounded-lg border text-xs transition-opacity hover:opacity-80 disabled:opacity-50', colors.panelBorder, colors.textMain)}
-                        >
-                          {clipUploading === c.id ? 'Uploading…' : 'Set window clip'}
-                        </button>
-                        {c.window_url && (
-                          <button
-                            type="button"
-                            disabled={clipUploading === c.id}
-                            onClick={() => updateCompanion(c.id, { window_url: null })}
-                            className={cn('px-3 py-1.5 rounded-lg border text-xs transition-opacity hover:opacity-80 disabled:opacity-50', colors.panelBorder, colors.textMuted)}
-                          >
-                            Remove window clip
-                          </button>
-                        )}
-                        <span className={cn('text-xs', colors.textMuted)}>
-                          {c.window_url ? 'Plays on his profile card' : 'None, so his card shows the photo'}
-                        </span>
-                      </div>
-                    </div>
+                    {[
+                      { key: 'window_url' as WindowClipKey, label: 'Window clip — Any time (backup)', set: 'Plays when his time slot has no clip', unset: 'None, so his card shows the photo' },
+                      ...WINDOW_SLOTS.map((t) => ({ key: t.key, label: `${t.label} · ${t.hours}`, set: `Plays in the ${t.label.toLowerCase()}`, unset: 'None, so the backup plays' })),
+                    ].map((slot) => {
+                      const url = (c as WindowClipFields)[slot.key];
+                      const busy = clipUploading === `${c.id}:${slot.key}`;
+                      return (
+                        <div key={slot.key}>
+                          <label className={cn('text-[10px] uppercase tracking-wider', colors.textMuted)}>{slot.label}</label>
+                          <div className="flex flex-wrap items-center gap-2 mt-1">
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => {
+                                setClipTarget({ id: c.id, key: slot.key });
+                                clipInputRef.current?.click();
+                              }}
+                              className={cn('px-3 py-1.5 rounded-lg border text-xs transition-opacity hover:opacity-80 disabled:opacity-50', colors.panelBorder, colors.textMain)}
+                            >
+                              {busy ? 'Uploading…' : 'Set'}
+                            </button>
+                            {url && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => updateCompanion(c.id, { [slot.key]: null })}
+                                className={cn('px-3 py-1.5 rounded-lg border text-xs transition-opacity hover:opacity-80 disabled:opacity-50', colors.panelBorder, colors.textMuted)}
+                              >
+                                Remove
+                              </button>
+                            )}
+                            <span className={cn('text-xs', colors.textMuted)}>{url ? slot.set : slot.unset}</span>
+                          </div>
+                        </div>
+                      );
+                    })}
 
                     <div className="grid grid-cols-2 gap-3">
                       <div className="relative">

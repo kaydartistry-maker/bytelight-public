@@ -11,6 +11,7 @@ import { getProfiles, loadProfiles, saveProfiles } from '../bytelight/profiles';
 import getCroppedImg from '../lib/cropImage';
 import { normalizeCompanionRows } from '../lib/companion-row';
 import { ModelPill } from './ModelPill';
+import { pickWindowClip, type WindowClipFields } from '../lib/window-slot';
 
 interface ContactInfoProps {
   themeConfig: ThemeConfig;
@@ -47,9 +48,7 @@ export const ContactInfo: React.FC<ContactInfoProps> = ({ themeConfig, themeMode
   type CompanionRow = {
     id: string; slug: string; display_name: string;
     bio: string | null; status: string | null; phone: string | null; avatar_url: string | null;
-    /** The window clip's /api/files address (migration 078), straight off the house's row. */
-    window_url?: string | null;
-  };
+  } & WindowClipFields; // the window clips (078 backup + 079 time of day), straight off the house's row
   // Seeded from what the phone already has, so the usual case has no gap to fill at
   // all — the card opens as us. The fetch below still runs and refreshes it.
   const [rows, setRows] = useState<CompanionRow[]>((initialRows as CompanionRow[]) || []);
@@ -200,7 +199,12 @@ export const ContactInfo: React.FC<ContactInfoProps> = ({ themeConfig, themeMode
   // fades in, so the photo melts into it instead of snapping. If it never
   // plays, it never shows, and the photo underneath is the card as before.
   const [playingClip, setPlayingClip] = useState<string | null>(null);
-  const windowClip = !isOwnerCard ? (row?.window_url || null) : null;
+  // Which clip: the phone's local hour, read ONCE when the card opens (a lazy
+  // state initializer runs on mount only). No timer, no listener, nothing that
+  // looks at the clock again: a card left open across a slot boundary keeps its
+  // clip until it is closed and reopened.
+  const [openHour] = useState(() => new Date().getHours());
+  const windowClip = !isOwnerCard ? pickWindowClip(row, openHour) : null;
   const showClip = !!windowClip && !reduceMotion && failedClip !== windowClip;
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
