@@ -99,3 +99,18 @@ describe('composer card helpers', () => {
     assert.ok(STARTERS.video.length >= 3);
   });
 });
+
+describe('soundJobsInQueue', () => {
+  it('lists only Sound runs still waiting or running, the running one first, then in the order they run', async () => {
+    const { soundJobsInQueue } = await import('./sound');
+    const jobs = [
+      { id: 'c', status: 'pending', prompt: 'third', sound: { room: 'song' } },
+      { id: 'pic', status: 'pending', prompt: 'a picture' },
+      { id: 'b', status: 'pending', prompt: 'second', sound: { room: 'music' } },
+      { id: 'a', status: 'running', prompt: 'first', sound: { room: 'effects' } },
+      { id: 'done', status: 'completed', prompt: 'old', sound: { room: 'song' } },
+    ];
+    assert.deepEqual(soundJobsInQueue(jobs).map((j) => j.id), ['a', 'b', 'c']);
+    assert.deepEqual(soundJobsInQueue([]), []);
+  });
+});

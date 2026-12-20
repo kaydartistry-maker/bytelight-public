@@ -173,3 +173,15 @@ export const STARTERS: Record<'song' | 'music' | 'effects' | 'video', string[]> 
     'Dreamy and soft',
   ],
 };
+
+export interface QueuedSoundJob { id: string; status: 'pending' | 'running'; prompt: string }
+
+/** The Sound runs waiting or running in Studio's one queue, in the order
+ *  they'll run (the job list comes newest first). */
+export function soundJobsInQueue(jobs: Array<{ id?: unknown; status?: unknown; prompt?: unknown; sound?: unknown }>): QueuedSoundJob[] {
+  return jobs
+    .filter((j) => j.sound && (j.status === 'pending' || j.status === 'running') && typeof j.id === 'string')
+    .map((j) => ({ id: j.id as string, status: j.status as 'pending' | 'running', prompt: typeof j.prompt === 'string' ? j.prompt : '' }))
+    .reverse()
+    .sort((a, b) => (a.status === b.status ? 0 : a.status === 'running' ? -1 : 1));
+}

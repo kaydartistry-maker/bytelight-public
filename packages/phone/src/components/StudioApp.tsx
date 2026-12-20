@@ -34,6 +34,7 @@ import { StudioSettingsPanel } from './studio/StudioSettingsPanel';
 import { ZoomableImage } from './ZoomableImage';
 import { openartKey, pickAnimateModel, useOpenArtCatalog } from './studio/openart';
 import { StudioSoundPanel } from './studio/StudioSoundPanel';
+import { SoundStage } from './studio/SoundStage';
 import { loadStudioSide, saveStudioSide, soundTabFor, type SoundRoomTab, type SoundSetup, type StudioSide } from './studio/sound';
 
 export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: StudioAppProps) {
@@ -43,6 +44,8 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
   const [side, setSideState] = useState<StudioSide>(() => loadStudioSide());
   const [soundTab, setSoundTab] = useState<SoundRoomTab>('song');
   /** Use prompt / Reuse setup / Add sound hand a room its starting setup. */
+  /** Bumped when Make starts a Sound run, so the room's queue shows it at once. */
+  const [soundKick, setSoundKick] = useState(0);
   const [soundStart, setSoundStart] = useState<{ setup: Partial<SoundSetup>; promptOnly: boolean; nonce: number } | null>(null);
   const setSide = (next: StudioSide) => { setSideState(next); saveStudioSide(next); };
   /** The Visual section on screen, or null while Sound is showing. */
@@ -515,7 +518,24 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
       )}
 
       {viewMode === 'generate' && side === 'sound' && soundTab !== 'gallery' && (
-        <StudioSoundPanel colors={colors} themeMode={themeMode} topSlot={sectionTabs} room={soundTab} start={soundStart} />
+        <StudioSoundPanel
+          colors={colors}
+          themeMode={themeMode}
+          topSlot={sectionTabs}
+          room={soundTab}
+          start={soundStart}
+          onStarted={() => setSoundKick((n) => n + 1)}
+          afterCard={(
+            <SoundStage
+              colors={colors}
+              themeMode={themeMode}
+              kick={soundKick}
+              onDownload={handleDownload}
+              onReuse={(item) => { if (item.sound) openSound(item.sound, false); }}
+              onOpenGallery={() => changeSoundTab('gallery')}
+            />
+          )}
+        />
       )}
 
       {viewMode === 'generate' && galleryOpen && (
