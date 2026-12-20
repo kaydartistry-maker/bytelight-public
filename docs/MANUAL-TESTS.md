@@ -452,3 +452,14 @@ Rollback: return to the pre-merge commit. The two new tables stay in the databas
 - After the first OpenArt Sound run, the backend log has a `[studio-sound] ... returned N file(s)` line. Check that it matches what landed in Gallery.
 
 Rollback: return to the pre-merge commit. Sound files stay in the gallery folder and simply stop showing; nothing in the database changes.
+
+### Studio Sound composer cards (after a restart, Kay's hands)
+
+- Each Sound room opens with an icon and a line on what it makes, then one card: idea chips across the top, small icons, the prompt box, then Settings, a cost pill and Make.
+- Tap an idea chip. It fills the prompt and the pill shows the price after a moment.
+- Tap the wand on Song, Music, Effects or Video. The prompt comes back rewritten as a clearer description of the same sound. Voices has no wand.
+- Song: tap Lyrics. A sheet slides up; type a verse, tap Done, and a dot shows on the Lyrics icon.
+- Tap Settings. A sheet slides up with length and takes (plus Engine on Effects, Add on Video). Change them and the pill's price changes.
+- Video: tap Pick a video. A grid of your videos slides up; tap one and it shows above the prompt.
+- Voices: Say it and Change it sit in the icon row. Pick a voice opens Saint, Tyson and the rest; one without a chat voice ID says Set up voice.
+- Under the card: "Your sounds will play here" until there is one. Make something; the queue shows it, then the take plays in the card on its own. Recent sounds holds the newest 30, and Gallery opens the Sound gallery.
