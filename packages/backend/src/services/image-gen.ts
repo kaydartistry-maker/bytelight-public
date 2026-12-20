@@ -343,7 +343,7 @@ export interface GalleryMeta {
 /** The Sound side's rooms. Say it and Change it live in Voices; clean,
  *  split, transcribe and align are Audio Lab's tools. */
 export type SoundRoom = 'song' | 'music' | 'effects' | 'video' | 'say' | 'change'
-  | 'clean' | 'split' | 'transcribe' | 'align';
+  | 'clean' | 'split' | 'transcribe' | 'align' | 'dialogue';
 
 /** One word with its time in the file, in seconds. */
 export interface SoundWord {
@@ -422,6 +422,8 @@ export interface SoundSetup {
   source?: string;
   /** Audio Lab, Split a song: how many parts. */
   stems?: 2 | 6;
+  /** Voices, Dialogue: each line and whose voice says it. */
+  lines?: Array<{ voice: string; text: string }>;
 }
 
 /** ElevenLabs Music's composition plan: the song's sections, with their

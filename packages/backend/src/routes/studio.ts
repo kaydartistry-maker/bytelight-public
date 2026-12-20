@@ -48,6 +48,7 @@ import { sendPictureFile } from '../services/image-thumbs.js';
 import { OPENART_TEXT_TOOLS, openartTextCall, parseSoundSetup, priceOpenArtSound, priceVideoSound, startSoundJob } from '../services/studio-sound.js';
 import { estimateEleven, listStudioVoices, planElevenMusic } from '../services/studio-sound-elevenlabs.js';
 import { LAB_ROOMS } from '../services/studio-sound-lab.js';
+import { cleanHiddenVoices, designPreviews, listDesignedVoices, remixPreviews, saveDesignedVoice, voiceDisplayName, type DesignedVoice } from '../services/studio-sound-voices.js';
 import type { VoiceService } from '../services/voice.js';
 
 const router = Router();
@@ -628,7 +629,7 @@ router.post('/studio/sound/price', async (req, res) => {
       res.json(await priceVideoSound(setup));
       return;
     }
-    if (setup.room === 'say' || setup.room === 'change' || LAB_ROOMS.includes(setup.room) || ((setup.room === 'effects' || setup.room === 'song' || setup.room === 'music') && setup.engine === 'elevenlabs')) {
+    if (setup.room === 'say' || setup.room === 'change' || setup.room === 'dialogue' || LAB_ROOMS.includes(setup.room) || ((setup.room === 'effects' || setup.room === 'song' || setup.room === 'music') && setup.engine === 'elevenlabs')) {
       // ElevenLabs gives no price before a run: an estimate, beside her live
       // balance from the same reading the voice meter uses.
       const seconds = Number((req.body as { seconds?: unknown })?.seconds);
@@ -662,10 +663,63 @@ router.post('/studio/sound/music-plan', async (req, res) => {
   }
 });
 
-// The chat's voices for Say it and Change it. Names and whether each is set
-// up; the IDs themselves stay on the server.
-router.get('/studio/sound/voices', (_req, res) => {
-  res.json({ voices: listStudioVoices() });
+// The voices for Say it, Change it and Dialogue: the chat's own (names and
+// whether each is set up; their IDs stay on the server), then the Studio
+// voices she designed or remixed, read from her ElevenLabs account, and the
+// ones she hid from Studio's list.
+function getHiddenVoices(): string[] {
+  try { return cleanHiddenVoices(JSON.parse(getConfig('studio.hidden_voices') || '[]')); } catch { return []; }
+}
+
+router.get('/studio/sound/voices', async (_req, res) => {
+  let studio: DesignedVoice[] = [];
+  let studioError: string | null = null;
+  try { studio = await listDesignedVoices(); } catch (error) {
+    studioError = error instanceof Error ? error.message : 'Could not read the Studio voices';
+  }
+  res.json({ voices: listStudioVoices(), studioVoices: studio, hidden: getHiddenVoices(), studioError });
+});
+
+// Hide only takes a Studio voice off Studio's list. It never deletes a voice
+// from her ElevenLabs account; nothing in the house does.
+router.put('/studio/sound/voices/hidden', (req, res) => {
+  const raw = (req.body as { hidden?: unknown })?.hidden;
+  if (!Array.isArray(raw)) { res.status(400).json({ error: 'hidden must be a list of Studio voice ids' }); return; }
+  const clean = cleanHiddenVoices(raw);
+  setConfig('studio.hidden_voices', JSON.stringify(clean));
+  res.json({ hidden: clean });
+});
+
+// Design and Remix: three previews to play (ElevenLabs charges for making
+// them), then Save keeps one as a new Studio voice.
+router.post('/studio/sound/voices/design', async (req, res) => {
+  const body = (req.body ?? {}) as { description?: unknown; remix?: unknown };
+  try {
+    const description = typeof body.description === 'string' ? body.description : '';
+    res.json(typeof body.remix === 'string' && body.remix
+      ? await remixPreviews(body.remix, description)
+      : await designPreviews(description));
+  } catch (error) {
+    if (error instanceof ImageGenError) { res.status(400).json({ error: error.message }); return; }
+    res.status(502).json({ error: error instanceof Error ? error.message : 'Could not make the previews' });
+  }
+});
+
+router.post('/studio/sound/voices/save', async (req, res) => {
+  const body = (req.body ?? {}) as { name?: unknown; description?: unknown; generatedId?: unknown; remix?: unknown };
+  try {
+    const remixOf = typeof body.remix === 'string' && body.remix ? voiceDisplayName(body.remix, await listDesignedVoices().catch(() => [])) : undefined;
+    const voice = await saveDesignedVoice({
+      name: typeof body.name === 'string' ? body.name : '',
+      description: typeof body.description === 'string' ? body.description : '',
+      generatedId: typeof body.generatedId === 'string' ? body.generatedId : '',
+      remixOf,
+    });
+    res.json({ voice });
+  } catch (error) {
+    if (error instanceof ImageGenError) { res.status(400).json({ error: error.message }); return; }
+    res.status(502).json({ error: error instanceof Error ? error.message : 'Could not save the voice' });
+  }
 });
 
 // Change it: her recording, staged where Studio stages one-off pictures.

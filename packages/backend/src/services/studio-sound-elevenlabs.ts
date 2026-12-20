@@ -137,9 +137,18 @@ export function listStudioVoices(): StudioVoice[] {
   return voices;
 }
 
-/** The chat's voice ID for one name. Never the default voice. */
+/** A Studio voice (one she designed or remixed) goes by studio:<its ElevenLabs id>. */
+export const STUDIO_VOICE_PREFIX = 'studio:';
+
+/** The ElevenLabs voice ID for a voice: a chat voice by name, or a Studio
+ *  voice by its studio: id. Never the default voice. */
 export function chatVoiceId(name: string | undefined): string {
   if (!name) throw new ImageGenError('Pick a voice first.');
+  if (name.startsWith(STUDIO_VOICE_PREFIX)) {
+    const id = name.slice(STUDIO_VOICE_PREFIX.length);
+    if (!/^[A-Za-z0-9]{8,64}$/.test(id)) throw new ImageGenError('That Studio voice is not one the house knows. Pick it again.');
+    return id;
+  }
   const id = deps.env()[`ELEVENLABS_VOICE_ID_${name.toUpperCase()}`]?.trim();
   if (!id) throw new ImageGenError(`${name.charAt(0).toUpperCase()}${name.slice(1)}'s voice is not set up yet.`);
   return id;
@@ -219,6 +228,10 @@ export interface ElevenEstimate {
 }
 
 export function estimateEleven(setup: SoundSetup, recordingSeconds?: number): ElevenEstimate {
+  if (setup.room === 'dialogue') {
+    const chars = (setup.lines ?? []).reduce((t, l) => t + l.text.length, 0);
+    return { engine: 'elevenlabs', estimate: true, credits: Math.ceil(chars * ESTIMATE_RATES.sayPerChar), basis: `${chars} character${chars === 1 ? '' : 's'} of dialogue` };
+  }
   if (setup.room === 'say') {
     const chars = (setup.prompt ?? '').length;
     return { engine: 'elevenlabs', estimate: true, credits: Math.ceil(chars * ESTIMATE_RATES.sayPerChar), basis: `${chars} character${chars === 1 ? '' : 's'}` };
@@ -351,7 +364,7 @@ export function chargedCredits(resp: Pick<Response, 'headers'>): number | undefi
   return Number.isFinite(n) && n >= 0 ? n : undefined;
 }
 
-async function fileSound(resp: Response, setup: SoundSetup, label: string, model: string, start: number): Promise<GenerateResult> {
+export async function fileSound(resp: Response, setup: SoundSetup, label: string, model: string, start: number): Promise<GenerateResult> {
   const bytes = Buffer.from(await resp.arrayBuffer());
   const charged = chargedCredits(resp);
   const filename = await soundStore()('.mp3', 'snd', bytes, {
