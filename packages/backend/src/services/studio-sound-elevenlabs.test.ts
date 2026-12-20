@@ -2,6 +2,7 @@
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  EFFECTS_MODEL,
   SAY_MODEL,
   chargedCredits,
   chatVoiceId,
@@ -163,7 +164,8 @@ describe('makeElevenEffect', () => {
       }) as typeof fetch,
     });
     await makeElevenEffect({ room: 'effects', engine: 'elevenlabs', prompt: 'door slam', duration: 3 });
-    assert.deepEqual(body, { text: 'door slam', duration_seconds: 3 });
+    assert.deepEqual(body, { text: 'door slam', model_id: 'eleven_text_to_sound_v3', duration_seconds: 3 });
+    assert.equal(EFFECTS_MODEL, 'eleven_text_to_sound_v3');
   });
 });
 

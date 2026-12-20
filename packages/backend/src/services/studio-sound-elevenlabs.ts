@@ -27,6 +27,11 @@ const API = 'https://api.elevenlabs.io/v1';
 /** Text to speech model for Say it (her pick: Eleven v4). */
 export const SAY_MODEL = 'eleven_v4';
 
+/** Sound effects model (her pick: v3). Named outright because ElevenLabs'
+ *  default, eleven_text_to_sound_v2, is removed on 1 Mar 2027, and effects
+ *  models don't appear in its model list to be read from. */
+export const EFFECTS_MODEL = 'eleven_text_to_sound_v3';
+
 /** ElevenLabs refuses more than this many characters in one request. */
 export const MAX_SAY_CHARS = 5000;
 
@@ -265,7 +270,7 @@ export async function makeElevenEffect(setup: SoundSetup): Promise<GenerateResul
   const start = deps.now();
   const words = setup.prompt ?? '';
   if (!words.trim()) throw new ImageGenError('Say what the sound is first.');
-  const body: Record<string, unknown> = { text: words };
+  const body: Record<string, unknown> = { text: words, model_id: EFFECTS_MODEL };
   if (setup.duration) body.duration_seconds = Math.max(0.5, setup.duration);
   const resp = await deps.fetch(`${API}/sound-generation`, {
     method: 'POST',
@@ -274,5 +279,5 @@ export async function makeElevenEffect(setup: SoundSetup): Promise<GenerateResul
     signal: AbortSignal.timeout(300_000),
   });
   if (!resp.ok) await refused(resp, 'sound effect');
-  return fileSound(resp, { ...setup, tool: 'sound-generation' }, words, 'sound-generation', start);
+  return fileSound(resp, { ...setup, tool: EFFECTS_MODEL }, words, EFFECTS_MODEL, start);
 }
