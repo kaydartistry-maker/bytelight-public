@@ -30,7 +30,7 @@ import {
   type SoundRoom,
   type SoundSetup,
 } from './image-gen.js';
-import { makeChange, makeElevenEffect, makeSay } from './studio-sound-elevenlabs.js';
+import { cleanMusicPlan, makeChange, makeElevenEffect, makeElevenMusic, makeSay, MUSIC_MAX_PROMPT } from './studio-sound-elevenlabs.js';
 
 // ─── Seams for tests ─────────────────────────────────────────────────
 
@@ -136,14 +136,19 @@ export function parseSoundSetup(raw: unknown): SoundSetup | { error: string } {
   if (!['song', 'music', 'effects', 'video', 'say', 'change'].includes(room)) return { error: 'That Sound room does not exist.' };
   const engine = r.engine === 'elevenlabs' ? 'elevenlabs' : 'openart';
   const setup: SoundSetup = { room, engine };
+  const elevenMusic = engine === 'elevenlabs' && (room === 'song' || room === 'music');
   const prompt = text(r.prompt);
-  if (prompt) setup.prompt = prompt.slice(0, MAX_PROMPT);
-  if (room === 'song') {
+  if (prompt) setup.prompt = prompt.slice(0, elevenMusic ? MUSIC_MAX_PROMPT : MAX_PROMPT);
+  if (elevenMusic) {
+    const plan = cleanMusicPlan(r.plan);
+    if (plan) setup.plan = plan;
+  }
+  if (room === 'song' && !elevenMusic) {
     const lyrics = text(r.lyrics);
     if (lyrics) setup.lyrics = lyrics.slice(0, MAX_PROMPT);
   }
   if (Number.isFinite(Number(r.duration)) && r.duration !== null && r.duration !== '') setup.duration = Number(r.duration);
-  if (Number.isFinite(Number(r.variants)) && r.variants !== null && r.variants !== '') setup.variants = clamp(Math.round(Number(r.variants)), 1, 3);
+  if (!elevenMusic && Number.isFinite(Number(r.variants)) && r.variants !== null && r.variants !== '') setup.variants = clamp(Math.round(Number(r.variants)), 1, 3);
   if (room === 'video') {
     if (r.videoKind === 'sound' || r.videoKind === 'music' || r.videoKind === 'sfx') setup.videoKind = r.videoKind;
     const src = text(r.sourceVideo);
@@ -540,8 +545,12 @@ export function startSoundJob(setup: SoundSetup): string {
   const eleven = setup.room === 'say' ? makeSay
     : setup.room === 'change' ? makeChange
     : setup.room === 'effects' && setup.engine === 'elevenlabs' ? makeElevenEffect
+    : (setup.room === 'song' || setup.room === 'music') && setup.engine === 'elevenlabs' ? makeElevenMusic
     : null;
   if (eleven) {
+    if ((setup.room === 'song' || setup.room === 'music') && !setup.prompt && !setup.plan) {
+      throw new ImageGenError(`Describe the ${setup.room === 'song' ? 'song' : 'music'} first.`);
+    }
     if ((setup.room === 'say' || setup.room === 'effects') && !setup.prompt) {
       throw new ImageGenError(setup.room === 'say' ? 'Type the line first.' : 'Say what the sound is first.');
     }

@@ -19,7 +19,7 @@
 import { promises as fs } from 'fs';
 import { basename, extname, join } from 'path';
 import { getSecret } from './secrets.js';
-import { GALLERY_DIR, ImageGenError, STUDIO_UPLOADS_DIR, type GenerateResult, type SoundSetup } from './image-gen.js';
+import { GALLERY_DIR, ImageGenError, STUDIO_UPLOADS_DIR, type GenerateResult, type MusicPlan, type SoundSetup } from './image-gen.js';
 import { soundStore } from './studio-sound.js';
 
 const API = 'https://api.elevenlabs.io/v1';
@@ -31,6 +31,15 @@ export const SAY_MODEL = 'eleven_v4';
  *  default, eleven_text_to_sound_v2, is removed on 1 Mar 2027, and effects
  *  models don't appear in its model list to be read from. */
 export const EFFECTS_MODEL = 'eleven_text_to_sound_v3';
+
+/** ElevenLabs Music model (her pick: v2.5). Named outright because the
+ *  default, music_v1, is removed on 31 Jan 2027. */
+export const MUSIC_MODEL = 'music_v2_5';
+
+/** ElevenLabs Music lengths, in seconds. */
+export const MUSIC_MIN_SECONDS = 3;
+export const MUSIC_MAX_SECONDS = 600;
+export const MUSIC_MAX_PROMPT = 4100;
 
 /** ElevenLabs refuses more than this many characters in one request. */
 export const MAX_SAY_CHARS = 5000;
@@ -162,6 +171,9 @@ export const ESTIMATE_RATES = {
   effectsPerSecond: 40,
   /** Credits for a sound effect whose length ElevenLabs picks. */
   effectsAuto: 200,
+  /** Credits per minute of music. A guess from ElevenLabs' $0.15 a minute
+   *  against $0.08 per 1,000 speech characters; the real charge corrects it. */
+  musicPerMinute: 1900,
 };
 
 export interface ElevenEstimate {
@@ -187,7 +199,105 @@ export function estimateEleven(setup: SoundSetup, recordingSeconds?: number): El
     }
     return { engine: 'elevenlabs', estimate: true, credits: ESTIMATE_RATES.effectsAuto, basis: 'length picked by ElevenLabs' };
   }
+  if (setup.room === 'song' || setup.room === 'music') {
+    const secs = musicSeconds(setup);
+    return { engine: 'elevenlabs', estimate: true, credits: Math.ceil((secs / 60) * ESTIMATE_RATES.musicPerMinute), basis: `${formatSecs(secs)} of music` };
+  }
   throw new ImageGenError('That room does not run on ElevenLabs.');
+}
+
+function formatSecs(secs: number): string {
+  const m = Math.floor(secs / 60);
+  const r = Math.round(secs % 60);
+  return m ? `${m}:${String(r).padStart(2, '0')}` : `${r} seconds`;
+}
+
+/** How long a music run will be: the plan's sections added up, else the length she set, else 60 seconds. */
+export function musicSeconds(setup: Pick<SoundSetup, 'plan' | 'duration'>): number {
+  if (setup.plan?.sections.length) return setup.plan.sections.reduce((t, sec) => t + sec.duration_ms, 0) / 1000;
+  return Math.min(MUSIC_MAX_SECONDS, Math.max(MUSIC_MIN_SECONDS, setup.duration ?? 60));
+}
+
+// ─── Music ───────────────────────────────────────────────────────────
+
+function strings(raw: unknown, maxItems: number, maxLen: number): string[] {
+  return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string').map((x) => x.trim().slice(0, maxLen)).filter(Boolean).slice(0, maxItems) : [];
+}
+
+/** A music plan from ElevenLabs or from the phone, checked and bounded.
+ *  Null when it has no usable sections. */
+export function cleanMusicPlan(raw: unknown): MusicPlan | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const sections = (Array.isArray(r.sections) ? r.sections : []).slice(0, 30).flatMap((x) => {
+    if (!x || typeof x !== 'object') return [];
+    const sec = x as Record<string, unknown>;
+    const ms = Number(sec.duration_ms);
+    if (!Number.isFinite(ms) || ms <= 0) return [];
+    return [{
+      section_name: (typeof sec.section_name === 'string' && sec.section_name.trim() ? sec.section_name.trim() : 'Section').slice(0, 60),
+      positive_local_styles: strings(sec.positive_local_styles, 20, 200),
+      negative_local_styles: strings(sec.negative_local_styles, 20, 200),
+      duration_ms: Math.round(Math.min(120_000, Math.max(3_000, ms))),
+      lines: strings(sec.lines, 50, 200),
+    }];
+  });
+  if (!sections.length) return null;
+  const total = sections.reduce((t, sec) => t + sec.duration_ms, 0);
+  if (total > MUSIC_MAX_SECONDS * 1000) return null;
+  return {
+    positive_global_styles: strings(r.positive_global_styles, 20, 200),
+    negative_global_styles: strings(r.negative_global_styles, 20, 200),
+    sections,
+  };
+}
+
+/** The free section preview: ElevenLabs plans the song without making it. */
+export async function planElevenMusic(setup: Pick<SoundSetup, 'room' | 'prompt' | 'duration'>): Promise<MusicPlan> {
+  const words = (setup.prompt ?? '').trim();
+  if (!words) throw new ImageGenError(`Describe the ${setup.room === 'song' ? 'song' : 'music'} first.`);
+  const instrumental = setup.room === 'music';
+  const resp = await deps.fetch(`${API}/music/plan`, {
+    method: 'POST',
+    headers: { 'xi-api-key': apiKey(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt: (instrumental ? `${words}. Instrumental, no vocals.` : words).slice(0, MUSIC_MAX_PROMPT),
+      music_length_ms: Math.round(musicSeconds({ duration: setup.duration }) * 1000),
+      model_id: MUSIC_MODEL,
+    }),
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!resp.ok) await refused(resp, 'music plan');
+  const plan = cleanMusicPlan(await resp.json());
+  if (!plan) throw new ImageGenError('ElevenLabs sent back a plan with no sections. Try other words.');
+  return instrumental ? { ...plan, sections: plan.sections.map((sec) => ({ ...sec, lines: [] })) } : plan;
+}
+
+/** Song or Instrumental with the switch on ElevenLabs: from her plan when
+ *  she previewed one, else from her words. */
+export async function makeElevenMusic(setup: SoundSetup): Promise<GenerateResult> {
+  const start = deps.now();
+  const words = (setup.prompt ?? '').trim();
+  const instrumental = setup.room === 'music';
+  const plan = setup.plan ? cleanMusicPlan(setup.plan) : null;
+  if (!plan && !words) throw new ImageGenError(`Describe the ${instrumental ? 'music' : 'song'} first.`);
+  const body: Record<string, unknown> = plan
+    ? { composition_plan: instrumental ? { ...plan, sections: plan.sections.map((sec) => ({ ...sec, lines: [] })) } : plan, model_id: MUSIC_MODEL }
+    : {
+        prompt: words.slice(0, MUSIC_MAX_PROMPT),
+        music_length_ms: Math.round(musicSeconds(setup) * 1000),
+        model_id: MUSIC_MODEL,
+        ...(instrumental ? { force_instrumental: true } : {}),
+      };
+  const resp = await deps.fetch(`${API}/music`, {
+    method: 'POST',
+    headers: { 'xi-api-key': apiKey(), 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(600_000),
+  });
+  if (!resp.ok) await refused(resp, 'music');
+  const label = words || plan?.sections.map((sec) => sec.section_name).join(' · ') || (instrumental ? 'Music' : 'Song');
+  return fileSound(resp, { ...setup, engine: 'elevenlabs', tool: MUSIC_MODEL, ...(plan ? { plan } : {}) }, label, MUSIC_MODEL, start);
 }
 
 // ─── Runs ────────────────────────────────────────────────────────────

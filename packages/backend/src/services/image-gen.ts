@@ -385,7 +385,22 @@ export interface SoundSetup {
   /** Change it: remove background noise first. */
   denoise?: boolean;
   /** Video tools: false drops the video's own speech. */
-  keepSpeech?: boolean;
+  keepSpeech?: boolean;  /** ElevenLabs Music: the section plan she previewed (and maybe edited). */
+  plan?: MusicPlan;
+}
+
+/** ElevenLabs Music's composition plan: the song's sections, with their
+ *  styles, lengths and sung lines. */
+export interface MusicPlan {
+  positive_global_styles: string[];
+  negative_global_styles: string[];
+  sections: Array<{
+    section_name: string;
+    positive_local_styles: string[];
+    negative_local_styles: string[];
+    duration_ms: number;
+    lines: string[];
+  }>;
 }
 
 /** Where a Spellbook picture came from: the dropped picture, the scene the

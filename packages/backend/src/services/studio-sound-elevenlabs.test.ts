@@ -3,6 +3,11 @@ import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   EFFECTS_MODEL,
+  MUSIC_MODEL,
+  cleanMusicPlan,
+  makeElevenMusic,
+  musicSeconds,
+  planElevenMusic,
   SAY_MODEL,
   chargedCredits,
   chatVoiceId,
@@ -218,5 +223,57 @@ describe('ElevenLabs settings that came out of hiding', () => {
     await makeChange({ room: 'change', engine: 'elevenlabs', recording: 'r1.m4a', voice: 'saint' });
     assert.deepEqual([forms[0].get('voice_changer_mode'), forms[0].get('pitch_shift_semitones'), forms[0].get('remove_background_noise')], ['singing', '-3', 'true']);
     assert.deepEqual([forms[1].get('voice_changer_mode'), forms[1].get('pitch_shift_semitones'), forms[1].get('remove_background_noise')], [null, null, null]);
+  });
+});
+
+const PLAN = {
+  positive_global_styles: ['bossa nova', 'soft guitar'],
+  negative_global_styles: ['distortion'],
+  sections: [
+    { section_name: 'Intro', positive_local_styles: ['gentle'], negative_local_styles: [], duration_ms: 10000, lines: [] },
+    { section_name: 'Verse', positive_local_styles: ['breathy vocal'], negative_local_styles: [], duration_ms: 20000, lines: ['sun on the water', 'slow afternoon'] },
+  ],
+};
+
+describe('ElevenLabs Music', () => {
+  it('keeps a plan in bounds and refuses one with no sections or too long', () => {
+    const plan = cleanMusicPlan({ ...PLAN, sections: [{ ...PLAN.sections[0], duration_ms: 500, section_name: '' }, { junk: true }] })!;
+    assert.deepEqual([plan.sections.length, plan.sections[0].duration_ms, plan.sections[0].section_name], [1, 3000, 'Section']);
+    assert.equal(cleanMusicPlan({ sections: [] }), null);
+    assert.equal(cleanMusicPlan({ sections: Array.from({ length: 6 }, () => ({ ...PLAN.sections[0], duration_ms: 120000 })) }), null);
+    assert.equal(musicSeconds({ plan: PLAN }), 30);
+    assert.equal(musicSeconds({ duration: 900 }), 600);
+  });
+
+  it('the preview asks for a plan on v2.5 and costs nothing; Instrumental drops sung lines', async () => {
+    let call: { url: string; body: Record<string, unknown> } | null = null;
+    setElevenDeps({ key: () => 'k', fetch: (async (url: string, init: RequestInit) => { call = { url: String(url), body: JSON.parse(String(init.body)) }; return Response.json(PLAN); }) as typeof fetch });
+    const plan = await planElevenMusic({ room: 'music', prompt: 'bossa nova', duration: 30 });
+    assert.equal(call!.url, 'https://api.elevenlabs.io/v1/music/plan');
+    assert.deepEqual([call!.body.model_id, call!.body.music_length_ms], [MUSIC_MODEL, 30000]);
+    assert.match(String(call!.body.prompt), /Instrumental, no vocals/);
+    assert.deepEqual(plan.sections.map((sec) => sec.lines), [[], []]);
+    assert.equal(MUSIC_MODEL, 'music_v2_5');
+  });
+
+  it('makes a song from her plan, or from her words with the length', async () => {
+    const stored = capture();
+    const bodies: Array<Record<string, unknown>> = [];
+    setElevenDeps({ key: () => 'k', fetch: (async (url: string, init: RequestInit) => {
+      assert.equal(String(url), 'https://api.elevenlabs.io/v1/music');
+      bodies.push(JSON.parse(String(init.body)));
+      return new Response('song', { headers: { 'character-cost': '950' } });
+    }) as typeof fetch });
+    await makeElevenMusic({ room: 'song', engine: 'elevenlabs', prompt: 'bossa nova', plan: PLAN });
+    await makeElevenMusic({ room: 'music', engine: 'elevenlabs', prompt: 'lofi', duration: 45 });
+    assert.deepEqual(Object.keys(bodies[0]).sort(), ['composition_plan', 'model_id']);
+    assert.deepEqual((bodies[0].composition_plan as typeof PLAN).sections[1].lines, ['sun on the water', 'slow afternoon']);
+    assert.deepEqual(bodies[1], { prompt: 'lofi', music_length_ms: 45000, model_id: 'music_v2_5', force_instrumental: true });
+    assert.deepEqual([stored[0].meta.sound?.tool, stored[0].meta.sound?.charged, stored[0].meta.backend], ['music_v2_5', 950, 'elevenlabs']);
+  });
+
+  it('estimates from the plan or the length, labelled as an estimate', () => {
+    assert.deepEqual(estimateEleven({ room: 'song', engine: 'elevenlabs', plan: PLAN }), { engine: 'elevenlabs', estimate: true, credits: 950, basis: '30 seconds of music' });
+    assert.equal(estimateEleven({ room: 'music', engine: 'elevenlabs', duration: 120 }).credits, 3800);
   });
 });

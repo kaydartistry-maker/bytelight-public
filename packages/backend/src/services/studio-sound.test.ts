@@ -187,3 +187,14 @@ describe('the settings that came out of hiding', () => {
     assert.equal(openartTextCall({ room: 'music', engine: 'openart', prompt: 'lofi' }).params.outputFormat, undefined);
   });
 });
+
+describe('ElevenLabs Music setups', () => {
+  it('take a longer prompt and a plan, and no takes or lyrics', () => {
+    const long = 'x'.repeat(3000);
+    const song = parseSoundSetup({ room: 'song', engine: 'elevenlabs', prompt: long, variants: 3, lyrics: 'la',
+      plan: { sections: [{ section_name: 'Verse', duration_ms: 20000, lines: ['hey'] }] } }) as SoundSetup;
+    assert.equal(song.prompt?.length, 3000);
+    assert.deepEqual([song.variants, song.lyrics, song.plan?.sections[0].lines], [undefined, undefined, ['hey']]);
+    assert.equal((parseSoundSetup({ room: 'song', prompt: long }) as SoundSetup).prompt?.length, 1800);
+  });
+});

@@ -46,7 +46,7 @@ import { applyWordSubjects, deleteDrawerDescription, listDrawerDescriptions, sav
 import { lookLine } from '../services/spellbook.js';
 import { sendPictureFile } from '../services/image-thumbs.js';
 import { OPENART_TEXT_TOOLS, openartTextCall, parseSoundSetup, priceOpenArtSound, priceVideoSound, startSoundJob } from '../services/studio-sound.js';
-import { estimateEleven, listStudioVoices } from '../services/studio-sound-elevenlabs.js';
+import { estimateEleven, listStudioVoices, planElevenMusic } from '../services/studio-sound-elevenlabs.js';
 import type { VoiceService } from '../services/voice.js';
 
 const router = Router();
@@ -626,7 +626,7 @@ router.post('/studio/sound/price', async (req, res) => {
       res.json(await priceVideoSound(setup));
       return;
     }
-    if (setup.room === 'say' || setup.room === 'change' || (setup.room === 'effects' && setup.engine === 'elevenlabs')) {
+    if (setup.room === 'say' || setup.room === 'change' || ((setup.room === 'effects' || setup.room === 'song' || setup.room === 'music') && setup.engine === 'elevenlabs')) {
       // ElevenLabs gives no price before a run: an estimate, beside her live
       // balance from the same reading the voice meter uses.
       const seconds = Number((req.body as { seconds?: unknown })?.seconds);
@@ -641,6 +641,22 @@ router.post('/studio/sound/price', async (req, res) => {
   } catch (error) {
     if (error instanceof ImageGenError) { res.status(400).json({ error: error.message }); return; }
     res.status(502).json({ error: error instanceof Error ? error.message : 'Could not read the price' });
+  }
+});
+
+// ElevenLabs Music's free section preview: the plan, no song, no charge.
+router.post('/studio/sound/music-plan', async (req, res) => {
+  const setup = parseSoundSetup((req.body as { setup?: unknown })?.setup);
+  if ('error' in setup) { res.status(400).json({ error: setup.error }); return; }
+  if ((setup.room !== 'song' && setup.room !== 'music') || setup.engine !== 'elevenlabs') {
+    res.status(400).json({ error: 'The section preview is for Song or Instrumental on ElevenLabs.' });
+    return;
+  }
+  try {
+    res.json({ plan: await planElevenMusic(setup) });
+  } catch (error) {
+    if (error instanceof ImageGenError) { res.status(400).json({ error: error.message }); return; }
+    res.status(502).json({ error: error instanceof Error ? error.message : 'Could not get the plan' });
   }
 });
 
