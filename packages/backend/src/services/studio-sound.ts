@@ -44,20 +44,28 @@ interface SoundDeps {
   /** Writes one finished file into the gallery and files its card; returns
    *  its gallery name. Tests keep it in memory. */
   store: (ending: string, prefix: string, bytes: Buffer, meta: GalleryMeta) => Promise<string>;
-  /** Reads one gallery video and the folder it sits in. Tests hand in bytes. */
-  source: (filename: string) => Promise<{ bytes: Buffer; folderId?: string; stamp: string }>;
+  /** Looks up one gallery video (size, time, folder) without reading it;
+   *  read() fetches the bytes only when an upload is needed. Tests hand in bytes. */
+  source: (filename: string) => Promise<GalleryVideoSource>;
   /** Sends bytes to OpenArt's signed upload address. */
   put: (url: string, contentType: string, bytes: Buffer) => Promise<{ ok: boolean; status: number }>;
 }
 
-async function readGalleryVideo(filename: string): Promise<{ bytes: Buffer; folderId?: string; stamp: string }> {
+export interface GalleryVideoSource {
+  size: number;
+  folderId?: string;
+  stamp: string;
+  read: () => Promise<Buffer>;
+}
+
+async function readGalleryVideo(filename: string): Promise<GalleryVideoSource> {
   const name = basename(filename);
   const path = join(GALLERY_DIR, name);
   if (name !== filename || galleryMediaType(name) !== 'video' || !existsSync(path)) {
     throw new ImageGenError('Pick a video from the Studio gallery first.');
   }
-  const [bytes, stat, meta] = await Promise.all([fs.readFile(path), fs.stat(path), getGalleryMeta(name)]);
-  return { bytes, folderId: meta?.folderId, stamp: `${stat.size}:${stat.mtimeMs}` };
+  const [stat, meta] = await Promise.all([fs.stat(path), getGalleryMeta(name)]);
+  return { size: stat.size, folderId: meta?.folderId, stamp: `${stat.size}:${stat.mtimeMs}`, read: () => fs.readFile(path) };
 }
 
 async function putBytes(url: string, contentType: string, bytes: Buffer): Promise<{ ok: boolean; status: number }> {
@@ -350,8 +358,13 @@ const VIDEO_REF_KEYS = ['id', 'label', 'name', 'imageUrl', 'url', 'thumbnailUrl'
  *  check and the run share it, and a second run does not upload again. */
 const videoUploads = new Map<string, { stamp: string; ref: Record<string, unknown> }>();
 
+/** Uploads in flight, keyed like the cache (file name + stamp): a price check
+ *  or a Make tapped mid-upload waits on the same upload, not a second one. */
+const videoUploadsInFlight = new Map<string, Promise<Record<string, unknown>>>();
+
 export function resetVideoUploads(): void {
   videoUploads.clear();
+  videoUploadsInFlight.clear();
 }
 
 /** Send a Studio gallery video to OpenArt the way Studio sends pictures:
@@ -360,12 +373,25 @@ export async function uploadGalleryVideo(filename: string): Promise<{ ref: Recor
   const src = await deps.source(filename);
   const hit = videoUploads.get(filename);
   if (hit && hit.stamp === src.stamp) return { ref: hit.ref, folderId: src.folderId };
+  const key = `${filename}\u0000${src.stamp}`;
+  let pending = videoUploadsInFlight.get(key);
+  if (!pending) {
+    pending = sendGalleryVideo(filename, src).finally(() => {
+      if (videoUploadsInFlight.get(key) === pending) videoUploadsInFlight.delete(key);
+    });
+    videoUploadsInFlight.set(key, pending);
+  }
+  return { ref: await pending, folderId: src.folderId };
+}
+
+async function sendGalleryVideo(filename: string, src: GalleryVideoSource): Promise<Record<string, unknown>> {
+  const bytes = await src.read();
   const contentType = VIDEO_CONTENT_TYPES[extname(filename).toLowerCase()] ?? 'video/mp4';
   const sign = parseFirstJson(await deps.call('openart_upload_sign', {
-    mediaType: 'video', size: src.bytes.length, contentType, filename, purpose: 'create-video',
+    mediaType: 'video', size: bytes.length, contentType, filename, purpose: 'create-video',
   })) as { uploadId?: string; signURL?: string; accessURL?: string } | null;
   if (!sign?.signURL || !sign.uploadId || !sign.accessURL) throw new ImageGenError('OpenArt upload_sign returned no signed URL.');
-  const put = await deps.put(sign.signURL, contentType, src.bytes);
+  const put = await deps.put(sign.signURL, contentType, bytes);
   if (!put.ok) throw new ImageGenError(`Sending the video to OpenArt failed (${put.status}).`);
   let probed: Record<string, unknown> | null = null;
   for (let attempt = 0; attempt < 10 && !probed; attempt++) {
@@ -387,7 +413,7 @@ export async function uploadGalleryVideo(filename: string): Promise<{ ref: Recor
   // A handle id (upload:<id>) is found by the server and must go without a url.
   if (typeof ref.id === 'string' && /^(upload|resource):/.test(ref.id)) delete ref.url;
   videoUploads.set(filename, { stamp: src.stamp, ref });
-  return { ref, folderId: src.folderId };
+  return ref;
 }
 
 /** The tool and params for a video room, given the uploaded video. */

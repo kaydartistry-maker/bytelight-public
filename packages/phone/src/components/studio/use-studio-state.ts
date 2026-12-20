@@ -175,8 +175,10 @@ export function useStudioState({
         const data = await r.json();
         const jobs = data.jobs || [];
 
-        // Find active jobs to set generating state and display queue
-        const active = jobs.filter((job: any) => job.status === 'pending' || job.status === 'running');
+        // Find active jobs to set generating state and display queue. Sound
+        // runs are left out: they belong to the Sound side and the global
+        // tray, so they never spin Create's button or fill Create's queue.
+        const active = jobs.filter((job: any) => !job.sound && (job.status === 'pending' || job.status === 'running'));
         setGenerating(active.length > 0);
         setActiveJobs(active.map((job: any) => ({ id: job.id, status: job.status, prompt: job.prompt || '' })));
 

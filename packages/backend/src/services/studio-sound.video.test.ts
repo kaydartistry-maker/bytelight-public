@@ -29,7 +29,7 @@ function fakeOpenArt(log: Array<[string, Record<string, unknown>]>, finished: un
   };
 }
 
-const fakeSource = async () => ({ bytes: Buffer.from('video-bytes'), folderId: 'folder_beach', stamp: '11:1' });
+const fakeSource = async () => ({ size: 11, folderId: 'folder_beach', stamp: '11:1', read: async () => Buffer.from('video-bytes') });
 
 describe('parseSoundSetup for a video', () => {
   it('keeps the video, the kind, and the effects words only for Sound', () => {
@@ -74,6 +74,53 @@ describe('uploadGalleryVideo', () => {
     // The same file again is not sent twice.
     await uploadGalleryVideo('walk.mp4');
     assert.equal(log.filter(([n]) => n === 'openart_upload_sign').length, 1);
+  });
+
+  it('two calls at once for the same video share one upload', async () => {
+    const log: Array<[string, Record<string, unknown>]> = [];
+    let puts = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    setSoundDeps({
+      sleep: async () => {},
+      source: fakeSource,
+      put: async () => { puts++; await gate; return { ok: true, status: 200 }; },
+      call: fakeOpenArt(log, []),
+    });
+    const first = uploadGalleryVideo('walk.mp4');
+    const second = uploadGalleryVideo('walk.mp4');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    release();
+    const [a, b] = await Promise.all([first, second]);
+    assert.deepEqual(a.ref, b.ref);
+    assert.equal(puts, 1);
+    assert.equal(log.filter(([n]) => n === 'openart_upload_sign').length, 1);
+  });
+
+  it('a failed upload is not held: the next call tries again', async () => {
+    let puts = 0;
+    setSoundDeps({
+      sleep: async () => {},
+      source: fakeSource,
+      put: async () => { puts++; return puts === 1 ? { ok: false, status: 500 } : { ok: true, status: 200 }; },
+      call: fakeOpenArt([], []),
+    });
+    await assert.rejects(uploadGalleryVideo('walk.mp4'), /failed \(500\)/);
+    await uploadGalleryVideo('walk.mp4');
+    assert.equal(puts, 2);
+  });
+
+  it('a cache hit does not read the video bytes', async () => {
+    let reads = 0;
+    setSoundDeps({
+      sleep: async () => {},
+      source: async () => ({ size: 11, folderId: 'folder_beach', stamp: '11:1', read: async () => { reads++; return Buffer.from('video-bytes'); } }),
+      put: async () => ({ ok: true, status: 200 }),
+      call: fakeOpenArt([], []),
+    });
+    await uploadGalleryVideo('walk.mp4');
+    await uploadGalleryVideo('walk.mp4');
+    assert.equal(reads, 1);
   });
 
   it('says so when OpenArt refuses the bytes', async () => {
