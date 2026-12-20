@@ -1,0 +1,83 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildSoundSetup, gallerySides, loadStudioSide, priceLine, saveStudioSide, soundTabFor, type SoundForm } from './sound';
+
+const form = (patch: Partial<SoundForm> = {}): SoundForm => ({
+  prompt: '', lyrics: '', sfxPrompt: '', duration: null, variants: 1, engine: 'openart',
+  videoKind: 'sound', sourceVideo: '', voiceMode: 'say', voice: '',
+  recording: '', recordingName: '', recordingSeconds: null, ...patch,
+});
+
+describe('buildSoundSetup', () => {
+  it('waits for words before Song, Music and Effects can price or run', () => {
+    assert.equal(buildSoundSetup('song', form()), null);
+    assert.equal(buildSoundSetup('music', form({ prompt: '   ' })), null);
+    assert.equal(buildSoundSetup('effects', form()), null);
+  });
+
+  it('Song sends lyrics only when she wrote some, and the length only when she moved it', () => {
+    assert.deepEqual(buildSoundSetup('song', form({ prompt: ' ballad ' })), { room: 'song', engine: 'openart', prompt: 'ballad', variants: 1 });
+    assert.deepEqual(buildSoundSetup('song', form({ prompt: 'ballad', lyrics: '[Verse]\nhi', duration: 90, variants: 2 })),
+      { room: 'song', engine: 'openart', prompt: 'ballad', variants: 2, duration: 90, lyrics: '[Verse]\nhi' });
+    assert.equal(buildSoundSetup('music', form({ prompt: 'x', lyrics: 'no' }))?.lyrics, undefined);
+  });
+
+  it('Effects follows its engine switch; ElevenLabs has no takes', () => {
+    assert.deepEqual(buildSoundSetup('effects', form({ prompt: 'rain', engine: 'elevenlabs', variants: 3 })), { room: 'effects', engine: 'elevenlabs', prompt: 'rain' });
+    assert.equal(buildSoundSetup('effects', form({ prompt: 'rain', variants: 3 }))?.variants, 3);
+  });
+
+  it('Video needs a picked video; words are optional, effects words only for Sound', () => {
+    assert.equal(buildSoundSetup('video', form()), null);
+    assert.deepEqual(buildSoundSetup('video', form({ sourceVideo: 'vid.mp4', videoKind: 'music', sfxPrompt: 'waves' })),
+      { room: 'video', engine: 'openart', videoKind: 'music', sourceVideo: 'vid.mp4', variants: 1 });
+    assert.equal(buildSoundSetup('video', form({ sourceVideo: 'v.mp4', sfxPrompt: 'waves' }))?.sfxPrompt, 'waves');
+  });
+
+  it('Voices needs a voice, then a line (Say it) or a recording (Change it)', () => {
+    assert.equal(buildSoundSetup('voices', form({ prompt: 'hi' })), null);
+    assert.deepEqual(buildSoundSetup('voices', form({ prompt: 'hi', voice: 'saint' })), { room: 'say', engine: 'elevenlabs', prompt: 'hi', voice: 'saint' });
+    assert.equal(buildSoundSetup('voices', form({ voice: 'tyson', voiceMode: 'change' })), null);
+    assert.deepEqual(buildSoundSetup('voices', form({ voice: 'tyson', voiceMode: 'change', recording: 'r1.m4a' })), { room: 'change', engine: 'elevenlabs', recording: 'r1.m4a', voice: 'tyson' });
+  });
+});
+
+describe('priceLine', () => {
+  it('reads OpenArt\'s price like Create does', () => {
+    assert.equal(priceLine({ engine: 'openart', credits: 80, balance: 7718, affordable: true }), "Costs 80 ✦ · you'll have 7,638 left");
+    assert.equal(priceLine({ engine: 'openart', credits: 80, balance: 50, affordable: false }), 'Costs 80 ✦ · not enough credits (you have 50)');
+    assert.equal(priceLine({ engine: 'openart', credits: null, balance: 1, affordable: null, issues: ['video too long'] }), 'OpenArt says: video too long');
+  });
+
+  it('labels the ElevenLabs number as an estimate and says what it is from', () => {
+    assert.equal(priceLine({ engine: 'elevenlabs', estimate: true, credits: 120, basis: '120 characters', balance: 9000 }),
+      'About 120 credits (estimate, from 120 characters) · 9,000 left on ElevenLabs');
+  });
+});
+
+describe('gallerySides', () => {
+  it('sound on Sound, a scored video on both, everything else on Visual', () => {
+    assert.deepEqual(gallerySides({ mediaType: 'audio', sound: { room: 'song', engine: 'openart' } }), ['sound']);
+    assert.deepEqual(gallerySides({ mediaType: 'video', sound: { room: 'video', engine: 'openart', part: 'video' } }), ['visual', 'sound']);
+    assert.deepEqual(gallerySides({ mediaType: 'video' }), ['visual']);
+    assert.deepEqual(gallerySides({ mediaType: 'image', sound: null }), ['visual']);
+  });
+});
+
+describe('side memory and reopening rooms', () => {
+  it('reopens on the side she used last, Visual when unsure', () => {
+    const store = new Map<string, string>();
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } };
+    assert.equal(loadStudioSide(storage), 'visual');
+    saveStudioSide('sound', storage);
+    assert.equal(loadStudioSide(storage), 'sound');
+    assert.equal(loadStudioSide(null), 'visual');
+  });
+
+  it('Say it and Change it reopen in Voices', () => {
+    assert.equal(soundTabFor({ room: 'say', engine: 'elevenlabs' }), 'voices');
+    assert.equal(soundTabFor({ room: 'change', engine: 'elevenlabs' }), 'voices');
+    assert.equal(soundTabFor({ room: 'video', engine: 'openart' }), 'video');
+  });
+});

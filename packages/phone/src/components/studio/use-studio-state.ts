@@ -182,6 +182,9 @@ export function useStudioState({
         // newest-first, so the first collected image is the latest one.
         const completedNew: GeneratedImage[] = [];
         for (const job of jobs) {
+          // Sound runs share the queue but not Create's preview: they show in
+          // the Sound side and the gallery.
+          if (job.sound) { processedJobsRef.current.add(job.id); continue; }
           if (job.status === 'completed' && job.url && !processedJobsRef.current.has(job.id)) {
             processedJobsRef.current.add(job.id);
             const newImage: GeneratedImage = {

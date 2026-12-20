@@ -33,10 +33,21 @@ import { StudioGalleryView } from './studio/StudioGalleryView';
 import { StudioSettingsPanel } from './studio/StudioSettingsPanel';
 import { ZoomableImage } from './ZoomableImage';
 import { openartKey, pickAnimateModel, useOpenArtCatalog } from './studio/openart';
+import { StudioSoundPanel } from './studio/StudioSoundPanel';
+import { loadStudioSide, saveStudioSide, soundTabFor, type SoundRoomTab, type SoundSetup, type StudioSide } from './studio/sound';
 
 export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: StudioAppProps) {
   const colors = themeConfig[themeMode];
   const [section, setSection] = useState<StudioSection>('create');
+  // Visual | Sound. Studio reopens on the side she used last.
+  const [side, setSideState] = useState<StudioSide>(() => loadStudioSide());
+  const [soundTab, setSoundTab] = useState<SoundRoomTab>('song');
+  /** Use prompt / Reuse setup / Add sound hand a room its starting setup. */
+  const [soundStart, setSoundStart] = useState<{ setup: Partial<SoundSetup>; promptOnly: boolean; nonce: number } | null>(null);
+  const setSide = (next: StudioSide) => { setSideState(next); saveStudioSide(next); };
+  /** The Visual section on screen, or null while Sound is showing. */
+  const vis: StudioSection | null = side === 'visual' ? section : null;
+  const galleryOpen = vis === 'gallery' || (side === 'sound' && soundTab === 'gallery');
   // Create's "New look" tile opens the Spellbook straight into the Looks editor.
   const [spellbookStart, setSpellbookStart] = useState<'new' | null>(null);
   const [looksStart, setLooksStart] = useState<'new' | null>(null);
@@ -116,7 +127,7 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
 
   // The live catalog loads when OpenArt is the engine, or when the gallery
   // could ask for it (Animate this).
-  const openart = useOpenArtCatalog(backend === 'openart' || section === 'gallery');
+  const openart = useOpenArtCatalog(backend === 'openart' || galleryOpen);
 
   /** Gallery "Animate this": Create opens on OpenArt video with the picture
    *  as the first frame. The model is the owner's starred video model that can start
@@ -162,22 +173,63 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
     setSection('looks');
   };
 
+  const changeSoundTab = (next: SoundRoomTab) => {
+    setViewMode('generate');
+    setSoundTab(next);
+  };
+
+  /** Open a Sound room with a saved setup (Use prompt, Reuse setup) or a
+   *  picked video (Add sound on a gallery video card). */
+  const openSound = (setup: Partial<SoundSetup>, promptOnly: boolean) => {
+    setViewMode('generate');
+    setSide('sound');
+    setSoundTab(setup.room ? soundTabFor(setup as SoundSetup) : 'song');
+    setSoundStart({ setup, promptOnly, nonce: Date.now() });
+  };
+
   const sectionTabs = (
-    <div className={cn('mb-4 rounded-2xl border p-2 backdrop-blur-md', colors.panelBg, colors.panelBorder)}>
+    <div className={cn('mb-4 space-y-2 rounded-2xl border p-2 backdrop-blur-md', colors.panelBg, colors.panelBorder)}>
       <SegmentedControl
         options={[
-          { value: 'create', label: 'Create' },
-          { value: 'looks', label: 'Looks' },
-          { value: 'spellbook', label: 'Spellbook' },
-          { value: 'gif', label: 'GIF Lab' },
-          { value: 'cutout', label: 'Cutout' },
-          { value: 'gallery', label: 'Gallery' },
+          { value: 'visual', label: 'Visual' },
+          { value: 'sound', label: 'Sound' },
         ]}
-        value={section}
-        onChange={changeSection}
+        value={side}
+        onChange={(next) => { setViewMode('generate'); setSide(next); }}
         colors={colors}
-        className="scrollbar-hide flex-nowrap overflow-x-auto"
+        className="[&>button]:flex-1"
       />
+      {side === 'visual' ? (
+        <SegmentedControl
+          options={[
+            { value: 'create', label: 'Create' },
+            { value: 'looks', label: 'Looks' },
+            { value: 'spellbook', label: 'Spellbook' },
+            { value: 'gif', label: 'GIF Lab' },
+            { value: 'cutout', label: 'Cutout' },
+            { value: 'gallery', label: 'Gallery' },
+          ]}
+          value={section}
+          onChange={changeSection}
+          colors={colors}
+          className="scrollbar-hide flex-nowrap overflow-x-auto"
+        />
+      ) : (
+        <SegmentedControl
+          options={[
+            { value: 'song', label: 'Song' },
+            { value: 'music', label: 'Music' },
+            { value: 'effects', label: 'Effects' },
+            { value: 'video', label: 'Video' },
+            { value: 'voices', label: 'Voices' },
+            { value: 'gallery', label: 'Gallery' },
+          ]}
+          value={soundTab}
+          onChange={changeSoundTab}
+          colors={colors}
+          className="scrollbar-hide flex-nowrap overflow-x-auto"
+        />
+      )}
     </div>
   );
 
@@ -204,7 +256,7 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
             {viewMode === 'edit' ? 'Edit Image' : viewMode === 'draw' ? 'Sketch' : viewMode === 'refs' ? 'References' : viewMode === 'settings' ? 'Studio settings' : 'Studio'}
           </h1>
         </div>
-        {viewMode === 'generate' && section === 'create' && (
+        {viewMode === 'generate' && vis === 'create' && (
           <div className="flex items-center gap-2">
             <button
               onClick={() => { setViewMode('refs'); loadDrawers(); }}
@@ -340,7 +392,7 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
       )}
 
       {/* Create */}
-      {viewMode === 'generate' && section === 'create' && (
+      {viewMode === 'generate' && vis === 'create' && (
         <div className="bytelight-app-body flex-1 overflow-y-auto p-4 space-y-4">
           {sectionTabs}
           <GenerationControls
@@ -443,26 +495,30 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
           not tear down the working frame set or optimizer controls. */}
       {viewMode === 'generate' && (
         <>
-          <div className={cn(section === 'gif' ? 'bytelight-app-body min-h-0 flex-1 overflow-y-auto p-4' : 'hidden')}>
-            {section === 'gif' && sectionTabs}
-            <GifApp embedded active={section === 'gif'} onClose={() => setSection('create')} themeConfig={themeConfig} themeMode={themeMode} />
+          <div className={cn(vis === 'gif' ? 'bytelight-app-body min-h-0 flex-1 overflow-y-auto p-4' : 'hidden')}>
+            {vis === 'gif' && sectionTabs}
+            <GifApp embedded active={vis === 'gif'} onClose={() => setSection('create')} themeConfig={themeConfig} themeMode={themeMode} />
           </div>
-          <div className={cn(section === 'cutout' ? 'bytelight-app-body min-h-0 flex-1 overflow-y-auto p-4' : 'hidden')}>
-            {section === 'cutout' && sectionTabs}
-            <CutoutApp active={section === 'cutout'} themeConfig={themeConfig} themeMode={themeMode} />
+          <div className={cn(vis === 'cutout' ? 'bytelight-app-body min-h-0 flex-1 overflow-y-auto p-4' : 'hidden')}>
+            {vis === 'cutout' && sectionTabs}
+            <CutoutApp active={vis === 'cutout'} themeConfig={themeConfig} themeMode={themeMode} />
           </div>
         </>
       )}
 
-      {viewMode === 'generate' && section === 'looks' && (
+      {viewMode === 'generate' && vis === 'looks' && (
         <StudioLooksPanel colors={colors} themeMode={themeMode} topSlot={sectionTabs} startWith={looksStart} onBack={() => changeSection('create')} />
       )}
 
-      {viewMode === 'generate' && section === 'spellbook' && (
-        <SpellbookPanel active={section === 'spellbook'} colors={colors} themeMode={themeMode} topSlot={sectionTabs} openLooks={spellbookStart} />
+      {viewMode === 'generate' && vis === 'spellbook' && (
+        <SpellbookPanel active={vis === 'spellbook'} colors={colors} themeMode={themeMode} topSlot={sectionTabs} openLooks={spellbookStart} />
       )}
 
-      {viewMode === 'generate' && section === 'gallery' && (
+      {viewMode === 'generate' && side === 'sound' && soundTab !== 'gallery' && (
+        <StudioSoundPanel colors={colors} themeMode={themeMode} topSlot={sectionTabs} room={soundTab} start={soundStart} />
+      )}
+
+      {viewMode === 'generate' && galleryOpen && (
         <StudioGalleryView
           topSlot={sectionTabs}
           colors={colors}
@@ -482,7 +538,7 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
       {/* Full-screen preview for the current Create result. Gallery has its
           own metadata-rich viewer. */}
       <AnimatePresence>
-        {viewMode === 'generate' && section === 'create' && viewingImage && (
+        {viewMode === 'generate' && vis === 'create' && viewingImage && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
