@@ -1,0 +1,134 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
+// What each Sound tool's info sheet says: the same seven lines for every
+// tool, from the Studio Sound capability audit (Dec 20, 2026). Prices are
+// OpenArt's own quotes as checked that day, or our ElevenLabs estimates.
+
+import type { SoundToolKey } from './sound';
+
+export interface ToolInfo {
+  name: string;
+  provider: 'OpenArt' | 'ElevenLabs';
+  does: string;
+  when: string;
+  give: string;
+  get: string;
+  settings: string[];
+  pays: string;
+  price: string;
+}
+
+export type InfoKey = Exclude<SoundToolKey, 'effects'> | 'effects-openart' | 'effects-elevenlabs';
+
+/** The info sheet a pill opens: Effects shows the provider that's picked. */
+export function infoKeyFor(tool: SoundToolKey, engine: 'openart' | 'elevenlabs'): InfoKey {
+  return tool === 'effects' ? `effects-${engine}` : tool;
+}
+
+const OPENART_QUOTE = 'Exact quote from OpenArt before you make it, shown with a Quote tag.';
+const ELEVEN_ESTIMATE = 'Our estimate before you make it, shown with an Estimate tag. The real charge ElevenLabs reports shows under the take afterwards.';
+
+export const TOOL_INFO: Record<InfoKey, ToolInfo> = {
+  song: {
+    name: 'Song', provider: 'OpenArt',
+    does: 'Writes a full song with sung vocals from your description. It sings your lyrics, or writes its own.',
+    when: 'You want vocals. For music without singing, use Instrumental.',
+    give: 'A description of up to 1,800 characters: genre, mood, the voice, the instruments. Lyrics are optional; description and lyrics together take up to 2,000.',
+    get: 'One WAV per take, landing near the length you set.',
+    settings: ['Length: 10 seconds to 6 minutes, a target rather than exact.', 'Takes: 1 to 3 different versions, each charged in full.', 'Lyrics: tags like [Verse] and [Chorus] help.'],
+    pays: 'OpenArt credits.',
+    price: `${OPENART_QUOTE} About 80 credits per started minute, per take.`,
+  },
+  music: {
+    name: 'Instrumental', provider: 'OpenArt',
+    does: 'Composes music with no vocals from your description.',
+    when: 'A bed for a reel, a loop, a score. For singing, use Song.',
+    give: 'A description of up to 1,800 characters: genre, mood, tempo, instruments.',
+    get: 'One track per take, as mp3, wav or m4a.',
+    settings: ['Length: 5 seconds to 6 minutes.', 'Takes: 1 to 3, each charged in full.', 'File type: mp3, wav or m4a.'],
+    pays: 'OpenArt credits.',
+    price: `${OPENART_QUOTE} About 80 credits per started minute, per take.`,
+  },
+  'effects-openart': {
+    name: 'Sound effect on OpenArt', provider: 'OpenArt',
+    does: 'Makes a sound effect or ambience from your description.',
+    when: 'Longer ambience, up to 3 minutes, or when you want several takes to pick from.',
+    give: 'A description of up to 1,800 characters, in your own words.',
+    get: 'One clip per take, as mp3, wav or m4a.',
+    settings: ['Length: half a second to 3 minutes. A clip under 3 seconds is charged as 3.', 'Takes: 1 to 3, each charged in full.', 'File type: mp3, wav or m4a.'],
+    pays: 'OpenArt credits.',
+    price: `${OPENART_QUOTE} For example 9 credits for 8 seconds, 33 for 30 seconds.`,
+  },
+  'effects-elevenlabs': {
+    name: 'Sound effect on ElevenLabs', provider: 'ElevenLabs',
+    does: 'Makes a short sound effect, or a seamless loop, from your description, on ElevenLabs\' v3 effects model.',
+    when: 'Short effects up to 30 seconds, and anything that should loop without a seam.',
+    give: 'A description of the sound.',
+    get: 'One mp3 clip.',
+    settings: ['Length: half a second to 30 seconds, or let ElevenLabs pick.', 'Loop: makes the end flow back into the start.', 'Follow my words: from 0 to 1. Higher sticks closer to your description; 0.3 is ElevenLabs\' default.'],
+    pays: 'ElevenLabs credits, from the house key.',
+    price: `${ELEVEN_ESTIMATE} About 40 credits a second.`,
+  },
+  say: {
+    name: 'Say it', provider: 'ElevenLabs',
+    does: 'Speaks your line in one of the chat voices, on Eleven v4.',
+    when: 'A voice note, an intro, a line for a video.',
+    give: 'Up to 5,000 characters, and a voice. A voice needs its chat voice ID set up first.',
+    get: 'One mp3.',
+    settings: ['Voice: the chat voices, like Saint and Tyson.'],
+    pays: 'ElevenLabs credits, from the house key.',
+    price: `${ELEVEN_ESTIMATE} About 1 credit per character.`,
+  },
+  change: {
+    name: 'Change it', provider: 'ElevenLabs',
+    does: 'Turns your recording into the same performance in another voice, on Voice Changer v2.',
+    when: 'You said or sang it yourself and want it in one of their voices.',
+    give: 'A recording of up to 5 minutes (mp3, wav, m4a and more), and a voice.',
+    get: 'One mp3 in the chosen voice.',
+    settings: ['Speech or Singing: Singing keeps your melody.', 'Pitch: up or down, up to 24 semitones.', 'Remove background noise: cleans the recording first.'],
+    pays: 'ElevenLabs credits, from the house key.',
+    price: `${ELEVEN_ESTIMATE} About 1,000 credits per minute of recording.`,
+  },
+  'video-sound': {
+    name: 'Music + effects', provider: 'OpenArt',
+    does: 'Scores one of your Studio videos with music and with effects timed to what happens on screen.',
+    when: 'A video that needs a full soundtrack.',
+    give: 'A Studio video up to 8 minutes and 300 MB. Music words and effects words are optional; left empty, it scores from what it sees.',
+    get: 'The finished video and its combined sound in Library, with the music, effects and speech tracks in the take\'s Tracks drawer.',
+    settings: ['Keep speech: keeps the video\'s own talking, with the music around it.', 'Takes: 1 to 3, each charged in full.', 'File type of the sound: mp3, wav or m4a.'],
+    pays: 'OpenArt credits.',
+    price: `${OPENART_QUOTE} OpenArt prices it against your actual video.`,
+  },
+  'video-music': {
+    name: 'Music for a video', provider: 'OpenArt',
+    does: 'Composes music for one of your Studio videos, scored to the picture. No effects.',
+    when: 'The video has its own sounds and needs only music.',
+    give: 'A Studio video up to 6 minutes and 300 MB. Music words are optional.',
+    get: 'The finished video and its sound in Library, with the separate tracks in the take\'s Tracks drawer.',
+    settings: ['Keep speech: keeps the video\'s own talking.', 'Takes: 1 to 3, each charged in full.', 'File type of the sound: mp3, wav or m4a.'],
+    pays: 'OpenArt credits.',
+    price: `${OPENART_QUOTE} OpenArt prices it against your actual video.`,
+  },
+  'video-sfx': {
+    name: 'Effects for a video', provider: 'OpenArt',
+    does: 'Adds effects timed to the action, like footsteps and impacts, mixed onto the video\'s own sound. No music.',
+    when: 'The video already has music or talking and needs effects.',
+    give: 'A Studio video up to 8 minutes and 300 MB. Effects words are optional.',
+    get: 'The finished video and its sound in Library, with the effects track in the take\'s Tracks drawer.',
+    settings: ['Takes: 1 to 3, each charged in full.', 'File type of the sound: mp3, wav or m4a.'],
+    pays: 'OpenArt credits.',
+    price: `${OPENART_QUOTE} OpenArt prices it against your actual video.`,
+  },
+};
+
+/** The seven lines of a sheet, labelled, in order. */
+export function infoLines(info: ToolInfo): Array<[string, string]> {
+  return [
+    ['What it does', info.does],
+    ['When to use it', info.when],
+    ['What you give it', info.give],
+    ['What you get back', info.get],
+    ['Settings', info.settings.join(' ')],
+    ['Which account pays', info.pays],
+    ['How the price works', info.price],
+  ];
+}

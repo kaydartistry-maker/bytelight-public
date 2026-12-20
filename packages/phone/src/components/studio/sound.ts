@@ -199,7 +199,6 @@ export function soundJobsInQueue(jobs: Array<{ id?: unknown; status?: unknown; p
 /** The settings shown in full under the prompt box, one chip each. */
 export function settingsChips(room: SoundRoom | 'voices', form: SoundForm, lengthLabel: string | null, hasTakes: boolean): string[] {
   return [
-    room === 'effects' ? (form.engine === 'openart' ? 'OpenArt' : 'ElevenLabs') : null,
     lengthLabel,
     hasTakes ? `${form.variants} take${form.variants === 1 ? '' : 's'}` : null,
   ].filter((part): part is string => !!part);

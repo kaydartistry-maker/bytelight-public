@@ -126,7 +126,7 @@ describe('idea tiles', () => {
 
 describe('settings chips under the prompt', () => {
   it('names every setting in full, one chip each', () => {
-    assert.deepEqual(settingsChips('effects', form({ engine: 'elevenlabs' }), 'Auto length', false), ['ElevenLabs', 'Auto length']);
+    assert.deepEqual(settingsChips('effects', form({ engine: 'elevenlabs' }), 'Auto length', false), ['Auto length']);
     assert.deepEqual(settingsChips('video', form({ videoKind: 'sound', variants: 2 }), null, true), ['2 takes']);
     assert.deepEqual(settingsChips('song', form({ variants: 1 }), '1:00', true), ['1:00', '1 take']);
     assert.deepEqual(settingsChips('voices', form(), null, false), []);

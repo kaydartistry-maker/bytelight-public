@@ -22,6 +22,8 @@ import { ACCENT_TEXT_COLOR_BY_THEME } from './constants';
 import { SheetRow, SoundSheet } from './SoundSheet';
 import { StarterRail } from './StarterRail';
 import { SoundToolPills } from './SoundToolPills';
+import { CompareSheet, InfoButton, ProviderCards, SoundInfoSheet } from './SoundInfo';
+import { infoKeyFor, type InfoKey } from './sound-info';
 import { VideoThumb } from './VideoThumb';
 import {
   LENGTHS,
@@ -45,7 +47,7 @@ import {
 
 interface GalleryVideo { filename: string; url: string; prompt: string | null }
 type Room = Exclude<SoundRoomTab, 'gallery'>;
-type Sheet = 'settings' | 'lyrics' | 'voice' | 'video' | null;
+type Sheet = 'settings' | 'lyrics' | 'voice' | 'video' | 'info' | 'compare' | null;
 
 const ROOM_INTRO: Record<Room, { title: string; line: string }> = {
   song: { title: 'Song', line: 'A full song with vocals. Bring your own lyrics or let it write them.' },
@@ -80,6 +82,7 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
 }) {
   const [form, setForm] = useState<SoundForm>(() => ({ ...EMPTY_FORM }));
   const [sheet, setSheet] = useState<Sheet>(null);
+  const [infoFor, setInfoFor] = useState<InfoKey | null>(null);
   const [price, setPrice] = useState<SoundPrice | null>(null);
   const [priceError, setPriceError] = useState('');
   const [pricing, setPricing] = useState(false);
@@ -276,8 +279,15 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
       <div className="space-y-4">
         {/* The workspace's tools */}
         <div className="space-y-1.5 px-1">
-          <SoundToolPills colors={colors} tools={WORKSPACE_TOOLS[workspace]} active={toolOn} onPick={pickTool} />
+          <SoundToolPills colors={colors} tools={WORKSPACE_TOOLS[workspace]} active={toolOn} onPick={pickTool}
+            after={(key) => (
+              <InfoButton colors={colors} label={WORKSPACE_TOOLS[workspace].find((t) => t.key === key)?.label ?? 'this tool'}
+                onClick={() => { setInfoFor(infoKeyFor(key, form.engine)); setSheet('info'); }} />
+            )} />
           {room === 'video' && <p className={cn('text-[11px]', colors.textMuted)}>{VIDEO_KIND_LINE[form.videoKind]}</p>}
+          {room === 'effects' && (
+            <ProviderCards colors={colors} engine={form.engine} onPick={(engine) => set({ engine, duration: null })} onCompare={() => setSheet('compare')} />
+          )}
         </div>
 
         {/* The composer card */}
@@ -378,14 +388,11 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
       </div>
 
       <AnimatePresence>
+        {sheet === 'info' && infoFor && <SoundInfoSheet key="info" colors={colors} which={infoFor} onClose={() => setSheet(null)} />}
+        {sheet === 'compare' && <CompareSheet key="compare" colors={colors} onClose={() => setSheet(null)} />}
+
         {sheet === 'settings' && (
           <SoundSheet colors={colors} title="Settings" hint={`${intro.title}: the price updates as you change these.`} onClose={() => setSheet(null)}>
-            {room === 'effects' && (
-              <SheetRow colors={colors} label="Engine">
-                <SegmentedControl options={[{ value: 'openart', label: 'OpenArt' }, { value: 'elevenlabs', label: 'ElevenLabs' }]}
-                  value={form.engine} onChange={(engine) => set({ engine, duration: null })} colors={colors} />
-              </SheetRow>
-            )}
             {room === 'video' && form.videoKind === 'sound' && (
               <SheetRow colors={colors} label="Effects words (optional)">
                 <textarea value={form.sfxPrompt} onChange={(e) => set({ sfxPrompt: e.target.value })} rows={2}
