@@ -35,6 +35,7 @@ import { ZoomableImage } from './ZoomableImage';
 import { openartKey, pickAnimateModel, useOpenArtCatalog } from './studio/openart';
 import { StudioSoundPanel } from './studio/StudioSoundPanel';
 import { SoundStage } from './studio/SoundStage';
+import { SoundTabs } from './studio/SoundTabs';
 import { loadStudioSide, saveStudioSide, soundTabFor, type SoundRoomTab, type SoundSetup, type StudioSide } from './studio/sound';
 
 export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: StudioAppProps) {
@@ -218,20 +219,7 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
           className="scrollbar-hide flex-nowrap overflow-x-auto"
         />
       ) : (
-        <SegmentedControl
-          options={[
-            { value: 'song', label: 'Song' },
-            { value: 'music', label: 'Music' },
-            { value: 'effects', label: 'Effects' },
-            { value: 'video', label: 'Video' },
-            { value: 'voices', label: 'Voices' },
-            { value: 'gallery', label: 'Gallery' },
-          ]}
-          value={soundTab}
-          onChange={changeSoundTab}
-          colors={colors}
-          className="scrollbar-hide flex-nowrap overflow-x-auto"
-        />
+        <SoundTabs colors={colors} value={soundTab} onChange={changeSoundTab} />
       )}
     </div>
   );
