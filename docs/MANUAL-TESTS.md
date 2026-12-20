@@ -471,3 +471,10 @@ Rollback: return to the pre-merge commit. Sound files stay in the gallery folder
 - With nothing made yet, the player shows a still waveform over "Your sounds will play here". Play a take: its waveform sways and fills in behind the playhead, and settles when paused. With reduced motion on, it only fills in.
 - Video thumbnails (Gallery, both Recent rails, the Sound video picker and its chip) show an accent tile with a pulsing clapperboard while loading, then the first frame fades in. No grey box or white play glyph.
 - Under the prompt box, the cost and each setting (engine, length, takes, what Video adds) show in full on chips that wrap; tapping a setting chip opens Settings. Settings and Make sit on the row below.
+
+### Studio Sound Pass 1: costs and models (after a restart, Kay's hands; each run below is paid)
+
+- Song, Music or OpenArt Effects: the cost chip carries a solid "Quote" tag. Voices or ElevenLabs Effects: a dashed "Estimate" tag.
+- Say it, one short line: it plays in the chat voice on Eleven v4, and under the take the player shows "… credits charged".
+- Change it, a short recording: it comes back in the chosen voice (the voice changer is picked from ElevenLabs' model list, which needs Models read on the house key).
+- ElevenLabs Effects, a few seconds: it plays, and the take shows its real charge. If ElevenLabs refuses the v3 effects model, Studio shows ElevenLabs' own error.
