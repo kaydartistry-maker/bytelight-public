@@ -195,7 +195,8 @@ export function estimateEleven(setup: SoundSetup, recordingSeconds?: number): El
   }
   if (setup.room === 'effects') {
     if (setup.duration) {
-      return { engine: 'elevenlabs', estimate: true, credits: Math.ceil(setup.duration * ESTIMATE_RATES.effectsPerSecond), basis: `${setup.duration} second effect` };
+      const seconds = Math.min(30, Math.max(0.5, setup.duration));
+      return { engine: 'elevenlabs', estimate: true, credits: Math.ceil(seconds * ESTIMATE_RATES.effectsPerSecond), basis: `${seconds} second effect` };
     }
     return { engine: 'elevenlabs', estimate: true, credits: ESTIMATE_RATES.effectsAuto, basis: 'length picked by ElevenLabs' };
   }
@@ -385,7 +386,8 @@ export async function makeElevenEffect(setup: SoundSetup): Promise<GenerateResul
   const words = setup.prompt ?? '';
   if (!words.trim()) throw new ImageGenError('Say what the sound is first.');
   const body: Record<string, unknown> = { text: words, model_id: EFFECTS_MODEL };
-  if (setup.duration) body.duration_seconds = Math.max(0.5, setup.duration);
+  // ElevenLabs takes 0.5 to 30 seconds; the phone caps it, the house holds it too.
+  if (setup.duration) body.duration_seconds = Math.min(30, Math.max(0.5, setup.duration));
   if (setup.loop) body.loop = true;
   if (typeof setup.influence === 'number') body.prompt_influence = setup.influence;
   const resp = await deps.fetch(`${API}/sound-generation`, {

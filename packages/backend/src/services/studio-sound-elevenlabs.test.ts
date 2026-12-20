@@ -224,6 +224,20 @@ describe('ElevenLabs settings that came out of hiding', () => {
     assert.deepEqual([forms[0].get('voice_changer_mode'), forms[0].get('pitch_shift_semitones'), forms[0].get('remove_background_noise')], ['singing', '-3', 'true']);
     assert.deepEqual([forms[1].get('voice_changer_mode'), forms[1].get('pitch_shift_semitones'), forms[1].get('remove_background_noise')], [null, null, null]);
   });
+
+  it('holds the length to 30 seconds even when the request asks for more', async () => {
+    capture();
+    let body: Record<string, unknown> | null = null;
+    setElevenDeps({
+      key: () => 'k',
+      fetch: (async (_url: string, init: RequestInit) => {
+        body = JSON.parse(String(init.body));
+        return new Response('fx', { status: 200 });
+      }) as typeof fetch,
+    });
+    await makeElevenEffect({ room: 'effects', engine: 'elevenlabs', prompt: 'rain', duration: 90 });
+    assert.deepEqual(body, { text: 'rain', model_id: 'eleven_text_to_sound_v3', duration_seconds: 30 });
+  });
 });
 
 const PLAN = {
