@@ -62,7 +62,7 @@ function mediaPreview(image: GeneratedImage, className: string, colors: ThemeCol
     // #t=0.1 makes Android WebView paint a real first frame instead of black.
     return (
       <>
-        <VideoThumb src={image.src} colors={colors} className={className} />
+        <VideoThumb key={image.src} src={image.src} colors={colors} className={className} />
         <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <span className="rounded-full bg-black/55 p-2 text-white shadow-lg"><Play className="h-4 w-4" fill="currentColor" /></span>
         </span>

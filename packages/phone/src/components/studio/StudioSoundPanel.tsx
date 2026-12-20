@@ -363,7 +363,7 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
               <>
                 {room === 'video' && pickedVideo && (
                   <div className="mb-2 flex items-center gap-2">
-                    <span className="block h-12 w-10 shrink-0 rounded-lg"><VideoThumb src={pickedVideo.url} colors={colors} className="h-full w-full object-cover" iconClassName="h-4 w-4" /></span>
+                    <span className="block h-12 w-10 shrink-0 rounded-lg"><VideoThumb key={pickedVideo.url} src={pickedVideo.url} colors={colors} className="h-full w-full object-cover" iconClassName="h-4 w-4" /></span>
                     <span className={cn('min-w-0 flex-1 truncate text-xs', colors.textMuted)}>{pickedVideo.prompt ?? pickedVideo.filename}</span>
                     <button type="button" onClick={() => set({ sourceVideo: '' })} className={cn('rounded-full p-1', colors.textMuted)} aria-label="Clear the video"><X className="h-3.5 w-3.5" /></button>
                   </div>
