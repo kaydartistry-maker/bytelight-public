@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Check, ChevronDown, Copy, Download, Folder, FolderPlus, Images,
-  Film, Loader2, MessageSquare, MoreHorizontal, Play, Tag, Trash2, X,
+  Film, Loader2, MessageSquare, MoreHorizontal, Music2, Play, Tag, Trash2, Volume2, X,
 } from 'lucide-react';
 import { videoPosterSrc } from './openart';
 import { apiFetch } from '../../bytelight';
@@ -12,6 +12,8 @@ import { Paginator, usePaged } from '../Paginator';
 import { thumbSrc } from '../../lib/thumb';
 import type { ThemeColors } from '../../lib/theme';
 import { ACCENT_TEXT_COLOR_BY_THEME } from './constants';
+import { SegmentedControl } from '../../ui';
+import type { StudioSide } from './sound';
 import { copyStudioText, filterGallery, galleryItemToImage } from './gallery-utils';
 import type { GeneratedImage, RefDrawer, StudioFolder, ThemeMode } from './types';
 import { ZoomableImage } from '../ZoomableImage';
@@ -34,12 +36,28 @@ interface StudioGalleryViewProps {
   onJumpToMessage?: (threadId: string, messageId: string) => void;
   /** Open Create on OpenArt video with this picture as the first frame. */
   onAnimate?: (image: GeneratedImage) => void;
+  /** The side Studio is on: the gallery opens filtered to it. */
+  side?: StudioSide;
+  /** Open Sound → Video with this video picked. */
+  onAddSound?: (image: GeneratedImage) => void;
 }
+
+const SOUND_ROOM_NAMES: Record<string, string> = {
+  song: 'Song', music: 'Music', effects: 'Sound effect', video: 'Video sound', say: 'Voice line', change: 'Changed voice',
+};
 
 // Thirty a page because the grid is three wide and thirty is ten clean rows.
 const PAGE_SIZE = 30;
 
-function mediaPreview(image: GeneratedImage, className: string) {
+function mediaPreview(image: GeneratedImage, className: string, colors?: ThemeColors) {
+  if (image.mediaType === 'audio') {
+    return (
+      <span className={cn('flex h-full w-full flex-col items-center justify-center gap-1.5 p-2 text-center', colors?.panelBg)}>
+        <Music2 className="h-6 w-6" style={{ color: colors?.accent }} />
+        <span className={cn('line-clamp-2 text-[10px] font-medium', colors?.textMain)}>{SOUND_ROOM_NAMES[image.sound?.room ?? ''] ?? 'Sound'}</span>
+      </span>
+    );
+  }
   if (image.mediaType === 'video') {
     // #t=0.1 makes Android WebView paint a real first frame instead of black.
     return (
@@ -67,6 +85,8 @@ export function StudioGalleryView({
   onGalleryChanged,
   onJumpToMessage,
   onAnimate,
+  side = 'visual',
+  onAddSound,
 }: StudioGalleryViewProps) {
   // GET /api/studio/gallery takes no query and returns every item, newest first.
   // The gallery is fetched once and the folder and subject views are cut from it
@@ -74,6 +94,9 @@ export function StudioGalleryView({
   const [items, setItems] = useState<GeneratedImage[]>([]);
   const [folderId, setFolderId] = useState('');
   const [subject, setSubject] = useState('');
+  // Opens on the side Studio is on; All shows everything.
+  const [sideFilter, setSideFilter] = useState<StudioSide | 'all'>(side);
+  useEffect(() => { setSideFilter(side); }, [side]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<GeneratedImage | null>(null);
@@ -86,7 +109,7 @@ export function StudioGalleryView({
   const [movingSelection, setMovingSelection] = useState(false);
   const [bulkFolderName, setBulkFolderName] = useState('');
 
-  const filtered = useMemo(() => filterGallery(items, folderId, subject), [items, folderId, subject]);
+  const filtered = useMemo(() => filterGallery(items, folderId, subject, sideFilter), [items, folderId, subject, sideFilter]);
   const imagesPage = usePaged(filtered, PAGE_SIZE);
   const setImagesPage = imagesPage.setPage;
   const labels = useMemo(() => new Map(drawers.map((drawer) => [drawer.slug, drawer.label])), [drawers]);
@@ -116,7 +139,7 @@ export function StudioGalleryView({
   useEffect(() => {
     setImagesPage(1);
     setSelectedIds(new Set());
-  }, [folderId, subject, setImagesPage]);
+  }, [folderId, subject, sideFilter, setImagesPage]);
 
   useEffect(() => {
     if (!selectionMode || selectedIds.size === 0) setShowBulkFolderPicker(false);
@@ -271,6 +294,12 @@ export function StudioGalleryView({
       {topSlot}
       <div className="space-y-4">
         <section className={cn('space-y-3 rounded-2xl border p-3 shadow-lg backdrop-blur-md', colors.panelBg, colors.panelBorder)}>
+          <SegmentedControl
+            options={[{ value: 'visual', label: 'Visual' }, { value: 'sound', label: 'Sound' }, { value: 'all', label: 'All' }]}
+            value={sideFilter}
+            onChange={(next) => setSideFilter(next as StudioSide | 'all')}
+            colors={colors}
+          />
           <div className="flex items-center gap-2">
             <div className={cn('relative min-w-0 flex-1 rounded-xl border', colors.panelBg, colors.panelBorder)}>
               <Folder className={cn('pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2', colors.textMuted)} />
@@ -327,7 +356,7 @@ export function StudioGalleryView({
         <div className={cn('flex items-center justify-between rounded-2xl border px-3 py-2.5 shadow-lg backdrop-blur-md', colors.panelBg, colors.panelBorder)}>
           <div>
             <p className={cn('text-sm font-semibold', colors.textMain)}>{filtered.length} {filtered.length === 1 ? 'creation' : 'creations'}</p>
-            <p className={cn('text-[10px]', colors.textMuted)}>{folderId || subject ? `Filtered from ${items.length}` : 'Newest first'}</p>
+            <p className={cn('text-[10px]', colors.textMuted)}>{folderId || subject || sideFilter !== 'all' ? `Filtered from ${items.length}` : 'Newest first'}</p>
           </div>
           <button
             type="button"
@@ -367,7 +396,7 @@ export function StudioGalleryView({
                     aria-pressed={selectionMode ? selected : undefined}
                     aria-label={selectionMode ? `${selected ? 'Deselect' : 'Select'} gallery image` : 'Open gallery image'}
                   >
-                    {mediaPreview(image, 'h-full w-full rounded-[9px] object-cover')}
+                    {mediaPreview(image, 'h-full w-full rounded-[9px] object-cover', colors)}
                     {selectionMode && (
                       <span className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full border bg-black/65 text-white">
                         {selected && <Check className="h-4 w-4" />}
@@ -468,16 +497,34 @@ export function StudioGalleryView({
             </div>
           </div>
           <div className="flex min-h-0 flex-1 items-center justify-center p-4">
-            {viewing.mediaType === 'video'
-              ? <video src={viewing.src} className="max-h-full max-w-full" controls loop playsInline autoPlay />
-              : <ZoomableImage src={viewing.src} alt={viewing.prompt} className="rounded-xl" />}
+            {viewing.mediaType === 'audio'
+              ? (
+                <div className="flex w-full max-w-sm flex-col items-center gap-4">
+                  <Volume2 className="h-12 w-12 text-white/70" />
+                  <p className="text-xs uppercase tracking-wide text-white/60">{SOUND_ROOM_NAMES[viewing.sound?.room ?? ''] ?? 'Sound'}</p>
+                  <audio src={viewing.src} className="w-full" controls autoPlay />
+                </div>
+              )
+              : viewing.mediaType === 'video'
+                ? <video src={viewing.src} className="max-h-full max-w-full" controls loop playsInline autoPlay />
+                : <ZoomableImage src={viewing.src} alt={viewing.prompt} className="rounded-xl" />}
           </div>
           <div className="space-y-3 border-t border-white/10 bg-black/85 p-4 pb-[calc(var(--sab)+1rem)]">
             <p className="max-h-24 overflow-y-auto whitespace-pre-wrap text-sm">{viewing.prompt || 'No prompt stored for this asset.'}</p>
             <div className="flex gap-2 overflow-x-auto">
               <button type="button" onClick={() => onUsePrompt(viewing)} disabled={!viewing.prompt} className="shrink-0 rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-40" style={{ backgroundColor: colors.accent, color: ACCENT_TEXT_COLOR_BY_THEME[themeMode] }}>Use prompt</button>
               <button type="button" onClick={() => onReuseSetup(viewing)} disabled={!viewing.prompt} className="shrink-0 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold disabled:opacity-40">Reuse setup</button>
-              {onAnimate && viewing.mediaType !== 'video' && (
+              {onAddSound && viewing.mediaType === 'video' && (
+                <button
+                  type="button"
+                  onClick={() => { const image = viewing; setViewing(null); onAddSound(image); }}
+                  className="flex shrink-0 items-center gap-1 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold"
+                  title="Add sound, music or effects to this video"
+                >
+                  <Music2 className="h-3.5 w-3.5" /> Add sound
+                </button>
+              )}
+              {onAnimate && viewing.mediaType === 'image' && (
                 <button
                   type="button"
                   onClick={() => { const image = viewing; setViewing(null); onAnimate(image); }}

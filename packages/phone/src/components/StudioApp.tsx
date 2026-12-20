@@ -526,8 +526,10 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
           drawers={drawers}
           folders={folders}
           setFolders={setFolders}
-          onUsePrompt={(image) => usePrompt(image, false)}
-          onReuseSetup={(image) => usePrompt(image, true)}
+          onUsePrompt={(image) => (image.sound ? openSound(image.sound, true) : usePrompt(image, false))}
+          onReuseSetup={(image) => (image.sound ? openSound(image.sound, false) : usePrompt(image, true))}
+          side={side}
+          onAddSound={(image) => openSound({ room: 'video', engine: 'openart', videoKind: 'sound', sourceVideo: image.id }, false)}
           onDownload={handleDownload}
           onGalleryChanged={() => { void reloadRecent().catch(() => undefined); }}
           onJumpToMessage={onJumpToMessage}

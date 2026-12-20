@@ -133,7 +133,9 @@ export function useStudioState({
     const response = await apiFetch('/api/studio/gallery');
     if (!response.ok) throw new Error(`Gallery request failed (${response.status})`);
     const data = await response.json();
-    const recent = Array.isArray(data.items) ? data.items.map(galleryItemToImage) : [];
+    // Create's recent rail is the Visual side: sound files stay in Sound.
+    const recent = (Array.isArray(data.items) ? data.items.map(galleryItemToImage) : [])
+      .filter((item: GeneratedImage) => item.mediaType !== 'audio');
     setHistory(recent.slice(0, 30));
     return recent;
   }, []);
@@ -661,7 +663,8 @@ export function useStudioState({
       localStorage.setItem(counterKey, String(counter));
     } catch {}
     // Clean filename: backend-NNNN.png (no prompt, no double extension)
-    const ext = img.mediaType === 'video' ? '.mp4' : '.png';
+    const ownExt = img.id.match(/\.[a-z0-9]{2,4}$/i)?.[0]?.toLowerCase();
+    const ext = img.mediaType === 'audio' ? (ownExt ?? '.mp3') : img.mediaType === 'video' ? '.mp4' : '.png';
     a.download = `${backendPrefix}-${String(counter).padStart(4, '0')}${ext}`;
     a.click();
   };

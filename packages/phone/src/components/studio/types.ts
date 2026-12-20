@@ -5,6 +5,7 @@ import type { ThemeColors, ThemeConfig } from '../../lib/theme';
 import type { OneOffRef } from './one-off-refs';
 import type { OpenArtCatalog } from './openart';
 import type { AnimateStart } from './use-studio-state';
+import type { SoundSetup } from './sound';
 
 export type ThemeMode = 'light' | 'dark';
 export type ViewMode = 'generate' | 'edit' | 'draw' | 'refs' | 'settings';
@@ -40,7 +41,9 @@ export interface GeneratedImage {
   /** Prompt before Studio appended a style preset. */
   sourcePrompt?: string;
   styleId?: string;
-  mediaType?: 'image' | 'video';
+  mediaType?: 'image' | 'video' | 'audio';
+  /** Set on what the Sound side made: the room and settings it ran with. */
+  sound?: SoundSetup;
   /** The chat message this asset was posted in, when it came from chat. */
   threadId?: string;
   messageId?: string;

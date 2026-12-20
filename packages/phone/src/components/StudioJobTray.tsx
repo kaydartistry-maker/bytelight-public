@@ -9,6 +9,8 @@ type StudioJob = {
   status: 'pending' | 'running' | 'completed' | 'failed';
   completedAt?: number | null;
   error?: string | null;
+  /** Set on Sound side runs. */
+  sound?: unknown;
 };
 
 const SEEN_KEY = 'bytelight-studio-seen-jobs';
@@ -132,7 +134,7 @@ export function StudioJobTray({ onOpen, inStudio = false }: { onOpen: () => void
   const active = job.status === 'pending' || job.status === 'running';
   const failed = job.status === 'failed';
   const completed = job.status === 'completed';
-  const label = active ? (job.status === 'pending' ? 'Studio · queued' : 'Studio · generating') : failed ? 'Studio · needs attention' : 'Studio · image ready';
+  const label = active ? (job.status === 'pending' ? 'Studio · queued' : 'Studio · generating') : failed ? 'Studio · needs attention' : job.sound ? 'Studio · sound ready' : 'Studio · image ready';
   const glowOn = pulseCount > 0 && pulseCount % 2 === 0;
 
   // items-START, not items-center. The dismiss button is laid out beside the

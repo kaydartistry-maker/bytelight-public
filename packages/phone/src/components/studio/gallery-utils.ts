@@ -1,5 +1,6 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import type { GeneratedImage } from './types';
+import { gallerySides, type SoundSetup, type StudioSide } from './sound';
 
 export function galleryItemToImage(item: any): GeneratedImage {
   const referenceDrawers = Array.isArray(item.referenceDrawers)
@@ -24,7 +25,8 @@ export function galleryItemToImage(item: any): GeneratedImage {
     aspectRatio: typeof item.aspectRatio === 'string' ? item.aspectRatio : undefined,
     references: referenceDrawers,
     referenceDrawers,
-    mediaType: item.mediaType === 'video' ? 'video' : 'image',
+    mediaType: item.mediaType === 'video' || item.mediaType === 'audio' ? item.mediaType : 'image',
+    sound: item.sound && typeof item.sound === 'object' && typeof item.sound.room === 'string' ? item.sound as SoundSetup : undefined,
     threadId: typeof item.threadId === 'string' && item.threadId ? item.threadId : undefined,
     messageId: typeof item.messageId === 'string' && item.messageId ? item.messageId : undefined,
     threadName: typeof item.threadName === 'string' && item.threadName ? item.threadName : undefined,
@@ -40,9 +42,11 @@ export function filterGallery(
   items: GeneratedImage[],
   folderId: string,
   subject: string,
+  side: StudioSide | 'all' = 'all',
 ): GeneratedImage[] {
   return items.filter((image) =>
-    (!folderId || image.folderId === folderId)
+    (side === 'all' || gallerySides(image).includes(side))
+    && (!folderId || image.folderId === folderId)
     && (!subject || (image.references ?? []).includes(subject)));
 }
 

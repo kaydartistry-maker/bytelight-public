@@ -40,3 +40,24 @@ test('gallery rows keep the chat message they came from, when there is one', () 
   assert.equal(loose.threadId, undefined);
   assert.equal(loose.messageId, undefined);
 });
+
+test('sound files keep their kind and how they were made', () => {
+  const song = galleryItemToImage({ filename: 'snd_1.wav', url: '/s', mediaType: 'audio', sound: { room: 'song', engine: 'openart', prompt: 'ballad' } });
+  assert.equal(song.mediaType, 'audio');
+  assert.deepEqual(song.sound, { room: 'song', engine: 'openart', prompt: 'ballad' });
+  assert.equal(galleryItemToImage({ filename: 'a.png', url: '/a', sound: null }).sound, undefined);
+});
+
+test('the Visual, Sound and All chips cut the same one list, folders included', () => {
+  const mixed = [
+    galleryItemToImage({ filename: 'pic.png', url: '/p', folderId: 'beach' }),
+    galleryItemToImage({ filename: 'clip.mp4', url: '/c', mediaType: 'video', folderId: 'beach' }),
+    galleryItemToImage({ filename: 'scored.mp4', url: '/v', mediaType: 'video', folderId: 'beach', sound: { room: 'video', engine: 'openart', part: 'video' } }),
+    galleryItemToImage({ filename: 'mix.mp3', url: '/m', mediaType: 'audio', folderId: 'beach', sound: { room: 'video', engine: 'openart', part: 'audio' } }),
+    galleryItemToImage({ filename: 'song.wav', url: '/s', mediaType: 'audio', sound: { room: 'song', engine: 'openart' } }),
+  ];
+  assert.deepEqual(filterGallery(mixed, '', '', 'visual').map((i) => i.id), ['pic.png', 'clip.mp4', 'scored.mp4']);
+  assert.deepEqual(filterGallery(mixed, '', '', 'sound').map((i) => i.id), ['scored.mp4', 'mix.mp3', 'song.wav']);
+  assert.equal(filterGallery(mixed, '', '', 'all').length, 5);
+  assert.deepEqual(filterGallery(mixed, 'beach', '', 'sound').map((i) => i.id), ['scored.mp4', 'mix.mp3']);
+});
