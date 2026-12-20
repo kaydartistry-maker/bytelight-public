@@ -597,6 +597,9 @@ export interface GenerateInput {
    *  (its first picture) or one staged upload. Sent labelled as settings,
    *  never as people. Capped at MAX_SETTINGS. */
   settings?: SettingPick[];
+  /** Set only on Sound side jobs (studio-sound.ts): what the room ran with.
+   *  Picture generation never reads it; the job list shows it. */
+  sound?: SoundSetup;
 }
 
 /** One setting / prop picture: a reference drawer or a staged upload. */
@@ -608,13 +611,16 @@ export const MAX_SETTINGS = 3;
 export interface GenerateResult {
   filename: string;
   path: string;
-  backend: 'codex' | 'openai' | 'cloudflare' | 'antigravity' | 'openart';
+  backend: 'codex' | 'openai' | 'cloudflare' | 'antigravity' | 'openart' | 'elevenlabs';
   model: string;
-  mediaType?: 'image' | 'video';
+  mediaType?: GalleryMediaType;
   durationMs: number;
   costUsd: number;
   /** Plain-words notes about what was adjusted (references trimmed, etc.). */
   notes?: string[];
+  /** More gallery files from the same run (a second take, the sound beside
+   *  its video). `filename` is the first. */
+  extraFiles?: string[];
 }
 
 export class ImageGenError extends Error {}
@@ -793,7 +799,7 @@ export function resolveStyleRefs(input: GenerateInput): string[] {
   return (input.styleRefs ?? []).filter((p) => p && existsSync(p)).slice(0, MAX_STYLE_REFS);
 }
 
-async function newGalleryName(ext = '.png', prefix = 'img'): Promise<string> {
+export async function newGalleryName(ext = '.png', prefix = 'img'): Promise<string> {
   await fs.mkdir(GALLERY_DIR, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   return `${prefix}_${stamp}_${crypto.randomBytes(3).toString('hex')}${ext}`;
@@ -1786,7 +1792,17 @@ export function startGenerateJob(input: GenerateInput, onComplete?: (result: Gen
   const settings = getImageGenSettings();
   if (!settings.enabled) throw new ImageGenError('Image generation is switched off. Turn it on in Studio Settings.');
   if (!input.prompt || !input.prompt.trim()) throw new ImageGenError('A prompt is required to generate an image.');
+  return startStudioJob(input, () => generateImage(input), onComplete);
+}
 
+/** Put any Studio run in the one queue and the one job list the tray and the
+ *  Studio already watch. `input` is what the job list shows; `run` does the
+ *  work. Sound jobs come in here too, so only one thing runs at a time. */
+export function startStudioJob(
+  input: GenerateInput,
+  run: () => Promise<GenerateResult>,
+  onComplete?: (result: GenerateResult) => Promise<void> | void,
+): string {
   const id = `job_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
   const job: ImageJob = { id, status: 'pending', input, createdAt: Date.now() };
   jobs.set(id, job);
@@ -1798,7 +1814,7 @@ export function startGenerateJob(input: GenerateInput, onComplete?: (result: Gen
     job.status = 'running';
     persistJobs();
     try {
-      const result = await generateImage(input);
+      const result = await run();
       try {
         await onComplete?.(result);
       } catch (error) {

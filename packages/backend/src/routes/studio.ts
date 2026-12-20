@@ -45,6 +45,7 @@ import { StudioPromptError, enhanceInstruction, parsePromptGame, promptGameInstr
 import { applyWordSubjects, deleteDrawerDescription, listDrawerDescriptions, saveDrawerDescription } from '../services/drawer-descriptions.js';
 import { lookLine } from '../services/spellbook.js';
 import { sendPictureFile } from '../services/image-thumbs.js';
+import { OPENART_TEXT_TOOLS, openartTextCall, parseSoundSetup, priceOpenArtSound, startSoundJob } from '../services/studio-sound.js';
 
 const router = Router();
 
@@ -589,6 +590,37 @@ router.post('/studio/generate', async (req, res) => {
   }
 });
 
+// ─── Sound side ─────────────────────────────────────────────────────
+// Price first (free), then run. Runs go in the same job list as pictures.
+
+router.post('/studio/sound/price', async (req, res) => {
+  const setup = parseSoundSetup((req.body as { setup?: unknown })?.setup);
+  if ('error' in setup) { res.status(400).json({ error: setup.error }); return; }
+  try {
+    if (setup.engine === 'openart' && OPENART_TEXT_TOOLS[setup.room]) {
+      const { tool, params } = openartTextCall(setup);
+      res.json(await priceOpenArtSound(tool, params));
+      return;
+    }
+    res.status(400).json({ error: 'That Sound room has no price check yet.' });
+  } catch (error) {
+    if (error instanceof ImageGenError) { res.status(400).json({ error: error.message }); return; }
+    res.status(502).json({ error: error instanceof Error ? error.message : 'Could not read the price' });
+  }
+});
+
+router.post('/studio/sound/run', (req, res) => {
+  const setup = parseSoundSetup((req.body as { setup?: unknown })?.setup);
+  if ('error' in setup) { res.status(400).json({ error: setup.error }); return; }
+  try {
+    res.json({ jobId: startSoundJob(setup) });
+  } catch (error) {
+    if (error instanceof ImageGenError) { res.status(400).json({ error: error.message }); return; }
+    console.error('[studio] sound run error:', error);
+    res.status(500).json({ error: 'Could not start the sound' });
+  }
+});
+
 // ─── Image jobs ─────────────────────────────────────────────────────
 
 
@@ -603,12 +635,14 @@ function jobResponse(job: ReturnType<typeof getJobStatus>) {
     prompt: job.input.prompt,
     backend: job.input.backend ?? null,
     model: job.input.codexModel ?? job.input.agyModel ?? job.input.openartModel ?? null,
+    sound: job.input.sound ?? null,
     ...(job.result ? {
       filename: job.result.filename,
       url: `/api/studio/gallery/${encodeURIComponent(job.result.filename)}`,
       mediaType: job.result.mediaType ?? 'image',
       durationMs: job.result.durationMs,
       notes: job.result.notes ?? [],
+      extraFiles: job.result.extraFiles ?? [],
     } : {}),
   };
 }
