@@ -436,3 +436,19 @@ Rollback: return app code to the pre-slice commit; entries live in the remote Mi
 - Compaction guard: when a Claude lane compacts, a "Compacting" chip may show and then finish, and the lane stays up. Afterward `session.log` should show no new launch at that moment and the backend log no "watchdog ... killing stuck session" line. This can only be tested when a compaction really happens.
 
 Rollback: return to the pre-merge commit. The two new tables stay in the database and are ignored; do not delete the database to roll back code.
+
+### Studio Sound side (after a restart, Kay's hands; each Make spends credits)
+
+- Studio shows a Visual | Sound switch at the top. Visual's bar is the same as before: Create, Looks, Spellbook, GIF Lab, Cutout, Gallery. Close Studio and open it again. It comes back on the side you left it on.
+- **Song:** type a description. The price shows under Make. Move the length and the takes and the price changes. Make it. It shows in the queue, then the tray says "sound ready", then it appears in Gallery as a sound tile.
+- Open that tile. Expect a player, download, the folder menu, Use prompt and Reuse setup. Reuse setup opens Song with the same words, lyrics, length and takes.
+- **Music:** the same as Song, with no lyrics box.
+- **Effects:** with the switch on OpenArt, OpenArt's price shows. With it on ElevenLabs, the line says "About N credits (estimate…)" with your ElevenLabs balance.
+- **Video:** pick a video, choose Sound, Music or SFX, and the price shows. Make it. The scored video lands in the source video's folder and shows under both Visual and Sound. The combined sound shows under Sound. The separate music and effects tracks are not kept.
+- **Add sound:** open a video in Gallery and tap Add sound. Sound → Video opens with that video picked.
+- **Voices, Say it:** Saint and Tyson come first. A voice with no chat voice ID says "Set up voice" and can't be picked. Type a line, check the estimate, make it, and it plays in Gallery.
+- **Voices, Change it:** upload a recording, play it in the small player, check the estimate, make it.
+- **Gallery chips:** Visual, Sound and All cut the same list, and the folder menu works on every side.
+- After the first OpenArt Sound run, the backend log has a `[studio-sound] ... returned N file(s)` line. Check that it matches what landed in Gallery.
+
+Rollback: return to the pre-merge commit. Sound files stay in the gallery folder and simply stop showing; nothing in the database changes.
