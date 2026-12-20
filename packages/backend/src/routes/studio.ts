@@ -171,6 +171,24 @@ router.put('/studio/openart/favorites', (req, res) => {
   res.json({ favorites: clean });
 });
 
+// Hearted gallery creations, by filename, in house config like the model
+// stars, so every device sees the same hearts.
+function getGalleryFavorites(): string[] {
+  try { return cleanGalleryFavorites(JSON.parse(getConfig('studio.gallery_favorites') || '[]')); } catch { return []; }
+}
+
+router.get('/studio/gallery/favorites', (_req, res) => {
+  res.json({ favorites: getGalleryFavorites() });
+});
+
+router.put('/studio/gallery/favorites', (req, res) => {
+  const raw = (req.body as { favorites?: unknown })?.favorites;
+  if (!Array.isArray(raw)) { res.status(400).json({ error: 'favorites must be an array of gallery file names' }); return; }
+  const clean = cleanGalleryFavorites(raw);
+  setConfig('studio.gallery_favorites', JSON.stringify(clean));
+  res.json({ favorites: clean });
+});
+
 // ─── Folders (for organizing gallery) ────────────────────────────────
 
 // Folders stored in config as JSON
@@ -697,6 +715,7 @@ import { getConfig as getDbConfig } from '../services/db.js';
 import { spawn } from 'child_process';
 import { homedir, tmpdir } from 'os';
 import { readFile, unlink } from 'fs/promises';
+import { cleanGalleryFavorites } from '../services/gallery-favorites.js';
 
 // Resolve the same standalone Codex install used by Studio image generation.
 // PM2 does not inherit ~/.local/bin in PATH, so command lookup is unreliable.

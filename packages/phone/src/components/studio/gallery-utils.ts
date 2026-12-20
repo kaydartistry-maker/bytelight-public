@@ -66,3 +66,8 @@ export async function copyStudioText(text: string): Promise<void> {
   document.execCommand('copy');
   textarea.remove();
 }
+
+/** The hearted list with one creation hearted or un-hearted, newest heart first. */
+export function toggleFavorite(favorites: string[], id: string): string[] {
+  return favorites.includes(id) ? favorites.filter((f) => f !== id) : [id, ...favorites];
+}

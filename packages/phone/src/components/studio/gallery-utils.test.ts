@@ -1,7 +1,7 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { filterGallery, galleryItemToImage } from './gallery-utils.js';
+import { filterGallery, galleryItemToImage, toggleFavorite } from './gallery-utils.js';
 
 const items = [
   galleryItemToImage({ filename: 'a.png', url: '/a', folderId: 'f1', references: ['fern'] }),
@@ -69,4 +69,9 @@ test('a video\'s separate tracks never show as tiles', () => {
   ];
   assert.deepEqual(filterGallery(items, '', '', 'all').map((i) => i.id), ['vid_1.mp4']);
   assert.deepEqual(filterGallery(items, '', '', 'sound').map((i) => i.id), ['vid_1.mp4']);
+});
+
+test('hearting adds a creation once, and tapping again takes it off', () => {
+  assert.deepEqual(toggleFavorite(['a.png'], 'snd_1.mp3'), ['snd_1.mp3', 'a.png']);
+  assert.deepEqual(toggleFavorite(['snd_1.mp3', 'a.png'], 'snd_1.mp3'), ['a.png']);
 });

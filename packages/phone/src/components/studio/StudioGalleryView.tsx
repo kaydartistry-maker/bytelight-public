@@ -1,7 +1,7 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Check, ChevronDown, Copy, Download, Folder, FolderPlus, Images,
+  Check, ChevronDown, Copy, Download, Folder, FolderPlus, Heart, Images,
   Film, Loader2, MessageSquare, MoreHorizontal, Music2, Play, Tag, Trash2, Volume2, X,
 } from 'lucide-react';
 import { apiFetch } from '../../bytelight';
@@ -13,7 +13,7 @@ import type { ThemeColors } from '../../lib/theme';
 import { ACCENT_TEXT_COLOR_BY_THEME } from './constants';
 import { SegmentedControl } from '../../ui';
 import type { StudioSide } from './sound';
-import { copyStudioText, filterGallery, galleryItemToImage } from './gallery-utils';
+import { copyStudioText, filterGallery, galleryItemToImage, toggleFavorite } from './gallery-utils';
 import type { GeneratedImage, RefDrawer, StudioFolder, ThemeMode } from './types';
 import { ZoomableImage } from '../ZoomableImage';
 import { VideoThumb } from './VideoThumb';
@@ -97,6 +97,23 @@ export function StudioGalleryView({
   // Opens on the side Studio is on; All shows everything.
   const [sideFilter, setSideFilter] = useState<StudioSide | 'all'>(side);
   useEffect(() => { setSideFilter(side); }, [side]);
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [favOnly, setFavOnly] = useState(false);
+  const favSet = useMemo(() => new Set(favorites), [favorites]);
+  useEffect(() => {
+    apiFetch('/api/studio/gallery/favorites')
+      .then((r) => (r.ok ? r.json() : { favorites: [] }))
+      .then((d: { favorites?: string[] }) => setFavorites(Array.isArray(d.favorites) ? d.favorites : []))
+      .catch(() => undefined);
+  }, []);
+  const heart = (id: string) => {
+    const before = favorites;
+    const next = toggleFavorite(favorites, id);
+    setFavorites(next);
+    apiFetch('/api/studio/gallery/favorites', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ favorites: next }) })
+      .then((r) => { if (!r.ok) setFavorites(before); })
+      .catch(() => setFavorites(before));
+  };
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<GeneratedImage | null>(null);
@@ -109,7 +126,7 @@ export function StudioGalleryView({
   const [movingSelection, setMovingSelection] = useState(false);
   const [bulkFolderName, setBulkFolderName] = useState('');
 
-  const filtered = useMemo(() => filterGallery(items, folderId, subject, sideFilter), [items, folderId, subject, sideFilter]);
+  const filtered = useMemo(() => filterGallery(items, folderId, subject, sideFilter).filter((i) => !favOnly || favSet.has(i.id)), [items, folderId, subject, sideFilter, favOnly, favSet]);
   const imagesPage = usePaged(filtered, PAGE_SIZE);
   const setImagesPage = imagesPage.setPage;
   const labels = useMemo(() => new Map(drawers.map((drawer) => [drawer.slug, drawer.label])), [drawers]);
@@ -139,7 +156,7 @@ export function StudioGalleryView({
   useEffect(() => {
     setImagesPage(1);
     setSelectedIds(new Set());
-  }, [folderId, subject, sideFilter, setImagesPage]);
+  }, [folderId, subject, sideFilter, favOnly, setImagesPage]);
 
   useEffect(() => {
     if (!selectionMode || selectedIds.size === 0) setShowBulkFolderPicker(false);
@@ -294,12 +311,20 @@ export function StudioGalleryView({
       {topSlot}
       <div className="space-y-4">
         <section className={cn('space-y-3 rounded-2xl border p-3 shadow-lg backdrop-blur-md', colors.panelBg, colors.panelBorder)}>
-          <SegmentedControl
-            options={[{ value: 'visual', label: 'Visual' }, { value: 'sound', label: 'Sound' }, { value: 'all', label: 'All' }]}
-            value={sideFilter}
-            onChange={(next) => setSideFilter(next as StudioSide | 'all')}
-            colors={colors}
-          />
+          <div className="flex items-center gap-2">
+            <SegmentedControl
+              options={[{ value: 'visual', label: 'Visual' }, { value: 'sound', label: 'Sound' }, { value: 'all', label: 'All' }]}
+              value={sideFilter}
+              onChange={(next) => setSideFilter(next as StudioSide | 'all')}
+              colors={colors}
+              className="min-w-0 flex-1"
+            />
+            <button type="button" onClick={() => setFavOnly((v) => !v)} aria-pressed={favOnly}
+              className={cn('flex shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-medium', favOnly ? '' : cn(colors.panelBorder, colors.textMain))}
+              style={favOnly ? { background: colors.accent, borderColor: colors.accent, color: 'var(--bytelight-on-accent)' } : undefined}>
+              <Heart className="h-3.5 w-3.5" fill={favOnly ? 'currentColor' : 'none'} /> Favorites
+            </button>
+          </div>
           <div className="flex items-center gap-2">
             <div className={cn('relative min-w-0 flex-1 rounded-xl border', colors.panelBg, colors.panelBorder)}>
               <Folder className={cn('pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2', colors.textMuted)} />
@@ -397,6 +422,11 @@ export function StudioGalleryView({
                     aria-label={selectionMode ? `${selected ? 'Deselect' : 'Select'} gallery image` : 'Open gallery image'}
                   >
                     {mediaPreview(image, 'h-full w-full rounded-[9px] object-cover', colors)}
+                    {favSet.has(image.id) && !selectionMode && (
+                      <span className="pointer-events-none absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full shadow" style={{ background: colors.accent, color: 'var(--bytelight-on-accent)' }} aria-label="Favorite">
+                        <Heart className="h-3.5 w-3.5" fill="currentColor" />
+                      </span>
+                    )}
                     {selectionMode && (
                       <span className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full border bg-black/65 text-white">
                         {selected && <Check className="h-4 w-4" />}
@@ -492,6 +522,10 @@ export function StudioGalleryView({
           <div className="flex items-center justify-between p-4" style={{ paddingTop: 'calc(var(--sat) + 0.75rem)' }}>
             <button type="button" onClick={() => setViewing(null)} className="rounded-full bg-white/10 p-2"><X className="h-5 w-5" /></button>
             <div className="flex gap-2">
+              <button type="button" onClick={() => heart(viewing.id)} className="rounded-full bg-white/10 p-2" title={favSet.has(viewing.id) ? 'Take off favorites' : 'Add to favorites'}
+                aria-pressed={favSet.has(viewing.id)} style={favSet.has(viewing.id) ? { color: colors.accent } : undefined}>
+                <Heart className="h-4 w-4" fill={favSet.has(viewing.id) ? 'currentColor' : 'none'} />
+              </button>
               <button type="button" onClick={() => onDownload(viewing)} className="rounded-full bg-white/10 p-2" title="Download"><Download className="h-4 w-4" /></button>
               <button type="button" onClick={() => void deleteImage(viewing)} className="rounded-full bg-red-500/20 p-2 text-red-300" title="Delete"><Trash2 className="h-4 w-4" /></button>
             </div>
