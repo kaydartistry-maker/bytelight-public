@@ -46,6 +46,8 @@ import { applyWordSubjects, deleteDrawerDescription, listDrawerDescriptions, sav
 import { lookLine } from '../services/spellbook.js';
 import { sendPictureFile } from '../services/image-thumbs.js';
 import { OPENART_TEXT_TOOLS, openartTextCall, parseSoundSetup, priceOpenArtSound, priceVideoSound, startSoundJob } from '../services/studio-sound.js';
+import { estimateEleven, listStudioVoices } from '../services/studio-sound-elevenlabs.js';
+import type { VoiceService } from '../services/voice.js';
 
 const router = Router();
 
@@ -606,11 +608,35 @@ router.post('/studio/sound/price', async (req, res) => {
       res.json(await priceVideoSound(setup));
       return;
     }
+    if (setup.room === 'say' || setup.room === 'change' || (setup.room === 'effects' && setup.engine === 'elevenlabs')) {
+      // ElevenLabs gives no price before a run: an estimate, beside her live
+      // balance from the same reading the voice meter uses.
+      const seconds = Number((req.body as { seconds?: unknown })?.seconds);
+      const estimate = estimateEleven(setup, Number.isFinite(seconds) ? seconds : undefined);
+      const voice = req.app.locals.voiceService as VoiceService | undefined;
+      let balance: number | null = null;
+      try { balance = voice ? (await voice.getElevenLabsUsage()).remaining : null; } catch { balance = null; }
+      res.json({ ...estimate, balance });
+      return;
+    }
     res.status(400).json({ error: 'That Sound room has no price check yet.' });
   } catch (error) {
     if (error instanceof ImageGenError) { res.status(400).json({ error: error.message }); return; }
     res.status(502).json({ error: error instanceof Error ? error.message : 'Could not read the price' });
   }
+});
+
+// The chat's voices for Say it and Change it. Names and whether each is set
+// up; the IDs themselves stay on the server.
+router.get('/studio/sound/voices', (_req, res) => {
+  res.json({ voices: listStudioVoices() });
+});
+
+// Change it: her recording, staged where Studio stages one-off pictures.
+router.post('/studio/sound/recording', upload.single('file'), async (req, res) => {
+  if (!req.file || !/^(audio|video)\//.test(req.file.mimetype)) { res.status(400).json({ error: 'A recording (audio file) is required' }); return; }
+  try { res.json({ token: await saveOneOffReference(req.file.originalname || 'recording', req.file.buffer) }); }
+  catch (error) { console.error('[studio] recording upload error:', error); res.status(500).json({ error: 'Upload failed' }); }
 });
 
 router.post('/studio/sound/run', (req, res) => {

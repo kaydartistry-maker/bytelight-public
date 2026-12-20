@@ -30,6 +30,7 @@ import {
   type SoundRoom,
   type SoundSetup,
 } from './image-gen.js';
+import { makeChange, makeElevenEffect, makeSay } from './studio-sound-elevenlabs.js';
 
 // ─── Seams for tests ─────────────────────────────────────────────────
 
@@ -84,6 +85,11 @@ let deps: SoundDeps = realDeps;
 /** Tests hand in fake OpenArt and fake downloads. Null restores the house's own. */
 export function setSoundDeps(next: Partial<SoundDeps> | null): void {
   deps = next ? { ...realDeps, ...next } : realDeps;
+}
+
+/** The gallery writer the ElevenLabs rooms share with the OpenArt ones. */
+export function soundStore(): SoundDeps['store'] {
+  return deps.store;
 }
 
 // ─── What each room sends ────────────────────────────────────────────
@@ -469,6 +475,22 @@ export function startSoundJob(setup: SoundSetup): string {
     return startStudioJob(
       { prompt: soundLabel(setup), backend: 'openart', openartModel: tool, sound: { ...setup, tool } },
       () => makeVideoSound(setup),
+    );
+  }
+  const eleven = setup.room === 'say' ? makeSay
+    : setup.room === 'change' ? makeChange
+    : setup.room === 'effects' && setup.engine === 'elevenlabs' ? makeElevenEffect
+    : null;
+  if (eleven) {
+    if ((setup.room === 'say' || setup.room === 'effects') && !setup.prompt) {
+      throw new ImageGenError(setup.room === 'say' ? 'Type the line first.' : 'Say what the sound is first.');
+    }
+    if (setup.room === 'change' && !setup.recording) throw new ImageGenError('Upload a recording first.');
+    if ((setup.room === 'say' || setup.room === 'change') && !setup.voice) throw new ImageGenError('Pick a voice first.');
+    const full: SoundSetup = { ...setup, engine: 'elevenlabs' };
+    return startStudioJob(
+      { prompt: soundLabel(full), backend: 'elevenlabs', sound: full },
+      () => eleven(full),
     );
   }
   throw new ImageGenError('That Sound room is not built yet.');

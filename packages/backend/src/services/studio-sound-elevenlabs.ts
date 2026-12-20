@@ -1,0 +1,267 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
+/**
+ * Studio Sound, the ElevenLabs rooms: Say it (text to speech on Eleven v4),
+ * Change it (the voice changer) and Effects when its switch is on ElevenLabs.
+ *
+ * Uses the ElevenLabs key the house already keeps (secret elevenlabs_api_key,
+ * the one the chat voice uses), with no sign-in of its own. Leaves voice.ts and
+ * the chat voices alone.
+ *
+ * Voices are the chat's own: ELEVENLABS_VOICE_ID_SAINT, _TYSON (and any other
+ * ELEVENLABS_VOICE_ID_<NAME>), read here directly so there is never a quiet
+ * fall back to the default voice. A voice with no ID says "Set up voice".
+ *
+ * The voice changer's model is read from ElevenLabs' own model list, not
+ * typed here. ElevenLabs gives no price before a run, so the Studio shows an
+ * estimate, labeled as one.
+ */
+
+import { promises as fs } from 'fs';
+import { basename, extname, join } from 'path';
+import { getSecret } from './secrets.js';
+import { GALLERY_DIR, ImageGenError, STUDIO_UPLOADS_DIR, type GenerateResult, type SoundSetup } from './image-gen.js';
+import { soundStore } from './studio-sound.js';
+
+const API = 'https://api.elevenlabs.io/v1';
+
+/** Text to speech model for Say it (her pick: Eleven v4). */
+export const SAY_MODEL = 'eleven_v4';
+
+/** ElevenLabs refuses more than this many characters in one request. */
+export const MAX_SAY_CHARS = 5000;
+
+// ─── Seams for tests ─────────────────────────────────────────────────
+
+interface ElevenDeps {
+  key: () => string | undefined;
+  env: () => Record<string, string | undefined>;
+  fetch: typeof fetch;
+  readRecording: (name: string) => Promise<{ bytes: Buffer; filename: string }>;
+  now: () => number;
+}
+
+async function readStagedRecording(name: string): Promise<{ bytes: Buffer; filename: string }> {
+  const clean = basename(name);
+  if (clean !== name || !clean) throw new ImageGenError('Upload the recording again.');
+  try {
+    return { bytes: await fs.readFile(join(STUDIO_UPLOADS_DIR, clean)), filename: clean };
+  } catch {
+    throw new ImageGenError('That recording is gone. Upload it again.');
+  }
+}
+
+const realDeps: ElevenDeps = {
+  key: () => getSecret('elevenlabs_api_key'),
+  env: () => process.env,
+  fetch: (...args) => fetch(...args),
+  readRecording: readStagedRecording,
+  now: () => Date.now(),
+};
+let deps: ElevenDeps = realDeps;
+
+export function setElevenDeps(next: Partial<ElevenDeps> | null): void {
+  deps = next ? { ...realDeps, ...next } : realDeps;
+  voiceChangerModelCache = null;
+}
+
+function apiKey(): string {
+  const key = deps.key();
+  if (!key) throw new ImageGenError('The ElevenLabs key is not set. Add it in Settings, under Voice.');
+  return key;
+}
+
+async function refused(resp: Response, what: string): Promise<never> {
+  const detail = await resp.text().catch(() => '');
+  let words = detail;
+  try {
+    const parsed = JSON.parse(detail) as { detail?: { message?: string } | string };
+    words = typeof parsed.detail === 'string' ? parsed.detail : parsed.detail?.message ?? detail;
+  } catch { /* plain text */ }
+  throw new ImageGenError(`ElevenLabs ${what} failed (${resp.status})${words ? `: ${words.slice(0, 200)}` : ''}`);
+}
+
+// ─── Voices ──────────────────────────────────────────────────────────
+
+export interface StudioVoice {
+  /** Lower-case name, as the chat uses it (saint, tyson). */
+  id: string;
+  name: string;
+  /** False when the chat has no voice ID for them: the chip says "Set up voice". */
+  ready: boolean;
+}
+
+/** The chat's voices, Saint and Tyson first, then anyone else with an ID. */
+export function listStudioVoices(): StudioVoice[] {
+  const env = deps.env();
+  const named = new Map<string, string>();
+  for (const [k, v] of Object.entries(env)) {
+    const m = k.match(/^ELEVENLABS_VOICE_ID_(\w+)$/);
+    if (m && v && v.trim()) named.set(m[1].toLowerCase(), v.trim());
+  }
+  const title = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
+  const voices: StudioVoice[] = ['saint', 'tyson'].map((id) => ({ id, name: title(id), ready: named.has(id) }));
+  for (const id of [...named.keys()].sort()) {
+    if (id !== 'saint' && id !== 'tyson') voices.push({ id, name: title(id), ready: true });
+  }
+  return voices;
+}
+
+/** The chat's voice ID for one name. Never the default voice. */
+export function chatVoiceId(name: string | undefined): string {
+  if (!name) throw new ImageGenError('Pick a voice first.');
+  const id = deps.env()[`ELEVENLABS_VOICE_ID_${name.toUpperCase()}`]?.trim();
+  if (!id) throw new ImageGenError(`${name.charAt(0).toUpperCase()}${name.slice(1)}'s voice is not set up yet.`);
+  return id;
+}
+
+// ─── The voice changer's model, from ElevenLabs' list ────────────────
+
+interface ElevenModel { model_id?: string; name?: string; can_do_voice_conversion?: boolean }
+
+let voiceChangerModelCache: { id: string; at: number } | null = null;
+
+/** Of ElevenLabs' models, the voice changer to use: one that can change a
+ *  voice, preferring the one named as the voice changer, else the newest
+ *  multilingual one, else the first that can. */
+export function pickVoiceChangerModel(models: ElevenModel[]): string | null {
+  const can = models.filter((m) => m.can_do_voice_conversion === true && typeof m.model_id === 'string');
+  if (!can.length) return null;
+  const changer = can.filter((m) => /voice_changer/.test(m.model_id!));
+  const pool = changer.length ? changer : can.filter((m) => !/english/.test(m.model_id!));
+  const list = pool.length ? pool : can;
+  const version = (id: string) => Number(id.match(/_v(\d+)/)?.[1] ?? 0);
+  return [...list].sort((a, b) => version(b.model_id!) - version(a.model_id!))[0].model_id!;
+}
+
+export async function voiceChangerModel(): Promise<string> {
+  if (voiceChangerModelCache && deps.now() - voiceChangerModelCache.at < 3_600_000) return voiceChangerModelCache.id;
+  const resp = await deps.fetch(`${API}/models`, { headers: { 'xi-api-key': apiKey() }, signal: AbortSignal.timeout(30_000) });
+  if (!resp.ok) await refused(resp, 'model list');
+  const models = await resp.json() as ElevenModel[];
+  const id = pickVoiceChangerModel(Array.isArray(models) ? models : []);
+  if (!id) throw new ImageGenError('ElevenLabs lists no model that can change a voice.');
+  voiceChangerModelCache = { id, at: deps.now() };
+  return id;
+}
+
+// ─── Estimates (ElevenLabs has no price before a run) ────────────────
+
+/** Rough credit rates. These are estimates, shown as estimates; the first
+ *  real runs show how close they are. One table so they are easy to correct. */
+export const ESTIMATE_RATES = {
+  /** Credits per character of text, Eleven v4. */
+  sayPerChar: 1,
+  /** Credits per minute of recording, voice changer. */
+  changePerMinute: 1000,
+  /** Credits per second of a sound effect with a set length. */
+  effectsPerSecond: 40,
+  /** Credits for a sound effect whose length ElevenLabs picks. */
+  effectsAuto: 200,
+};
+
+export interface ElevenEstimate {
+  engine: 'elevenlabs';
+  estimate: true;
+  credits: number;
+  /** What the estimate is worked out from, in plain words. */
+  basis: string;
+}
+
+export function estimateEleven(setup: SoundSetup, recordingSeconds?: number): ElevenEstimate {
+  if (setup.room === 'say') {
+    const chars = (setup.prompt ?? '').length;
+    return { engine: 'elevenlabs', estimate: true, credits: Math.ceil(chars * ESTIMATE_RATES.sayPerChar), basis: `${chars} character${chars === 1 ? '' : 's'}` };
+  }
+  if (setup.room === 'change') {
+    const secs = Math.max(0, Number(recordingSeconds) || 0);
+    return { engine: 'elevenlabs', estimate: true, credits: Math.ceil((secs / 60) * ESTIMATE_RATES.changePerMinute), basis: `${Math.round(secs)} second recording` };
+  }
+  if (setup.room === 'effects') {
+    if (setup.duration) {
+      return { engine: 'elevenlabs', estimate: true, credits: Math.ceil(setup.duration * ESTIMATE_RATES.effectsPerSecond), basis: `${setup.duration} second effect` };
+    }
+    return { engine: 'elevenlabs', estimate: true, credits: ESTIMATE_RATES.effectsAuto, basis: 'length picked by ElevenLabs' };
+  }
+  throw new ImageGenError('That room does not run on ElevenLabs.');
+}
+
+// ─── Runs ────────────────────────────────────────────────────────────
+
+async function fileSound(bytes: Buffer, setup: SoundSetup, label: string, model: string, start: number): Promise<GenerateResult> {
+  const filename = await soundStore()('.mp3', 'snd', bytes, {
+    createdAt: new Date().toISOString(),
+    prompt: label,
+    model,
+    backend: 'elevenlabs',
+    sound: { ...setup, part: 'audio' },
+  });
+  return {
+    filename,
+    path: join(GALLERY_DIR, filename),
+    backend: 'elevenlabs',
+    model,
+    mediaType: 'audio',
+    durationMs: deps.now() - start,
+    costUsd: 0,
+  };
+}
+
+/** Say it: one line in the chat's voice, on Eleven v4. */
+export async function makeSay(setup: SoundSetup): Promise<GenerateResult> {
+  const start = deps.now();
+  const line = setup.prompt ?? '';
+  if (!line.trim()) throw new ImageGenError('Type the line first.');
+  if (line.length > MAX_SAY_CHARS) throw new ImageGenError(`That is ${line.length} characters; ElevenLabs takes up to ${MAX_SAY_CHARS} at once.`);
+  const voiceId = chatVoiceId(setup.voice);
+  const resp = await deps.fetch(`${API}/text-to-speech/${encodeURIComponent(voiceId)}`, {
+    method: 'POST',
+    headers: { 'xi-api-key': apiKey(), 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+    body: JSON.stringify({ text: line, model_id: SAY_MODEL }),
+    signal: AbortSignal.timeout(300_000),
+  });
+  if (!resp.ok) await refused(resp, 'speech');
+  return fileSound(Buffer.from(await resp.arrayBuffer()), { ...setup, tool: SAY_MODEL }, line, SAY_MODEL, start);
+}
+
+const RECORDING_TYPES: Record<string, string> = {
+  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac',
+  '.ogg': 'audio/ogg', '.webm': 'audio/webm', '.mp4': 'audio/mp4',
+};
+
+/** Change it: her recording, in the chat's voice. */
+export async function makeChange(setup: SoundSetup): Promise<GenerateResult> {
+  const start = deps.now();
+  if (!setup.recording) throw new ImageGenError('Upload a recording first.');
+  const voiceId = chatVoiceId(setup.voice);
+  const model = await voiceChangerModel();
+  const rec = await deps.readRecording(setup.recording);
+  const form = new FormData();
+  form.append('audio', new Blob([new Uint8Array(rec.bytes)], { type: RECORDING_TYPES[extname(rec.filename).toLowerCase()] ?? 'application/octet-stream' }), rec.filename);
+  form.append('model_id', model);
+  const resp = await deps.fetch(`${API}/speech-to-speech/${encodeURIComponent(voiceId)}`, {
+    method: 'POST',
+    headers: { 'xi-api-key': apiKey(), Accept: 'audio/mpeg' },
+    body: form,
+    signal: AbortSignal.timeout(300_000),
+  });
+  if (!resp.ok) await refused(resp, 'voice changer');
+  const label = `${setup.voice ? setup.voice.charAt(0).toUpperCase() + setup.voice.slice(1) : 'Changed'} voice`;
+  return fileSound(Buffer.from(await resp.arrayBuffer()), { ...setup, tool: model }, label, model, start);
+}
+
+/** Effects with the switch on ElevenLabs. */
+export async function makeElevenEffect(setup: SoundSetup): Promise<GenerateResult> {
+  const start = deps.now();
+  const words = setup.prompt ?? '';
+  if (!words.trim()) throw new ImageGenError('Say what the sound is first.');
+  const body: Record<string, unknown> = { text: words };
+  if (setup.duration) body.duration_seconds = Math.max(0.5, setup.duration);
+  const resp = await deps.fetch(`${API}/sound-generation`, {
+    method: 'POST',
+    headers: { 'xi-api-key': apiKey(), 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(300_000),
+  });
+  if (!resp.ok) await refused(resp, 'sound effect');
+  return fileSound(Buffer.from(await resp.arrayBuffer()), { ...setup, tool: 'sound-generation' }, words, 'sound-generation', start);
+}

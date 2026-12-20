@@ -1,0 +1,167 @@
+// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
+import { afterEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  SAY_MODEL,
+  chatVoiceId,
+  estimateEleven,
+  listStudioVoices,
+  makeChange,
+  makeElevenEffect,
+  makeSay,
+  pickVoiceChangerModel,
+  setElevenDeps,
+  voiceChangerModel,
+} from './studio-sound-elevenlabs.js';
+import { setSoundDeps } from './studio-sound.js';
+import type { GalleryMeta } from './image-gen.js';
+
+// Every ElevenLabs call here is fake: no key leaves the machine, nothing is charged.
+
+afterEach(() => { setElevenDeps(null); setSoundDeps(null); });
+
+const ENV = { ELEVENLABS_VOICE_ID_SAINT: 'saint-id', ELEVENLABS_VOICE_ID_TYSON: 'tyson-id', ELEVENLABS_VOICE_ID: 'default-id' };
+
+function capture() {
+  const stored: Array<{ ending: string; prefix: string; bytes: string; meta: GalleryMeta }> = [];
+  setSoundDeps({ store: async (ending, prefix, bytes, meta) => { stored.push({ ending, prefix, bytes: bytes.toString(), meta }); return `snd_1${ending}`; } });
+  return stored;
+}
+
+describe('voices', () => {
+  it('Saint and Tyson come first, then anyone else with a chat voice ID', () => {
+    setElevenDeps({ env: () => ({ ...ENV, ELEVENLABS_VOICE_ID_KAY: 'kay-id' }) });
+    assert.deepEqual(listStudioVoices(), [
+      { id: 'saint', name: 'Saint', ready: true },
+      { id: 'tyson', name: 'Tyson', ready: true },
+      { id: 'kay', name: 'Kay', ready: true },
+    ]);
+  });
+
+  it('a missing voice shows as not set up, and never borrows the default voice', () => {
+    setElevenDeps({ env: () => ({ ELEVENLABS_VOICE_ID_SAINT: 'saint-id', ELEVENLABS_VOICE_ID: 'default-id' }) });
+    assert.deepEqual(listStudioVoices().map((v) => [v.id, v.ready]), [['saint', true], ['tyson', false]]);
+    assert.equal(chatVoiceId('saint'), 'saint-id');
+    assert.throws(() => chatVoiceId('tyson'), /Tyson's voice is not set up yet/);
+  });
+});
+
+describe('voice changer model', () => {
+  it('picks a model that can change a voice, the named voice changer first, newest first', () => {
+    assert.equal(pickVoiceChangerModel([
+      { model_id: 'eleven_v4', can_do_voice_conversion: false },
+      { model_id: 'eleven_english_sts_v2', can_do_voice_conversion: true },
+      { model_id: 'eleven_multilingual_sts_v2', can_do_voice_conversion: true },
+      { model_id: 'eleven_voice_changer_v2', can_do_voice_conversion: true },
+    ]), 'eleven_voice_changer_v2');
+    assert.equal(pickVoiceChangerModel([
+      { model_id: 'eleven_english_sts_v2', can_do_voice_conversion: true },
+      { model_id: 'eleven_multilingual_sts_v2', can_do_voice_conversion: true },
+    ]), 'eleven_multilingual_sts_v2');
+    assert.equal(pickVoiceChangerModel([{ model_id: 'eleven_v4' }]), null);
+  });
+
+  it('reads the list from ElevenLabs once an hour', async () => {
+    let reads = 0;
+    let t = 0;
+    setElevenDeps({
+      key: () => 'k',
+      now: () => t,
+      fetch: (async (url: string) => {
+        reads++;
+        assert.equal(String(url), 'https://api.elevenlabs.io/v1/models');
+        return Response.json([{ model_id: 'eleven_voice_changer_v2', can_do_voice_conversion: true }]);
+      }) as typeof fetch,
+    });
+    assert.equal(await voiceChangerModel(), 'eleven_voice_changer_v2');
+    t = 1000;
+    await voiceChangerModel();
+    assert.equal(reads, 1);
+    t = 3_700_000;
+    await voiceChangerModel();
+    assert.equal(reads, 2);
+  });
+});
+
+describe('estimates', () => {
+  it('are worked out from the characters, the recording length, or the effect length', () => {
+    assert.deepEqual(estimateEleven({ room: 'say', engine: 'elevenlabs', prompt: 'hello' }), { engine: 'elevenlabs', estimate: true, credits: 5, basis: '5 characters' });
+    assert.equal(estimateEleven({ room: 'change', engine: 'elevenlabs' }, 30).credits, 500);
+    assert.equal(estimateEleven({ room: 'effects', engine: 'elevenlabs', prompt: 'x', duration: 2 }).credits, 80);
+    assert.equal(estimateEleven({ room: 'effects', engine: 'elevenlabs', prompt: 'x' }).basis, 'length picked by ElevenLabs');
+  });
+});
+
+describe('makeSay', () => {
+  it('speaks the line in the chat voice on Eleven v4 and files it', async () => {
+    const stored = capture();
+    let sent: { url: string; body: Record<string, unknown>; key: string } | null = null;
+    setElevenDeps({
+      key: () => 'secret-key',
+      env: () => ENV,
+      fetch: (async (url: string, init: RequestInit) => {
+        sent = { url: String(url), body: JSON.parse(String(init.body)), key: (init.headers as Record<string, string>)['xi-api-key'] };
+        return new Response('mp3-bytes', { status: 200 });
+      }) as typeof fetch,
+    });
+    const result = await makeSay({ room: 'say', engine: 'elevenlabs', prompt: 'hey gorgeous', voice: 'tyson' });
+    assert.deepEqual(sent, { url: 'https://api.elevenlabs.io/v1/text-to-speech/tyson-id', body: { text: 'hey gorgeous', model_id: SAY_MODEL }, key: 'secret-key' });
+    assert.equal(SAY_MODEL, 'eleven_v4');
+    assert.equal(result.filename, 'snd_1.mp3');
+    assert.equal(result.backend, 'elevenlabs');
+    assert.equal(stored[0].bytes, 'mp3-bytes');
+    assert.deepEqual(stored[0].meta.sound, { room: 'say', engine: 'elevenlabs', prompt: 'hey gorgeous', voice: 'tyson', tool: 'eleven_v4', part: 'audio' });
+  });
+
+  it('refuses plainly: no key, no voice, too long, or ElevenLabs says no', async () => {
+    setElevenDeps({ key: () => undefined, env: () => ENV });
+    await assert.rejects(makeSay({ room: 'say', engine: 'elevenlabs', prompt: 'x', voice: 'saint' }), /ElevenLabs key is not set/);
+    setElevenDeps({ key: () => 'k', env: () => ({}) });
+    await assert.rejects(makeSay({ room: 'say', engine: 'elevenlabs', prompt: 'x', voice: 'saint' }), /Saint's voice is not set up yet/);
+    setElevenDeps({ key: () => 'k', env: () => ENV });
+    await assert.rejects(makeSay({ room: 'say', engine: 'elevenlabs', prompt: 'x'.repeat(5001), voice: 'saint' }), /5001 characters/);
+    setElevenDeps({ key: () => 'k', env: () => ENV, fetch: (async () => Response.json({ detail: { message: 'quota exceeded' } }, { status: 401 })) as typeof fetch });
+    await assert.rejects(makeSay({ room: 'say', engine: 'elevenlabs', prompt: 'x', voice: 'saint' }), /ElevenLabs speech failed \(401\): quota exceeded/);
+  });
+});
+
+describe('makeChange', () => {
+  it('sends her recording with the listed voice changer model', async () => {
+    const stored = capture();
+    const urls: string[] = [];
+    let model: unknown = null;
+    setElevenDeps({
+      key: () => 'k',
+      env: () => ENV,
+      readRecording: async (name) => ({ bytes: Buffer.from('rec'), filename: name }),
+      fetch: (async (url: string, init?: RequestInit) => {
+        urls.push(String(url));
+        if (String(url).endsWith('/models')) return Response.json([{ model_id: 'eleven_voice_changer_v2', can_do_voice_conversion: true }]);
+        model = (init!.body as FormData).get('model_id');
+        return new Response('changed', { status: 200 });
+      }) as typeof fetch,
+    });
+    const result = await makeChange({ room: 'change', engine: 'elevenlabs', recording: 'r1-memo.m4a', voice: 'saint' });
+    assert.deepEqual(urls, ['https://api.elevenlabs.io/v1/models', 'https://api.elevenlabs.io/v1/speech-to-speech/saint-id']);
+    assert.equal(model, 'eleven_voice_changer_v2');
+    assert.equal(result.mediaType, 'audio');
+    assert.equal(stored[0].meta.sound?.recording, 'r1-memo.m4a');
+  });
+});
+
+describe('makeElevenEffect', () => {
+  it('sends the words and the length when she set one', async () => {
+    capture();
+    let body: Record<string, unknown> | null = null;
+    setElevenDeps({
+      key: () => 'k',
+      fetch: (async (url: string, init: RequestInit) => {
+        assert.equal(String(url), 'https://api.elevenlabs.io/v1/sound-generation');
+        body = JSON.parse(String(init.body));
+        return new Response('fx', { status: 200 });
+      }) as typeof fetch,
+    });
+    await makeElevenEffect({ room: 'effects', engine: 'elevenlabs', prompt: 'door slam', duration: 3 });
+    assert.deepEqual(body, { text: 'door slam', duration_seconds: 3 });
+  });
+});
