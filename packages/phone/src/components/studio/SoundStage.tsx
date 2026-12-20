@@ -14,6 +14,7 @@ import { ACCENT_TEXT_COLOR_BY_THEME } from './constants';
 import { filterGallery, galleryItemToImage } from './gallery-utils';
 import { soundJobsInQueue, type QueuedSoundJob } from './sound';
 import type { GeneratedImage } from './types';
+import { SoundWave } from './SoundWave';
 
 const ROOM_NAMES: Record<string, string> = {
   song: 'Song', music: 'Music', effects: 'Sound effect', video: 'Video sound', say: 'Voice line', change: 'Changed voice',
@@ -32,6 +33,7 @@ export function SoundStage({ colors, themeMode, kick, onDownload, onReuse, onOpe
   const [queue, setQueue] = useState<QueuedSoundJob[]>([]);
   const [playing, setPlaying] = useState<GeneratedImage | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [media, setMedia] = useState<HTMLMediaElement | null>(null);
 
   const loadRecent = useCallback(async (selectNewest: boolean) => {
     try {
@@ -98,12 +100,17 @@ export function SoundStage({ colors, themeMode, kick, onDownload, onReuse, onOpe
             </div>
             {playing.mediaType === 'video'
               ? <video key={playing.id} src={playing.src} className="w-full rounded-xl" controls playsInline />
-              : <audio key={playing.id} src={playing.src} className="w-full" controls />}
+              : (
+                <>
+                  <div className="px-1"><SoundWave colors={colors} seed={playing.id} media={media} /></div>
+                  <audio key={playing.id} ref={setMedia} src={playing.src} className="w-full" controls />
+                </>
+              )}
           </div>
         ) : (
-          <div className={cn('py-10 text-center', colors.textMuted)}>
-            <Music2 className="mx-auto mb-2 h-10 w-10 opacity-30" />
-            <p className="text-sm">{loaded ? 'Your sounds will play here' : 'Loading…'}</p>
+          <div className={cn('px-6 py-8 text-center', colors.textMuted)}>
+            <SoundWave colors={colors} seed="empty-player" />
+            <p className="mt-3 text-sm">{loaded ? 'Your sounds will play here' : 'Loading…'}</p>
           </div>
         )}
       </section>
