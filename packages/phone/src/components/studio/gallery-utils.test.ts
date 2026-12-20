@@ -61,3 +61,12 @@ test('the Visual, Sound and All chips cut the same one list, folders included', 
   assert.equal(filterGallery(mixed, '', '', 'all').length, 5);
   assert.deepEqual(filterGallery(mixed, 'beach', '', 'sound').map((i) => i.id), ['scored.mp4', 'mix.mp3']);
 });
+
+test('a video\'s separate tracks never show as tiles', () => {
+  const items = [
+    galleryItemToImage({ filename: 'vid_1.mp4', mediaType: 'video', sound: { room: 'video', engine: 'openart', part: 'video', run: 'r' } }),
+    galleryItemToImage({ filename: 'snd_2.mp3', mediaType: 'audio', sound: { room: 'video', engine: 'openart', part: 'track', track: 'Music', run: 'r' } }),
+  ];
+  assert.deepEqual(filterGallery(items, '', '', 'all').map((i) => i.id), ['vid_1.mp4']);
+  assert.deepEqual(filterGallery(items, '', '', 'sound').map((i) => i.id), ['vid_1.mp4']);
+});

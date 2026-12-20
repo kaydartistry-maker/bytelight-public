@@ -21,7 +21,11 @@ export interface SoundSetup {
   sfxPrompt?: string;
   voice?: string;
   recording?: string;
-  part?: 'video' | 'audio';
+  part?: 'video' | 'audio' | 'track';
+  /** A separate track's name: Music, Effects, Speech, or Track. */
+  track?: string;
+  /** Ties the files of one Video Audio run together. */
+  run?: string;
   /** What the provider says the run really cost, in its credits. */
   charged?: number;
   /** OpenArt file type, when not mp3. */
@@ -311,4 +315,12 @@ export function activeTool(room: Exclude<SoundRoomTab, 'gallery'>, form: Pick<So
   if (room === 'voices') return form.voiceMode === 'change' ? 'change' : 'say';
   if (room === 'video') return `video-${form.videoKind}` as SoundToolKey;
   return room;
+}
+
+/** A take's separate tracks (music, effects, speech): the files of the same
+ *  Video Audio run that were kept for its Tracks drawer. */
+export function tracksFor<T extends { id: string; sound?: SoundSetup }>(take: T | null | undefined, items: T[]): T[] {
+  const run = take?.sound?.run;
+  if (!run || take?.sound?.part === 'track') return [];
+  return items.filter((i) => i.sound?.part === 'track' && i.sound.run === run);
 }

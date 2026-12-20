@@ -1,7 +1,7 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeTool, buildSoundSetup, EXTRA_DEFAULTS, roomForWorkspace, SOUND_WORKSPACES, WORKSPACE_TOOLS, workspaceFor, gallerySides, loadStudioSide, priceKind, priceLine, saveStudioSide, settingsChips, soundTabFor, takeCaption, type SoundForm } from './sound';
+import { activeTool, buildSoundSetup, EXTRA_DEFAULTS, roomForWorkspace, SOUND_WORKSPACES, WORKSPACE_TOOLS, workspaceFor, gallerySides, loadStudioSide, priceKind, priceLine, saveStudioSide, settingsChips, soundTabFor, takeCaption, tracksFor, type SoundForm, type SoundSetup } from './sound';
 
 const form = (patch: Partial<SoundForm> = {}): SoundForm => ({
   prompt: '', lyrics: '', sfxPrompt: '', duration: null, variants: 1, engine: 'openart',
@@ -196,5 +196,20 @@ describe('the settings that came out of hiding', () => {
     assert.deepEqual(settingsChips('effects', form({ engine: 'elevenlabs', loop: true, influence: 0.6 }), '5 s', false), ['5 s', 'Loop', 'Follows words 0.6']);
     assert.deepEqual(settingsChips('voices', form({ voiceMode: 'change', changeMode: 'singing', pitch: -3, denoise: true }), null, false), ['Singing', 'Pitch -3', 'Noise removed']);
     assert.deepEqual(settingsChips('video', form({ videoKind: 'music', keepSpeech: false, format: 'wav' }), null, true), ['1 take', 'WAV', 'No speech']);
+  });
+});
+
+describe('a take\'s Tracks drawer', () => {
+  it('finds the separate tracks of the same run, and nothing for other takes', () => {
+    const take = { id: 'vid_1.mp4', sound: { room: 'video' as const, engine: 'openart' as const, part: 'video' as const, run: 'run_a' } };
+    const items = [
+      take,
+      { id: 'snd_2.mp3', sound: { room: 'video' as const, engine: 'openart' as const, part: 'audio' as const, run: 'run_a' } },
+      { id: 'snd_3.mp3', sound: { room: 'video' as const, engine: 'openart' as const, part: 'track' as const, track: 'Music', run: 'run_a' } },
+      { id: 'snd_4.mp3', sound: { room: 'video' as const, engine: 'openart' as const, part: 'track' as const, track: 'Music', run: 'run_b' } },
+    ];
+    assert.deepEqual(tracksFor(take, items).map((i) => i.id), ['snd_3.mp3']);
+    assert.deepEqual(tracksFor<{ id: string; sound?: SoundSetup }>({ id: 'x', sound: { room: 'song', engine: 'openart' } }, items), []);
+    assert.deepEqual(tracksFor(null, items), []);
   });
 });

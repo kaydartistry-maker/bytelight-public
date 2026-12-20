@@ -135,28 +135,31 @@ describe('uploadGalleryVideo', () => {
 });
 
 describe('pickVideoKeepers', () => {
-  it('keeps every finished video and the combined sound, never the separate tracks', () => {
+  it('keeps every finished video and the combined sound, and the separate tracks for the drawer', () => {
     const got = pickVideoKeepers([
       { url: 'https://cdn/out.mp4' },
       { url: 'https://cdn/a.mp3', name: 'Combined audio' },
       { url: 'https://cdn/b.mp3', name: 'Music' },
       { url: 'https://cdn/c.mp3', name: 'SFX' },
+      { url: 'https://cdn/d.mp3', name: 'Speech' },
     ]);
     assert.deepEqual(got.videos.map((r) => r.url), ['https://cdn/out.mp4']);
     assert.deepEqual(got.mixes.map((r) => r.url), ['https://cdn/a.mp3']);
+    assert.deepEqual(got.tracks.map((t) => t.role), ['Music', 'Effects', 'Speech']);
     assert.equal(got.note, undefined);
   });
 
-  it('one unnamed sound file is the combined one; several unnamed ones are left out and said so', () => {
-    assert.equal(pickVideoKeepers([{ url: 'https://cdn/o.mp4' }, { url: 'https://cdn/x.mp3' }]).mixes.length, 1);
+  it('one unnamed sound file is the combined one; several unnamed ones all go to the drawer, and that is said', () => {
+    const one = pickVideoKeepers([{ url: 'https://cdn/o.mp4' }, { url: 'https://cdn/x.mp3' }]);
+    assert.deepEqual([one.mixes.length, one.tracks.length], [1, 0]);
     const many = pickVideoKeepers([{ url: 'https://cdn/o.mp4' }, { url: 'https://cdn/x.mp3' }, { url: 'https://cdn/y.mp3' }]);
-    assert.equal(many.mixes.length, 0);
-    assert.match(many.note!, /2 sound tracks without saying which is the combined one/);
+    assert.deepEqual([many.mixes.length, many.tracks.map((t) => t.role)], [0, ['Track', 'Track']]);
+    assert.match(many.note!, /2 sound tracks without saying which is the combined one, so all of them are in the take's Tracks drawer/);
   });
 });
 
 describe('makeVideoSound', () => {
-  it('files the scored video and its combined sound in the source video\'s folder', async () => {
+  it('files the scored video, its combined sound and its tracks in the source video\'s folder', async () => {
     const log: Array<[string, Record<string, unknown>]> = [];
     const stored: Array<{ ending: string; prefix: string; meta: GalleryMeta }> = [];
     setSoundDeps({
@@ -177,10 +180,15 @@ describe('makeVideoSound', () => {
     assert.equal(result.filename, 'vid_1.mp4');
     assert.deepEqual(result.extraFiles, ['snd_2.mp3']);
     assert.equal(result.mediaType, 'video');
-    assert.deepEqual(stored.map((s) => [s.prefix, s.meta.folderId, s.meta.sound?.part, s.meta.sound?.sourceVideo]), [
-      ['vid', 'folder_beach', 'video', 'walk.mp4'],
-      ['snd', 'folder_beach', 'audio', 'walk.mp4'],
+    assert.deepEqual(stored.map((s) => [s.prefix, s.meta.folderId, s.meta.sound?.part, s.meta.sound?.track, s.meta.sound?.sourceVideo]), [
+      ['vid', 'folder_beach', 'video', undefined, 'walk.mp4'],
+      ['snd', 'folder_beach', 'audio', undefined, 'walk.mp4'],
+      ['snd', 'folder_beach', 'track', 'Music', 'walk.mp4'],
     ]);
+    // One run id ties the take to its track, and the track is not a job output.
+    const runs = new Set(stored.map((s) => s.meta.sound?.run));
+    assert.equal(runs.size, 1);
+    assert.match([...runs][0]!, /^run_/);
   });
 });
 

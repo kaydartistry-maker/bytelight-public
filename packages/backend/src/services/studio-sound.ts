@@ -310,7 +310,7 @@ export async function saveSoundFile(
   kind: 'audio' | 'video',
   setup: SoundSetup,
   label: string,
-  extra: { folderId?: string } = {},
+  extra: { folderId?: string; track?: string } = {},
 ): Promise<string> {
   const resp = await deps.fetch(res.url!, { signal: AbortSignal.timeout(300_000) });
   if (!resp.ok) throw new ImageGenError(`Could not download the OpenArt result (${resp.status}).`);
@@ -321,7 +321,7 @@ export async function saveSoundFile(
     model: setup.tool,
     backend: setup.engine,
     ...(extra.folderId ? { folderId: extra.folderId } : {}),
-    sound: { ...setup, part: kind },
+    sound: extra.track ? { ...setup, part: 'track', track: extra.track } : { ...setup, part: kind },
   });
 }
 
@@ -447,22 +447,36 @@ export function openartVideoCall(setup: SoundSetup, video: Record<string, unknow
   return { tool, params };
 }
 
-/** Of what a video tool hands back, the files she keeps: every finished
- *  video, and the combined sound (never the separate music, effects or
- *  speech tracks). When OpenArt does not name its tracks, one sound file is
- *  the combined one; several unnamed ones are left out and said so. */
-export function pickVideoKeepers(resources: OpenArtResource[]): { videos: OpenArtResource[]; mixes: OpenArtResource[]; note?: string } {
+/** The name a separate track goes by, from what OpenArt calls it. */
+export function trackRole(words: string): string {
+  if (/\b(sfx|effects?|foley)\b/i.test(words)) return 'Effects';
+  if (/\b(speech|dialog(ue)?|voice|vocals?)\b/i.test(words)) return 'Speech';
+  if (/\bmusic\b/i.test(words)) return 'Music';
+  return 'Track';
+}
+
+/** Of what a video tool hands back: every finished video, the combined
+ *  sound, and the separate tracks (music, effects, speech), which are kept
+ *  in the take's Tracks drawer rather than as tiles of their own. When
+ *  OpenArt does not name its tracks, one sound file is the combined one;
+ *  several unnamed ones all go to the drawer, and that is said. */
+export function pickVideoKeepers(resources: OpenArtResource[]): {
+  videos: OpenArtResource[]; mixes: OpenArtResource[]; tracks: Array<{ res: OpenArtResource; role: string }>; note?: string;
+} {
   const videos = resources.filter((r) => resourceKind(r) === 'video');
   const audio = resources.filter((r) => resourceKind(r) !== 'video');
   const words = (r: OpenArtResource) => `${r.name ?? ''} ${r.label ?? ''} ${r.role ?? ''} ${r.kind ?? ''}`;
-  const named = audio.filter((r) => /\b(mix|combined|full)\b/i.test(words(r)));
-  if (named.length) return { videos, mixes: named };
-  if (audio.length === 1) return { videos, mixes: audio };
-  if (!audio.length) return { videos, mixes: [] };
+  const isMix = (r: OpenArtResource) => /\b(mix|combined|full)\b/i.test(words(r));
+  const named = audio.filter(isMix);
+  if (named.length) {
+    return { videos, mixes: named, tracks: audio.filter((r) => !isMix(r)).map((res) => ({ res, role: trackRole(words(res)) })) };
+  }
+  if (audio.length <= 1) return { videos, mixes: audio, tracks: [] };
   return {
     videos,
     mixes: [],
-    note: `OpenArt sent ${audio.length} sound tracks without saying which is the combined one, so only the video was kept.`,
+    tracks: audio.map((res) => ({ res, role: trackRole(words(res)) })),
+    note: `OpenArt sent ${audio.length} sound tracks without saying which is the combined one, so all of them are in the take's Tracks drawer.`,
   };
 }
 
@@ -475,11 +489,14 @@ export async function makeVideoSound(setup: SoundSetup): Promise<GenerateResult>
   const { tool, params } = openartVideoCall(setup, ref);
   const full: SoundSetup = { ...setup, tool, variants: Number(params.variants) };
   const resources = await runOpenArtAudioTool(tool, params);
-  const { videos, mixes, note } = pickVideoKeepers(resources);
+  const { videos, mixes, tracks, note } = pickVideoKeepers(resources);
   const label = soundLabel(full);
+  const run: SoundSetup = { ...full, run: `run_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` };
   const files: string[] = [];
-  for (const res of videos) files.push(await saveSoundFile(res, 'video', full, label, { folderId }));
-  for (const res of mixes) files.push(await saveSoundFile(res, 'audio', full, label, { folderId }));
+  for (const res of videos) files.push(await saveSoundFile(res, 'video', run, label, { folderId }));
+  for (const res of mixes) files.push(await saveSoundFile(res, 'audio', run, label, { folderId }));
+  // Separate tracks stay out of the job's outputs; the take's drawer finds them by run.
+  for (const t of tracks) await saveSoundFile(t.res, 'audio', run, `${label} · ${t.role}`, { folderId, track: t.role });
   if (!files.length) throw new ImageGenError('OpenArt finished but sent back no video or sound to keep.');
   return {
     filename: files[0],

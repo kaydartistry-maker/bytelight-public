@@ -5,14 +5,14 @@
 // same gallery as everything else in Studio.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronRight, Copy, Download, Loader2, Music2, Volume2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Copy, Download, Layers, Loader2, Music2, Volume2 } from 'lucide-react';
 import { apiFetch } from '../../bytelight';
 import { cn } from '../../lib/utils';
 import type { ThemeColors } from '../../lib/theme';
 import type { ThemeMode } from '../../types';
 import { ACCENT_TEXT_COLOR_BY_THEME } from './constants';
 import { filterGallery, galleryItemToImage } from './gallery-utils';
-import { soundJobsInQueue, takeCaption, type QueuedSoundJob } from './sound';
+import { soundJobsInQueue, takeCaption, tracksFor, type QueuedSoundJob } from './sound';
 import type { GeneratedImage } from './types';
 import { SoundWave } from './SoundWave';
 import { BLANK_POSTER, VideoThumb } from './VideoThumb';
@@ -31,6 +31,8 @@ export function SoundStage({ colors, themeMode, kick, onDownload, onReuse, onOpe
   onOpenGallery: () => void;
 }) {
   const [recent, setRecent] = useState<GeneratedImage[]>([]);
+  const [allItems, setAllItems] = useState<GeneratedImage[]>([]);
+  const [tracksOpen, setTracksOpen] = useState(false);
   const [queue, setQueue] = useState<QueuedSoundJob[]>([]);
   const [playing, setPlaying] = useState<GeneratedImage | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -41,7 +43,9 @@ export function SoundStage({ colors, themeMode, kick, onDownload, onReuse, onOpe
       const r = await apiFetch('/api/studio/gallery');
       if (!r.ok) return;
       const d = await r.json();
-      const items = filterGallery(Array.isArray(d.items) ? d.items.map(galleryItemToImage) : [], '', '', 'sound').slice(0, 30);
+      const all: GeneratedImage[] = Array.isArray(d.items) ? d.items.map(galleryItemToImage) : [];
+      setAllItems(all);
+      const items = filterGallery(all, '', '', 'sound').slice(0, 30);
       setRecent(items);
       setPlaying((cur) => (selectNewest || !cur ? items[0] ?? null : items.find((i) => i.id === cur.id) ?? items[0] ?? null));
     } catch { /* the rail stays as it was */ } finally {
@@ -76,6 +80,8 @@ export function SoundStage({ colors, themeMode, kick, onDownload, onReuse, onOpe
     return () => { alive = false; if (timer) window.clearTimeout(timer); };
   }, [kick, loadRecent]);
 
+  const tracks = useMemo(() => tracksFor(playing, allItems), [playing, allItems]);
+  useEffect(() => { setTracksOpen(false); }, [playing?.id]);
   const caption = useMemo(() => (playing ? takeCaption(playing.sound, playing.backend, ROOM_NAMES[playing.sound?.room ?? ''] ?? 'Sound') : ''), [playing]);
   const iconBtn = 'p-1.5 rounded-full transition-colors';
   const accent = { backgroundColor: colors.accent, color: ACCENT_TEXT_COLOR_BY_THEME[themeMode] };
@@ -107,6 +113,29 @@ export function SoundStage({ colors, themeMode, kick, onDownload, onReuse, onOpe
                   <audio key={playing.id} ref={setMedia} src={playing.src} className="w-full" controls />
                 </>
               )}
+            {tracks.length > 0 && (
+              <div className={cn('rounded-2xl border', colors.panelBorder)}>
+                <button type="button" onClick={() => setTracksOpen((o) => !o)} aria-expanded={tracksOpen}
+                  className={cn('flex w-full items-center gap-2 px-3 py-2 text-xs font-semibold', colors.textMain)}>
+                  <Layers className="h-4 w-4" style={{ color: colors.accent }} />
+                  <span className="flex-1 text-left">Tracks ({tracks.length})</span>
+                  <ChevronDown className={cn('h-4 w-4 transition-transform', tracksOpen && 'rotate-180')} />
+                </button>
+                {tracksOpen && (
+                  <div className="space-y-2 px-3 pb-3">
+                    {tracks.map((t) => (
+                      <div key={t.id} className="space-y-1">
+                        <div className="flex items-center justify-between">
+                          <span className={cn('text-[11px] font-medium uppercase tracking-wide', colors.textMuted)}>{t.sound?.track ?? 'Track'}</span>
+                          <button type="button" onClick={() => onDownload(t)} className={iconBtn} style={accent} aria-label={`Download the ${t.sound?.track ?? 'track'}`}><Download className="h-3.5 w-3.5" /></button>
+                        </div>
+                        <audio src={t.src} className="h-9 w-full" controls preload="none" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         ) : (
           <div className={cn('px-6 py-8 text-center', colors.textMuted)}>

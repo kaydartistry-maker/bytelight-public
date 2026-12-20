@@ -45,7 +45,9 @@ export function filterGallery(
   side: StudioSide | 'all' = 'all',
 ): GeneratedImage[] {
   return items.filter((image) =>
-    (side === 'all' || gallerySides(image).includes(side))
+    // A video's separate tracks live in its take's Tracks drawer, not as tiles.
+    image.sound?.part !== 'track'
+    && (side === 'all' || gallerySides(image).includes(side))
     && (!folderId || image.folderId === folderId)
     && (!subject || (image.references ?? []).includes(subject)));
 }

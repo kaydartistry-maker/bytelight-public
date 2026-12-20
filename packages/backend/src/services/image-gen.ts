@@ -362,8 +362,13 @@ export interface SoundSetup {
   voice?: string;
   /** Change it: the staged recording it started from. */
   recording?: string;
-  /** Which file of a run this is: the video with its new sound, or the sound alone. */
-  part?: 'video' | 'audio';
+  /** Which file of a run this is: the video with its new sound, the sound
+   *  alone, or one separate track (music, effects, speech) kept beside them. */
+  part?: 'video' | 'audio' | 'track';
+  /** A separate track's name: Music, Effects, Speech, or Track. */
+  track?: string;
+  /** Ties the files of one Video Audio run together, so a take finds its tracks. */
+  run?: string;
   /** What the provider says the run really cost, in its credits (ElevenLabs'
    *  character-cost header). Absent when the provider didn't say. */
   charged?: number;
