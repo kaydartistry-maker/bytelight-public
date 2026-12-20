@@ -335,10 +335,40 @@ export interface GalleryMeta {
   /** Set on everything the Sound side made: which room and the settings it
    *  ran with, so Use prompt / Reuse setup can open that room again. */
   sound?: SoundSetup;
+  /** Audio Lab: words written out from this file (Speech to text) or timed
+   *  to it (Time lyrics), kept with the file they came from. */
+  words?: SoundWordsSet;
 }
 
-/** The Sound side's rooms. Say it and Change it both live in Voices. */
-export type SoundRoom = 'song' | 'music' | 'effects' | 'video' | 'say' | 'change';
+/** The Sound side's rooms. Say it and Change it live in Voices; clean,
+ *  split, transcribe and align are Audio Lab's tools. */
+export type SoundRoom = 'song' | 'music' | 'effects' | 'video' | 'say' | 'change'
+  | 'clean' | 'split' | 'transcribe' | 'align';
+
+/** One word with its time in the file, in seconds. */
+export interface SoundWord {
+  text: string;
+  start: number;
+  end: number;
+  /** Speech to text: who said it (Speaker 1, Speaker 2...). */
+  speaker?: string;
+}
+
+/** What Audio Lab wrote out or timed for one file. */
+export interface SoundWords {
+  text: string;
+  words: SoundWord[];
+  /** The ElevenLabs model that did it. */
+  model: string;
+  at: string;
+  /** What ElevenLabs says it really cost, in its credits. */
+  charged?: number;
+}
+
+export interface SoundWordsSet {
+  speech?: SoundWords;
+  lyrics?: SoundWords;
+}
 
 /** How one Sound result was made. */
 export interface SoundSetup {
@@ -385,8 +415,13 @@ export interface SoundSetup {
   /** Change it: remove background noise first. */
   denoise?: boolean;
   /** Video tools: false drops the video's own speech. */
-  keepSpeech?: boolean;  /** ElevenLabs Music: the section plan she previewed (and maybe edited). */
+  keepSpeech?: boolean;
+  /** ElevenLabs Music: the section plan she previewed (and maybe edited). */
   plan?: MusicPlan;
+  /** Audio Lab: the Library file it works on (a sound or a video). */
+  source?: string;
+  /** Audio Lab, Split a song: how many parts. */
+  stems?: 2 | 6;
 }
 
 /** ElevenLabs Music's composition plan: the song's sections, with their
@@ -520,6 +555,17 @@ export async function spellRenders(): Promise<Map<string, Array<{ filename: stri
   return out;
 }
 
+/** Adds Audio Lab's words to a file's card, keeping everything else on it. */
+export async function addGalleryWords(filename: string, kind: keyof SoundWordsSet, words: SoundWords): Promise<void> {
+  await withGalleryIndexLock(async () => {
+    const idx = await readGalleryIndex();
+    const name = basename(filename);
+    const meta = idx[name] ?? {};
+    idx[name] = { ...meta, words: { ...meta.words, [kind]: words } };
+    await writeGalleryIndex(idx);
+  });
+}
+
 export async function recordGalleryMeta(filename: string, meta: GalleryMeta): Promise<void> {
   console.log(`[recordGalleryMeta] ${filename}: prompt=${meta.prompt?.slice(0, 50) || 'NONE'}`);
   await withGalleryIndexLock(async () => {
@@ -548,6 +594,7 @@ export interface GalleryItem {
   sourcePrompt?: string;
   styleId?: string;
   sound?: SoundSetup;
+  words?: SoundWordsSet;
 }
 
 export async function listGallery(limit = 2000): Promise<GalleryItem[]> {
@@ -578,6 +625,7 @@ export async function listGallery(limit = 2000): Promise<GalleryItem[]> {
         sourcePrompt: meta.sourcePrompt,
         styleId: meta.styleId,
         sound: meta.sound,
+        words: meta.words,
       };
     }),
   );

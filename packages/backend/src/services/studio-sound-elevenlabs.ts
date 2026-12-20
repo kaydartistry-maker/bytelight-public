@@ -78,6 +78,23 @@ export function setElevenDeps(next: Partial<ElevenDeps> | null): void {
   voiceChangerModelCache = null;
 }
 
+/** For Audio Lab: one ElevenLabs request with the house key, through the
+ *  same test seam as the rest of this file. */
+export async function elevenRequest(path: string, init: RequestInit, what: string): Promise<Response> {
+  const resp = await deps.fetch(`${API}${path}`, { ...init, headers: { 'xi-api-key': apiKey(), ...(init.headers ?? {}) } });
+  if (!resp.ok) await refused(resp, what);
+  return resp;
+}
+
+/** For Audio Lab: a staged upload's bytes (the same staging Change it uses). */
+export function readStagedUpload(name: string): Promise<{ bytes: Buffer; filename: string }> {
+  return deps.readRecording(name);
+}
+
+export function elevenNow(): number {
+  return deps.now();
+}
+
 function apiKey(): string {
   const key = deps.key();
   if (!key) throw new ImageGenError('The ElevenLabs key is not set. Add it in Settings, under Voice.');
@@ -174,6 +191,23 @@ export const ESTIMATE_RATES = {
   /** Credits per minute of music. A guess from ElevenLabs' $0.15 a minute
    *  against $0.08 per 1,000 speech characters; the real charge corrects it. */
   musicPerMinute: 1900,
+  /** Credits per minute, Voice Isolator (ElevenLabs' own figure). */
+  cleanPerMinute: 1000,
+  /** Credits per minute, stem separation. ElevenLabs publishes no rate; a
+   *  guess at the isolator's, until a real run says. */
+  splitPerMinute: 1000,
+  /** Credits per minute, Scribe. A guess from 30 hours on Starter's ~30,000
+   *  credits; the real charge corrects it. */
+  transcribePerMinute: 17,
+  /** Credits per minute, forced alignment. No published rate; Scribe's guess. */
+  alignPerMinute: 17,
+};
+
+const LAB_RATE: Partial<Record<SoundSetup['room'], { rate: number; what: string }>> = {
+  clean: { rate: ESTIMATE_RATES.cleanPerMinute, what: 'to clean' },
+  split: { rate: ESTIMATE_RATES.splitPerMinute, what: 'to split' },
+  transcribe: { rate: ESTIMATE_RATES.transcribePerMinute, what: 'to write out' },
+  align: { rate: ESTIMATE_RATES.alignPerMinute, what: 'to time' },
 };
 
 export interface ElevenEstimate {
@@ -203,6 +237,11 @@ export function estimateEleven(setup: SoundSetup, recordingSeconds?: number): El
   if (setup.room === 'song' || setup.room === 'music') {
     const secs = musicSeconds(setup);
     return { engine: 'elevenlabs', estimate: true, credits: Math.ceil((secs / 60) * ESTIMATE_RATES.musicPerMinute), basis: `${formatSecs(secs)} of music` };
+  }
+  const lab = LAB_RATE[setup.room];
+  if (lab) {
+    const secs = Math.max(0, Number(recordingSeconds) || 0);
+    return { engine: 'elevenlabs', estimate: true, credits: Math.ceil((secs / 60) * lab.rate), basis: secs ? `${formatSecs(Math.round(secs))} ${lab.what}` : `length unknown yet` };
   }
   throw new ImageGenError('That room does not run on ElevenLabs.');
 }

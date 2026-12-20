@@ -47,6 +47,7 @@ import { lookLine } from '../services/spellbook.js';
 import { sendPictureFile } from '../services/image-thumbs.js';
 import { OPENART_TEXT_TOOLS, openartTextCall, parseSoundSetup, priceOpenArtSound, priceVideoSound, startSoundJob } from '../services/studio-sound.js';
 import { estimateEleven, listStudioVoices, planElevenMusic } from '../services/studio-sound-elevenlabs.js';
+import { LAB_ROOMS } from '../services/studio-sound-lab.js';
 import type { VoiceService } from '../services/voice.js';
 
 const router = Router();
@@ -395,6 +396,7 @@ router.get('/studio/gallery', async (_req, res) => {
         references: g.references ?? null,
         spell: g.spell ? { ...g.spell, sourceUrl: g.spell.source ? `/api/studio/spellbook/sources/${encodeURIComponent(g.spell.source)}` : null } : null,
         sound: g.sound ?? null,
+        words: g.words ?? null,
       };
     });
     res.json({ items: out });
@@ -626,7 +628,7 @@ router.post('/studio/sound/price', async (req, res) => {
       res.json(await priceVideoSound(setup));
       return;
     }
-    if (setup.room === 'say' || setup.room === 'change' || ((setup.room === 'effects' || setup.room === 'song' || setup.room === 'music') && setup.engine === 'elevenlabs')) {
+    if (setup.room === 'say' || setup.room === 'change' || LAB_ROOMS.includes(setup.room) || ((setup.room === 'effects' || setup.room === 'song' || setup.room === 'music') && setup.engine === 'elevenlabs')) {
       // ElevenLabs gives no price before a run: an estimate, beside her live
       // balance from the same reading the voice meter uses.
       const seconds = Number((req.body as { seconds?: unknown })?.seconds);

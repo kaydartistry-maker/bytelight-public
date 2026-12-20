@@ -31,6 +31,7 @@ import {
   type SoundSetup,
 } from './image-gen.js';
 import { cleanMusicPlan, makeChange, makeElevenEffect, makeElevenMusic, makeSay, MUSIC_MAX_PROMPT } from './studio-sound-elevenlabs.js';
+import { LAB_ROOMS, makeLab, MAX_LYRICS } from './studio-sound-lab.js';
 
 // ─── Seams for tests ─────────────────────────────────────────────────
 
@@ -133,7 +134,8 @@ export function parseSoundSetup(raw: unknown): SoundSetup | { error: string } {
   if (!raw || typeof raw !== 'object') return { error: 'Nothing to make: the room sent no settings.' };
   const r = raw as Record<string, unknown>;
   const room = r.room as SoundRoom;
-  if (!['song', 'music', 'effects', 'video', 'say', 'change'].includes(room)) return { error: 'That Sound room does not exist.' };
+  if (![...['song', 'music', 'effects', 'video', 'say', 'change'], ...LAB_ROOMS].includes(room)) return { error: 'That Sound room does not exist.' };
+  if (LAB_ROOMS.includes(room)) return parseLabSetup(room, r);
   const engine = r.engine === 'elevenlabs' ? 'elevenlabs' : 'openart';
   const setup: SoundSetup = { room, engine };
   const elevenMusic = engine === 'elevenlabs' && (room === 'song' || room === 'music');
@@ -174,6 +176,22 @@ export function parseSoundSetup(raw: unknown): SoundSetup | { error: string } {
     if (r.denoise === true) setup.denoise = true;
   }
   if (room === 'video' && setup.videoKind !== 'sfx' && r.keepSpeech === false) setup.keepSpeech = false;
+  return setup;
+}
+
+/** Audio Lab's setups: ElevenLabs only, a Library file or an upload, and
+ *  for Split a song how many parts, for Time lyrics the words. */
+function parseLabSetup(room: SoundRoom, r: Record<string, unknown>): SoundSetup {
+  const setup: SoundSetup = { room, engine: 'elevenlabs' };
+  const source = text(r.source);
+  const recording = text(r.recording);
+  if (source) setup.source = basename(source);
+  else if (recording) setup.recording = recording;
+  if (room === 'split') setup.stems = r.stems === 6 || r.stems === '6' ? 6 : 2;
+  if (room === 'align') {
+    const words = typeof r.lyrics === 'string' ? r.lyrics.trim() : '';
+    if (words) setup.lyrics = words.slice(0, MAX_LYRICS);
+  }
   return setup;
 }
 
@@ -334,7 +352,9 @@ export async function saveSoundFile(
 export function soundLabel(setup: SoundSetup): string {
   const named: Record<SoundRoom, string> = {
     song: 'Song', music: 'Music', effects: 'Sound effect', video: 'Sound for a video', say: 'Voice line', change: 'Changed voice',
+    clean: 'Clean a voice', split: 'Split a song', transcribe: 'Speech to text', align: 'Time lyrics',
   };
+  if (LAB_ROOMS.includes(setup.room)) return named[setup.room];
   return setup.prompt || setup.lyrics?.split('\n')[0] || named[setup.room];
 }
 
@@ -541,6 +561,12 @@ export function startSoundJob(setup: SoundSetup): string {
       { prompt: soundLabel(setup), backend: 'openart', openartModel: tool, sound: { ...setup, tool } },
       () => makeVideoSound(setup),
     );
+  }
+  if (LAB_ROOMS.includes(setup.room)) {
+    if (!setup.source && !setup.recording) throw new ImageGenError('Pick a sound from Library or upload one first.');
+    if (setup.room === 'align' && !setup.lyrics) throw new ImageGenError('Paste the exact words first.');
+    const full: SoundSetup = { ...setup, engine: 'elevenlabs' };
+    return startStudioJob({ prompt: soundLabel(full), backend: 'elevenlabs', sound: full }, () => makeLab(full));
   }
   const eleven = setup.room === 'say' ? makeSay
     : setup.room === 'change' ? makeChange
