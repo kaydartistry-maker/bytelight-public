@@ -356,6 +356,8 @@ export interface SoundSetup {
   videoKind?: 'sound' | 'music' | 'sfx';
   /** Add Sound to a Video: the gallery video it started from. */
   sourceVideo?: string;
+  /** Add Sound to a Video, Sound kind: the effects words (prompt is the music words). */
+  sfxPrompt?: string;
   /** Voices: whose voice (saint, tyson). */
   voice?: string;
   /** Change it: the staged recording it started from. */

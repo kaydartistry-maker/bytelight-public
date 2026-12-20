@@ -13,11 +13,13 @@
  * charges.
  */
 
-import { promises as fs } from 'fs';
-import { extname, join } from 'path';
+import { promises as fs, existsSync } from 'fs';
+import { basename, extname, join } from 'path';
 import {
   GALLERY_DIR,
   ImageGenError,
+  galleryMediaType,
+  getGalleryMeta,
   newGalleryName,
   openartCall,
   parseFirstJson,
@@ -41,6 +43,25 @@ interface SoundDeps {
   /** Writes one finished file into the gallery and files its card; returns
    *  its gallery name. Tests keep it in memory. */
   store: (ending: string, prefix: string, bytes: Buffer, meta: GalleryMeta) => Promise<string>;
+  /** Reads one gallery video and the folder it sits in. Tests hand in bytes. */
+  source: (filename: string) => Promise<{ bytes: Buffer; folderId?: string; stamp: string }>;
+  /** Sends bytes to OpenArt's signed upload address. */
+  put: (url: string, contentType: string, bytes: Buffer) => Promise<{ ok: boolean; status: number }>;
+}
+
+async function readGalleryVideo(filename: string): Promise<{ bytes: Buffer; folderId?: string; stamp: string }> {
+  const name = basename(filename);
+  const path = join(GALLERY_DIR, name);
+  if (name !== filename || galleryMediaType(name) !== 'video' || !existsSync(path)) {
+    throw new ImageGenError('Pick a video from the Studio gallery first.');
+  }
+  const [bytes, stat, meta] = await Promise.all([fs.readFile(path), fs.stat(path), getGalleryMeta(name)]);
+  return { bytes, folderId: meta?.folderId, stamp: `${stat.size}:${stat.mtimeMs}` };
+}
+
+async function putBytes(url: string, contentType: string, bytes: Buffer): Promise<{ ok: boolean; status: number }> {
+  const resp = await fetch(url, { method: 'PUT', headers: { 'Content-Type': contentType }, body: new Uint8Array(bytes), signal: AbortSignal.timeout(600_000) });
+  return { ok: resp.ok, status: resp.status };
 }
 
 async function storeInGallery(ending: string, prefix: string, bytes: Buffer, meta: GalleryMeta): Promise<string> {
@@ -55,6 +76,8 @@ const realDeps: SoundDeps = {
   fetch: (...args) => fetch(...args),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   store: storeInGallery,
+  source: readGalleryVideo,
+  put: putBytes,
 };
 let deps: SoundDeps = realDeps;
 
@@ -111,6 +134,8 @@ export function parseSoundSetup(raw: unknown): SoundSetup | { error: string } {
     if (r.videoKind === 'sound' || r.videoKind === 'music' || r.videoKind === 'sfx') setup.videoKind = r.videoKind;
     const src = text(r.sourceVideo);
     if (src) setup.sourceVideo = src;
+    const sfx = text(r.sfxPrompt);
+    if (sfx && setup.videoKind === 'sound') setup.sfxPrompt = sfx.slice(0, MAX_PROMPT);
   }
   const voice = text(r.voice);
   if (voice && (room === 'say' || room === 'change')) setup.voice = voice.toLowerCase();
@@ -301,6 +326,133 @@ export async function makeOpenArtTextSound(setup: SoundSetup): Promise<GenerateR
   };
 }
 
+// ─── Add Sound to a Video ────────────────────────────────────────────
+
+/** The OpenArt tool behind each kind of sound for a video. */
+export const OPENART_VIDEO_TOOLS = {
+  sound: 'video-to-sound',
+  music: 'video-to-music',
+  sfx: 'video-to-sfx',
+} as const;
+
+const VIDEO_CONTENT_TYPES: Record<string, string> = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime' };
+
+/** OpenArt's video field takes only these keys (additionalProperties: false). */
+const VIDEO_REF_KEYS = ['id', 'label', 'name', 'imageUrl', 'url', 'thumbnailUrl', 'type'];
+
+/** One upload per gallery video (same file, same size and time): the price
+ *  check and the run share it, and a second run does not upload again. */
+const videoUploads = new Map<string, { stamp: string; ref: Record<string, unknown> }>();
+
+export function resetVideoUploads(): void {
+  videoUploads.clear();
+}
+
+/** Send a Studio gallery video to OpenArt the way Studio sends pictures:
+ *  sign, PUT the bytes, ask OpenArt to read it back. */
+export async function uploadGalleryVideo(filename: string): Promise<{ ref: Record<string, unknown>; folderId?: string }> {
+  const src = await deps.source(filename);
+  const hit = videoUploads.get(filename);
+  if (hit && hit.stamp === src.stamp) return { ref: hit.ref, folderId: src.folderId };
+  const contentType = VIDEO_CONTENT_TYPES[extname(filename).toLowerCase()] ?? 'video/mp4';
+  const sign = parseFirstJson(await deps.call('openart_upload_sign', {
+    mediaType: 'video', size: src.bytes.length, contentType, filename, purpose: 'create-video',
+  })) as { uploadId?: string; signURL?: string; accessURL?: string } | null;
+  if (!sign?.signURL || !sign.uploadId || !sign.accessURL) throw new ImageGenError('OpenArt upload_sign returned no signed URL.');
+  const put = await deps.put(sign.signURL, contentType, src.bytes);
+  if (!put.ok) throw new ImageGenError(`Sending the video to OpenArt failed (${put.status}).`);
+  let probed: Record<string, unknown> | null = null;
+  for (let attempt = 0; attempt < 10 && !probed; attempt++) {
+    if (attempt) await deps.sleep(2_000);
+    try {
+      const metadata = parseFirstJson(await deps.call('openart_upload_metadata_get', {
+        mediaType: 'video', mediaUrl: sign.accessURL, uploadId: sign.uploadId, label: filename,
+      }));
+      const candidate = metadata?.visualReference;
+      if (candidate && typeof candidate === 'object') probed = candidate as Record<string, unknown>;
+    } catch { /* still processing */ }
+  }
+  if (!probed) throw new ImageGenError('OpenArt could not read the uploaded video.');
+  const ref: Record<string, unknown> = { type: 'video', id: sign.uploadId, url: sign.accessURL, label: filename };
+  for (const key of VIDEO_REF_KEYS) {
+    if (key !== 'type' && typeof probed[key] === 'string' && probed[key]) ref[key] = probed[key];
+  }
+  ref.type = 'video';
+  // A handle id (upload:<id>) is found by the server and must go without a url.
+  if (typeof ref.id === 'string' && /^(upload|resource):/.test(ref.id)) delete ref.url;
+  videoUploads.set(filename, { stamp: src.stamp, ref });
+  return { ref, folderId: src.folderId };
+}
+
+/** The tool and params for a video room, given the uploaded video. */
+export function openartVideoCall(setup: SoundSetup, video: Record<string, unknown>): { tool: string; params: Record<string, unknown> } {
+  if (setup.room !== 'video' || !setup.videoKind) throw new ImageGenError('Choose Sound, Music or SFX for the video.');
+  const tool = OPENART_VIDEO_TOOLS[setup.videoKind];
+  const params: Record<string, unknown> = { video, variants: setup.variants ?? 1 };
+  if (tool === 'video-to-sound') {
+    if (setup.prompt) params.musicPrompt = setup.prompt;
+    if (setup.sfxPrompt) params.sfxPrompt = setup.sfxPrompt;
+  } else if (setup.prompt) {
+    params.prompt = setup.prompt;
+  }
+  return { tool, params };
+}
+
+/** Of what a video tool hands back, the files she keeps: every finished
+ *  video, and the combined sound (never the separate music, effects or
+ *  speech tracks). When OpenArt does not name its tracks, one sound file is
+ *  the combined one; several unnamed ones are left out and said so. */
+export function pickVideoKeepers(resources: OpenArtResource[]): { videos: OpenArtResource[]; mixes: OpenArtResource[]; note?: string } {
+  const videos = resources.filter((r) => resourceKind(r) === 'video');
+  const audio = resources.filter((r) => resourceKind(r) !== 'video');
+  const words = (r: OpenArtResource) => `${r.name ?? ''} ${r.label ?? ''} ${r.role ?? ''} ${r.kind ?? ''}`;
+  const named = audio.filter((r) => /\b(mix|combined|full)\b/i.test(words(r)));
+  if (named.length) return { videos, mixes: named };
+  if (audio.length === 1) return { videos, mixes: audio };
+  if (!audio.length) return { videos, mixes: [] };
+  return {
+    videos,
+    mixes: [],
+    note: `OpenArt sent ${audio.length} sound tracks without saying which is the combined one, so only the video was kept.`,
+  };
+}
+
+/** Add Sound to a Video: upload (or reuse) the video, run, keep the finished
+ *  video and the combined sound, filed in the source video's folder. */
+export async function makeVideoSound(setup: SoundSetup): Promise<GenerateResult> {
+  const start = Date.now();
+  if (!setup.sourceVideo) throw new ImageGenError('Pick a video from the Studio gallery first.');
+  const { ref, folderId } = await uploadGalleryVideo(setup.sourceVideo);
+  const { tool, params } = openartVideoCall(setup, ref);
+  const full: SoundSetup = { ...setup, tool, variants: Number(params.variants) };
+  const resources = await runOpenArtAudioTool(tool, params);
+  const { videos, mixes, note } = pickVideoKeepers(resources);
+  const label = soundLabel(full);
+  const files: string[] = [];
+  for (const res of videos) files.push(await saveSoundFile(res, 'video', full, label, { folderId }));
+  for (const res of mixes) files.push(await saveSoundFile(res, 'audio', full, label, { folderId }));
+  if (!files.length) throw new ImageGenError('OpenArt finished but sent back no video or sound to keep.');
+  return {
+    filename: files[0],
+    path: join(GALLERY_DIR, files[0]),
+    backend: 'openart',
+    model: tool,
+    mediaType: videos.length ? 'video' : 'audio',
+    durationMs: Date.now() - start,
+    costUsd: 0,
+    ...(files.length > 1 ? { extraFiles: files.slice(1) } : {}),
+    ...(note ? { notes: [note] } : {}),
+  };
+}
+
+/** Price for a video room: needs the video on OpenArt first (uploading is free). */
+export async function priceVideoSound(setup: SoundSetup): Promise<SoundPrice> {
+  if (!setup.sourceVideo) throw new ImageGenError('Pick a video from the Studio gallery first.');
+  const { ref } = await uploadGalleryVideo(setup.sourceVideo);
+  const { tool, params } = openartVideoCall(setup, ref);
+  return priceOpenArtSound(tool, params);
+}
+
 /** Put a Sound run in Studio's one queue. Returns the job id. */
 export function startSoundJob(setup: SoundSetup): string {
   if (setup.engine === 'openart' && OPENART_TEXT_TOOLS[setup.room]) {
@@ -308,6 +460,15 @@ export function startSoundJob(setup: SoundSetup): string {
     return startStudioJob(
       { prompt: soundLabel(setup), backend: 'openart', openartModel: tool, sound: { ...setup, tool } },
       () => makeOpenArtTextSound(setup),
+    );
+  }
+  if (setup.room === 'video') {
+    if (!setup.sourceVideo) throw new ImageGenError('Pick a video from the Studio gallery first.');
+    if (!setup.videoKind) throw new ImageGenError('Choose Sound, Music or SFX for the video.');
+    const tool = OPENART_VIDEO_TOOLS[setup.videoKind];
+    return startStudioJob(
+      { prompt: soundLabel(setup), backend: 'openart', openartModel: tool, sound: { ...setup, tool } },
+      () => makeVideoSound(setup),
     );
   }
   throw new ImageGenError('That Sound room is not built yet.');

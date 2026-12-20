@@ -45,7 +45,7 @@ import { StudioPromptError, enhanceInstruction, parsePromptGame, promptGameInstr
 import { applyWordSubjects, deleteDrawerDescription, listDrawerDescriptions, saveDrawerDescription } from '../services/drawer-descriptions.js';
 import { lookLine } from '../services/spellbook.js';
 import { sendPictureFile } from '../services/image-thumbs.js';
-import { OPENART_TEXT_TOOLS, openartTextCall, parseSoundSetup, priceOpenArtSound, startSoundJob } from '../services/studio-sound.js';
+import { OPENART_TEXT_TOOLS, openartTextCall, parseSoundSetup, priceOpenArtSound, priceVideoSound, startSoundJob } from '../services/studio-sound.js';
 
 const router = Router();
 
@@ -600,6 +600,10 @@ router.post('/studio/sound/price', async (req, res) => {
     if (setup.engine === 'openart' && OPENART_TEXT_TOOLS[setup.room]) {
       const { tool, params } = openartTextCall(setup);
       res.json(await priceOpenArtSound(tool, params));
+      return;
+    }
+    if (setup.room === 'video') {
+      res.json(await priceVideoSound(setup));
       return;
     }
     res.status(400).json({ error: 'That Sound room has no price check yet.' });
