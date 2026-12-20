@@ -1,12 +1,12 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeTool, buildSoundSetup, roomForWorkspace, SOUND_WORKSPACES, WORKSPACE_TOOLS, workspaceFor, gallerySides, loadStudioSide, priceKind, priceLine, saveStudioSide, settingsChips, soundTabFor, takeCaption, type SoundForm } from './sound';
+import { activeTool, buildSoundSetup, EXTRA_DEFAULTS, roomForWorkspace, SOUND_WORKSPACES, WORKSPACE_TOOLS, workspaceFor, gallerySides, loadStudioSide, priceKind, priceLine, saveStudioSide, settingsChips, soundTabFor, takeCaption, type SoundForm } from './sound';
 
 const form = (patch: Partial<SoundForm> = {}): SoundForm => ({
   prompt: '', lyrics: '', sfxPrompt: '', duration: null, variants: 1, engine: 'openart',
   videoKind: 'sound', sourceVideo: '', voiceMode: 'say', voice: '',
-  recording: '', recordingName: '', recordingSeconds: null, ...patch,
+  recording: '', recordingName: '', recordingSeconds: null, ...EXTRA_DEFAULTS, ...patch,
 });
 
 describe('buildSoundSetup', () => {
@@ -174,5 +174,27 @@ describe('the landing page and its workspaces', () => {
     assert.equal(activeTool('video', { voiceMode: 'say', videoKind: 'sfx' }), 'video-sfx');
     assert.equal(activeTool('song', { voiceMode: 'say', videoKind: 'sound' }), 'song');
     assert.deepEqual(WORKSPACE_TOOLS.music.map((t) => t.label), ['Song', 'Instrumental']);
+  });
+});
+
+describe('the settings that came out of hiding', () => {
+  it('send only what changed from the default', () => {
+    assert.equal(buildSoundSetup('music', form({ prompt: 'lofi' }))?.format, undefined);
+    assert.equal(buildSoundSetup('music', form({ prompt: 'lofi', format: 'wav' }))?.format, 'wav');
+    assert.equal(buildSoundSetup('song', form({ prompt: 'pop', format: 'wav' }))?.format, undefined);
+    const fx = buildSoundSetup('effects', form({ prompt: 'rain', engine: 'elevenlabs', loop: true, influence: 0.7, format: 'wav' }));
+    assert.equal(fx?.loop, true);
+    assert.equal(fx?.influence, 0.7);
+    assert.equal(fx?.format, undefined);
+    const ch = buildSoundSetup('voices', form({ voiceMode: 'change', voice: 'saint', recording: 'r1', changeMode: 'singing', pitch: 40, denoise: true }));
+    assert.deepEqual([ch?.changeMode, ch?.pitch, ch?.denoise], ['singing', 24, true]);
+    const vid = buildSoundSetup('video', form({ sourceVideo: 'v.mp4', videoKind: 'music', keepSpeech: false, format: 'm4a' }));
+    assert.deepEqual([vid?.keepSpeech, vid?.format], [false, 'm4a']);
+    assert.equal(buildSoundSetup('video', form({ sourceVideo: 'v.mp4', videoKind: 'sfx', keepSpeech: false }))?.keepSpeech, undefined);
+  });
+  it('show on chips only when changed', () => {
+    assert.deepEqual(settingsChips('effects', form({ engine: 'elevenlabs', loop: true, influence: 0.6 }), '5 s', false), ['5 s', 'Loop', 'Follows words 0.6']);
+    assert.deepEqual(settingsChips('voices', form({ voiceMode: 'change', changeMode: 'singing', pitch: -3, denoise: true }), null, false), ['Singing', 'Pitch -3', 'Noise removed']);
+    assert.deepEqual(settingsChips('video', form({ videoKind: 'music', keepSpeech: false, format: 'wav' }), null, true), ['1 take', 'WAV', 'No speech']);
   });
 });

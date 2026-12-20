@@ -31,6 +31,7 @@ import {
   buildSoundSetup,
   pricePill,
   activeTool,
+  EXTRA_DEFAULTS,
   priceKind,
   priceLine,
   settingsChips,
@@ -126,6 +127,13 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
           sourceVideo: s.sourceVideo ?? '',
           voiceMode: s.room === 'change' ? 'change' : 'say',
           voice: s.voice ?? '',
+          format: s.format ?? EXTRA_DEFAULTS.format,
+          loop: s.loop ?? EXTRA_DEFAULTS.loop,
+          influence: s.influence ?? EXTRA_DEFAULTS.influence,
+          changeMode: s.changeMode ?? EXTRA_DEFAULTS.changeMode,
+          pitch: s.pitch ?? EXTRA_DEFAULTS.pitch,
+          denoise: s.denoise ?? EXTRA_DEFAULTS.denoise,
+          keepSpeech: s.keepSpeech ?? EXTRA_DEFAULTS.keepSpeech,
         });
   }, [start]);
 
@@ -250,7 +258,8 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
   const lengthValue = form.duration ?? len?.fallback ?? 0;
   const autoLength = room === 'effects' && form.engine === 'elevenlabs' && form.duration === null;
   const hasTakes = room === 'song' || room === 'music' || room === 'video' || (room === 'effects' && form.engine === 'openart');
-  const hasSettings = !!len || hasTakes || room === 'effects';
+  const hasFormat = room === 'music' || room === 'video' || (room === 'effects' && form.engine === 'openart');
+  const hasSettings = !!len || hasTakes || room === 'effects' || changing;
   const pickedVoice = voices?.find((v) => v.id === form.voice);
   const pickedVideo = videos?.find((v) => v.filename === form.sourceVideo);
   const settingsParts = settingsChips(room, form, len ? (autoLength ? 'Auto length' : formatLength(lengthValue)) : null, hasTakes);
@@ -409,6 +418,48 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
                 )}
               </SheetRow>
             )}
+            {room === 'effects' && form.engine === 'elevenlabs' && (
+              <>
+                <SheetRow colors={colors} label="Loop">
+                  <SegmentedControl options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'Seamless loop' }]}
+                    value={form.loop ? 'on' : 'off'} onChange={(v) => set({ loop: v === 'on' })} colors={colors} />
+                </SheetRow>
+                <SheetRow colors={colors} label="Follow my words" value={form.influence.toFixed(1)}>
+                  <input type="range" min={0} max={1} step={0.1} value={form.influence}
+                    onChange={(e) => set({ influence: Number(e.target.value) })} className="w-full" style={{ accentColor: colors.accent }} />
+                  <p className={cn('mt-1 text-[11px]', colors.textMuted)}>Higher sticks closer to your words; lower lets ElevenLabs play. 0.3 is its default.</p>
+                </SheetRow>
+              </>
+            )}
+            {changing && (
+              <>
+                <SheetRow colors={colors} label="Mode">
+                  <SegmentedControl options={[{ value: 'speech', label: 'Speech' }, { value: 'singing', label: 'Singing' }]}
+                    value={form.changeMode} onChange={(changeMode) => set({ changeMode })} colors={colors} />
+                  <p className={cn('mt-2 text-[11px]', colors.textMuted)}>Singing keeps your melody.</p>
+                </SheetRow>
+                <SheetRow colors={colors} label="Pitch" value={`${form.pitch > 0 ? '+' : ''}${form.pitch} semitones`}>
+                  <input type="range" min={-24} max={24} step={1} value={form.pitch}
+                    onChange={(e) => set({ pitch: Number(e.target.value) })} className="w-full" style={{ accentColor: colors.accent }} />
+                </SheetRow>
+                <SheetRow colors={colors} label="Background noise">
+                  <SegmentedControl options={[{ value: 'keep', label: 'Leave it' }, { value: 'remove', label: 'Remove it' }]}
+                    value={form.denoise ? 'remove' : 'keep'} onChange={(v) => set({ denoise: v === 'remove' })} colors={colors} />
+                </SheetRow>
+              </>
+            )}
+            {room === 'video' && form.videoKind !== 'sfx' && (
+              <SheetRow colors={colors} label="The video's own speech">
+                <SegmentedControl options={[{ value: 'keep', label: 'Keep it' }, { value: 'drop', label: 'Drop it' }]}
+                  value={form.keepSpeech ? 'keep' : 'drop'} onChange={(v) => set({ keepSpeech: v === 'keep' })} colors={colors} />
+              </SheetRow>
+            )}
+            {hasFormat && (
+              <SheetRow colors={colors} label="File type">
+                <SegmentedControl options={[{ value: 'mp3', label: 'MP3' }, { value: 'wav', label: 'WAV' }, { value: 'm4a', label: 'M4A' }]}
+                  value={form.format} onChange={(format) => set({ format })} colors={colors} />
+              </SheetRow>
+            )}
             {hasTakes && (
               <SheetRow colors={colors} label="Takes" value={form.variants > 1 ? 'Each take is charged in full' : undefined}>
                 <SegmentedControl options={[{ value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }]}
@@ -484,7 +535,7 @@ const VIDEO_KIND_LINE: Record<SoundForm['videoKind'], string> = {
 const EMPTY_FORM: SoundForm = {
   prompt: '', lyrics: '', sfxPrompt: '', duration: null, variants: 1, engine: 'openart',
   videoKind: 'sound', sourceVideo: '', voiceMode: 'say', voice: '',
-  recording: '', recordingName: '', recordingSeconds: null,
+  recording: '', recordingName: '', recordingSeconds: null, ...EXTRA_DEFAULTS,
 };
 
 const NEEDS: Record<string, string> = {

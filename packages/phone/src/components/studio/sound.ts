@@ -24,7 +24,34 @@ export interface SoundSetup {
   part?: 'video' | 'audio';
   /** What the provider says the run really cost, in its credits. */
   charged?: number;
+  /** OpenArt file type, when not mp3. */
+  format?: SoundFormat;
+  /** ElevenLabs effects: loop seamlessly. */
+  loop?: boolean;
+  /** ElevenLabs effects: how closely it follows the words, 0 to 1 (0.3 when unset). */
+  influence?: number;
+  /** Change it: speech or singing (speech when unset). */
+  changeMode?: 'speech' | 'singing';
+  /** Change it: semitones up or down, -24 to 24. */
+  pitch?: number;
+  /** Change it: clean the recording first. */
+  denoise?: boolean;
+  /** Video tools: false to drop the video's own speech (kept when unset). */
+  keepSpeech?: boolean;
 }
+
+export type SoundFormat = 'mp3' | 'wav' | 'm4a';
+
+/** The settings that came out of hiding in Pass 2, at their defaults. */
+export const EXTRA_DEFAULTS = {
+  format: 'mp3' as SoundFormat,
+  loop: false,
+  influence: 0.3,
+  changeMode: 'speech' as 'speech' | 'singing',
+  pitch: 0,
+  denoise: false,
+  keepSpeech: true,
+};
 
 export interface StudioVoice { id: string; name: string; ready: boolean }
 
@@ -44,6 +71,13 @@ export interface SoundForm {
   recording: string;
   recordingName: string;
   recordingSeconds: number | null;
+  format: SoundFormat;
+  loop: boolean;
+  influence: number;
+  changeMode: 'speech' | 'singing';
+  pitch: number;
+  denoise: boolean;
+  keepSpeech: boolean;
 }
 
 export type SoundPrice =
@@ -70,6 +104,7 @@ export function buildSoundSetup(room: Exclude<SoundRoomTab, 'gallery'>, f: Sound
       const setup: SoundSetup = { room, engine: 'openart', prompt, variants };
       if (f.duration !== null) setup.duration = f.duration;
       if (room === 'song' && f.lyrics.trim()) setup.lyrics = f.lyrics.trim();
+      if (room === 'music' && f.format !== 'mp3') setup.format = f.format;
       return setup;
     }
     case 'effects': {
@@ -77,6 +112,9 @@ export function buildSoundSetup(room: Exclude<SoundRoomTab, 'gallery'>, f: Sound
       const setup: SoundSetup = { room, engine: f.engine, prompt };
       if (f.engine === 'openart') setup.variants = variants;
       if (f.duration !== null) setup.duration = f.duration;
+      if (f.engine === 'openart' && f.format !== 'mp3') setup.format = f.format;
+      if (f.engine === 'elevenlabs' && f.loop) setup.loop = true;
+      if (f.engine === 'elevenlabs' && f.influence !== EXTRA_DEFAULTS.influence) setup.influence = f.influence;
       return setup;
     }
     case 'video': {
@@ -84,12 +122,19 @@ export function buildSoundSetup(room: Exclude<SoundRoomTab, 'gallery'>, f: Sound
       const setup: SoundSetup = { room, engine: 'openart', videoKind: f.videoKind, sourceVideo: f.sourceVideo, variants };
       if (prompt) setup.prompt = prompt;
       if (f.videoKind === 'sound' && f.sfxPrompt.trim()) setup.sfxPrompt = f.sfxPrompt.trim();
+      if (f.videoKind !== 'sfx' && !f.keepSpeech) setup.keepSpeech = false;
+      if (f.format !== 'mp3') setup.format = f.format;
       return setup;
     }
     case 'voices': {
       if (!f.voice) return null;
       if (f.voiceMode === 'say') return prompt ? { room: 'say', engine: 'elevenlabs', prompt, voice: f.voice } : null;
-      return f.recording ? { room: 'change', engine: 'elevenlabs', recording: f.recording, voice: f.voice } : null;
+      if (!f.recording) return null;
+      const setup: SoundSetup = { room: 'change', engine: 'elevenlabs', recording: f.recording, voice: f.voice };
+      if (f.changeMode === 'singing') setup.changeMode = 'singing';
+      if (f.pitch) setup.pitch = Math.max(-24, Math.min(24, Math.round(f.pitch)));
+      if (f.denoise) setup.denoise = true;
+      return setup;
     }
   }
 }
@@ -198,9 +243,19 @@ export function soundJobsInQueue(jobs: Array<{ id?: unknown; status?: unknown; p
 
 /** The settings shown in full under the prompt box, one chip each. */
 export function settingsChips(room: SoundRoom | 'voices', form: SoundForm, lengthLabel: string | null, hasTakes: boolean): string[] {
+  const openartFormat = room === 'music' || room === 'video' || (room === 'effects' && form.engine === 'openart');
+  const elevenEffects = room === 'effects' && form.engine === 'elevenlabs';
+  const changing = room === 'voices' && form.voiceMode === 'change';
   return [
     lengthLabel,
     hasTakes ? `${form.variants} take${form.variants === 1 ? '' : 's'}` : null,
+    openartFormat && form.format !== 'mp3' ? form.format.toUpperCase() : null,
+    elevenEffects && form.loop ? 'Loop' : null,
+    elevenEffects && form.influence !== EXTRA_DEFAULTS.influence ? `Follows words ${form.influence.toFixed(1)}` : null,
+    changing && form.changeMode === 'singing' ? 'Singing' : null,
+    changing && form.pitch ? `Pitch ${form.pitch > 0 ? '+' : ''}${form.pitch}` : null,
+    changing && form.denoise ? 'Noise removed' : null,
+    room === 'video' && form.videoKind !== 'sfx' && !form.keepSpeech ? 'No speech' : null,
   ].filter((part): part is string => !!part);
 }
 

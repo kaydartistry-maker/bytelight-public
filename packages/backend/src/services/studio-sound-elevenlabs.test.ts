@@ -189,3 +189,34 @@ describe('what a run really cost', () => {
     assert.equal('charged' in (stored[1].meta.sound ?? {}), false);
   });
 });
+
+describe('ElevenLabs settings that came out of hiding', () => {
+  it('effects send loop and prompt strength only when set', async () => {
+    capture();
+    const bodies: Array<Record<string, unknown>> = [];
+    setElevenDeps({ key: () => 'k', fetch: (async (_url: string, init: RequestInit) => { bodies.push(JSON.parse(String(init.body))); return new Response('fx'); }) as typeof fetch });
+    await makeElevenEffect({ room: 'effects', engine: 'elevenlabs', prompt: 'rain', loop: true, influence: 0.7 });
+    await makeElevenEffect({ room: 'effects', engine: 'elevenlabs', prompt: 'rain' });
+    assert.deepEqual([bodies[0].loop, bodies[0].prompt_influence], [true, 0.7]);
+    assert.equal('loop' in bodies[1] || 'prompt_influence' in bodies[1], false);
+  });
+
+  it('Change it sends singing mode, pitch and noise removal only when set', async () => {
+    capture();
+    const forms: FormData[] = [];
+    setElevenDeps({
+      key: () => 'k',
+      env: () => ENV,
+      readRecording: async (name) => ({ bytes: Buffer.from('rec'), filename: name }),
+      fetch: (async (url: string, init?: RequestInit) => {
+        if (String(url).endsWith('/models')) return Response.json([{ model_id: 'eleven_voice_changer_v2', can_do_voice_conversion: true }]);
+        forms.push(init!.body as FormData);
+        return new Response('changed');
+      }) as typeof fetch,
+    });
+    await makeChange({ room: 'change', engine: 'elevenlabs', recording: 'r1.m4a', voice: 'saint', changeMode: 'singing', pitch: -3, denoise: true });
+    await makeChange({ room: 'change', engine: 'elevenlabs', recording: 'r1.m4a', voice: 'saint' });
+    assert.deepEqual([forms[0].get('voice_changer_mode'), forms[0].get('pitch_shift_semitones'), forms[0].get('remove_background_noise')], ['singing', '-3', 'true']);
+    assert.deepEqual([forms[1].get('voice_changer_mode'), forms[1].get('pitch_shift_semitones'), forms[1].get('remove_background_noise')], [null, null, null]);
+  });
+});

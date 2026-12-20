@@ -254,6 +254,10 @@ export async function makeChange(setup: SoundSetup): Promise<GenerateResult> {
   const form = new FormData();
   form.append('audio', new Blob([new Uint8Array(rec.bytes)], { type: RECORDING_TYPES[extname(rec.filename).toLowerCase()] ?? 'application/octet-stream' }), rec.filename);
   form.append('model_id', model);
+  // Voice Changer v2's own settings, sent only when she changed them.
+  if (setup.changeMode === 'singing') form.append('voice_changer_mode', 'singing');
+  if (setup.pitch) form.append('pitch_shift_semitones', String(setup.pitch));
+  if (setup.denoise) form.append('remove_background_noise', 'true');
   const resp = await deps.fetch(`${API}/speech-to-speech/${encodeURIComponent(voiceId)}`, {
     method: 'POST',
     headers: { 'xi-api-key': apiKey(), Accept: 'audio/mpeg' },
@@ -272,6 +276,8 @@ export async function makeElevenEffect(setup: SoundSetup): Promise<GenerateResul
   if (!words.trim()) throw new ImageGenError('Say what the sound is first.');
   const body: Record<string, unknown> = { text: words, model_id: EFFECTS_MODEL };
   if (setup.duration) body.duration_seconds = Math.max(0.5, setup.duration);
+  if (setup.loop) body.loop = true;
+  if (typeof setup.influence === 'number') body.prompt_influence = setup.influence;
   const resp = await deps.fetch(`${API}/sound-generation`, {
     method: 'POST',
     headers: { 'xi-api-key': apiKey(), 'Content-Type': 'application/json', Accept: 'audio/mpeg' },

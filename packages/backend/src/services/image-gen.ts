@@ -367,6 +367,20 @@ export interface SoundSetup {
   /** What the provider says the run really cost, in its credits (ElevenLabs'
    *  character-cost header). Absent when the provider didn't say. */
   charged?: number;
+  /** OpenArt file type (outputFormat), when not mp3. */
+  format?: 'mp3' | 'wav' | 'm4a';
+  /** ElevenLabs effects: loop seamlessly. */
+  loop?: boolean;
+  /** ElevenLabs effects: prompt_influence, 0 to 1. */
+  influence?: number;
+  /** Change it: the voice changer's mode. */
+  changeMode?: 'speech' | 'singing';
+  /** Change it: pitch shift in semitones, -24 to 24. */
+  pitch?: number;
+  /** Change it: remove background noise first. */
+  denoise?: boolean;
+  /** Video tools: false drops the video's own speech. */
+  keepSpeech?: boolean;
 }
 
 /** Where a Spellbook picture came from: the dropped picture, the scene the

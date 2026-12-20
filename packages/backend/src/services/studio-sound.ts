@@ -155,6 +155,20 @@ export function parseSoundSetup(raw: unknown): SoundSetup | { error: string } {
   if (voice && (room === 'say' || room === 'change')) setup.voice = voice.toLowerCase();
   const recording = text(r.recording);
   if (recording && room === 'change') setup.recording = recording;
+  const openartFormat = room === 'music' || room === 'video' || (room === 'effects' && engine === 'openart');
+  if (openartFormat && (r.format === 'wav' || r.format === 'm4a' || r.format === 'mp3')) setup.format = r.format;
+  if (room === 'effects' && engine === 'elevenlabs') {
+    if (r.loop === true) setup.loop = true;
+    const inf = Number(r.influence);
+    if (r.influence !== undefined && r.influence !== null && r.influence !== '' && Number.isFinite(inf)) setup.influence = clamp(Math.round(inf * 100) / 100, 0, 1);
+  }
+  if (room === 'change') {
+    if (r.changeMode === 'singing' || r.changeMode === 'speech') setup.changeMode = r.changeMode;
+    const pitch = Number(r.pitch);
+    if (r.pitch !== undefined && r.pitch !== null && r.pitch !== '' && Number.isFinite(pitch)) setup.pitch = clamp(Math.round(pitch), -24, 24);
+    if (r.denoise === true) setup.denoise = true;
+  }
+  if (room === 'video' && setup.videoKind !== 'sfx' && r.keepSpeech === false) setup.keepSpeech = false;
   return setup;
 }
 
@@ -170,6 +184,7 @@ export function openartTextCall(setup: SoundSetup): { tool: string; params: Reco
   const duration = clamp(len.whole ? Math.round(asked) : Math.round(asked * 10) / 10, len.min, len.max);
   const params: Record<string, unknown> = { prompt: setup.prompt, duration, variants: setup.variants ?? 1 };
   if (tool === 'text-to-song' && setup.lyrics) params.lyrics = setup.lyrics;
+  if (tool !== 'text-to-song' && setup.format && setup.format !== 'mp3') params.outputFormat = setup.format;
   return { tool, params };
 }
 
@@ -427,6 +442,8 @@ export function openartVideoCall(setup: SoundSetup, video: Record<string, unknow
   } else if (setup.prompt) {
     params.prompt = setup.prompt;
   }
+  if (tool !== 'video-to-sfx' && setup.keepSpeech === false) params.keepSpeech = false;
+  if (setup.format && setup.format !== 'mp3') params.outputFormat = setup.format;
   return { tool, params };
 }
 

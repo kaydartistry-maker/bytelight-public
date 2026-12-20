@@ -183,3 +183,15 @@ describe('makeVideoSound', () => {
     ]);
   });
 });
+
+describe('video settings that came out of hiding', () => {
+  it('drops the speech only when she asks, never on effects alone, and sends the file type', () => {
+    const video = { id: 'upload:abc', label: 'v', type: 'video' };
+    const music = openartVideoCall({ room: 'video', engine: 'openart', videoKind: 'music', sourceVideo: 'v.mp4', keepSpeech: false, format: 'wav' }, video);
+    assert.deepEqual([music.params.keepSpeech, music.params.outputFormat], [false, 'wav']);
+    const sfx = openartVideoCall({ room: 'video', engine: 'openart', videoKind: 'sfx', sourceVideo: 'v.mp4', keepSpeech: false }, video);
+    assert.equal(sfx.params.keepSpeech, undefined);
+    const plain = openartVideoCall({ room: 'video', engine: 'openart', videoKind: 'sound', sourceVideo: 'v.mp4' }, video);
+    assert.deepEqual([plain.params.keepSpeech, plain.params.outputFormat], [undefined, undefined]);
+  });
+});

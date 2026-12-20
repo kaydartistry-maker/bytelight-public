@@ -168,3 +168,22 @@ describe('soundLabel', () => {
     assert.equal(soundLabel({ room: 'effects', engine: 'openart' }), 'Sound effect');
   });
 });
+
+describe('the settings that came out of hiding', () => {
+  it('parses only the settings that belong to the room', () => {
+    const fx = parseSoundSetup({ room: 'effects', engine: 'elevenlabs', prompt: 'rain', loop: true, influence: 1.7, format: 'wav' }) as SoundSetup;
+    assert.deepEqual([fx.loop, fx.influence, fx.format], [true, 1, undefined]);
+    const ch = parseSoundSetup({ room: 'change', engine: 'elevenlabs', recording: 'r1', voice: 'saint', changeMode: 'singing', pitch: -40, denoise: true, loop: true }) as SoundSetup;
+    assert.deepEqual([ch.changeMode, ch.pitch, ch.denoise, ch.loop], ['singing', -24, true, undefined]);
+    const vid = parseSoundSetup({ room: 'video', videoKind: 'sfx', sourceVideo: 'v.mp4', keepSpeech: false, format: 'm4a' }) as SoundSetup;
+    assert.deepEqual([vid.keepSpeech, vid.format], [undefined, 'm4a']);
+    assert.equal((parseSoundSetup({ room: 'music', prompt: 'x', format: 'flac' }) as SoundSetup).format, undefined);
+  });
+
+  it('sends the file type to OpenArt, but never for Song', () => {
+    assert.equal(openartTextCall({ room: 'music', engine: 'openart', prompt: 'lofi', format: 'wav' }).params.outputFormat, 'wav');
+    assert.equal(openartTextCall({ room: 'effects', engine: 'openart', prompt: 'rain', format: 'm4a' }).params.outputFormat, 'm4a');
+    assert.equal(openartTextCall({ room: 'song', engine: 'openart', prompt: 'pop', format: 'wav' }).params.outputFormat, undefined);
+    assert.equal(openartTextCall({ room: 'music', engine: 'openart', prompt: 'lofi' }).params.outputFormat, undefined);
+  });
+});
