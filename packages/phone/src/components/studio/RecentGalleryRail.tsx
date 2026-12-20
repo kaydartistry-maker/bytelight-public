@@ -1,10 +1,10 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
-import { videoPosterSrc } from './openart';
 import { ChevronRight, Images } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { thumbSrc } from '../../lib/thumb';
 import type { ThemeColors } from '../../lib/theme';
 import type { GeneratedImage } from './types';
+import { VideoThumb } from './VideoThumb';
 
 interface RecentGalleryRailProps {
   colors: ThemeColors;
@@ -64,7 +64,7 @@ export function RecentGalleryRail({
                 aria-label={`Open recent creation ${image.prompt || image.id}`}
               >
                 {image.mediaType === 'video' ? (
-                  <video src={videoPosterSrc(image.src)} className="h-full w-full object-cover" muted playsInline preload="metadata" />
+                  <VideoThumb src={image.src} colors={colors} className="h-full w-full object-cover" />
                 ) : (
                   <img src={thumbSrc(image.src, 256)} alt="" className="h-full w-full object-cover" loading="lazy" />
                 )}

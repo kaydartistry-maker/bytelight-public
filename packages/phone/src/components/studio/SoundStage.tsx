@@ -15,6 +15,7 @@ import { filterGallery, galleryItemToImage } from './gallery-utils';
 import { soundJobsInQueue, type QueuedSoundJob } from './sound';
 import type { GeneratedImage } from './types';
 import { SoundWave } from './SoundWave';
+import { BLANK_POSTER, VideoThumb } from './VideoThumb';
 
 const ROOM_NAMES: Record<string, string> = {
   song: 'Song', music: 'Music', effects: 'Sound effect', video: 'Video sound', say: 'Voice line', change: 'Changed voice',
@@ -99,7 +100,7 @@ export function SoundStage({ colors, themeMode, kick, onDownload, onReuse, onOpe
               </div>
             </div>
             {playing.mediaType === 'video'
-              ? <video key={playing.id} src={playing.src} className="w-full rounded-xl" controls playsInline />
+              ? <video key={playing.id} src={playing.src} poster={BLANK_POSTER} className="w-full rounded-xl" controls playsInline />
               : (
                 <>
                   <div className="px-1"><SoundWave colors={colors} seed={playing.id} media={media} /></div>
@@ -162,7 +163,7 @@ export function SoundStage({ colors, themeMode, kick, onDownload, onReuse, onOpe
                   style={selected ? { borderColor: colors.accent } : undefined}
                   aria-label={`Play ${item.prompt || ROOM_NAMES[item.sound?.room ?? ''] || 'sound'}`}>
                   {item.mediaType === 'video'
-                    ? <video src={`${item.src}#t=0.1`} className="h-full w-full rounded-lg object-cover" muted playsInline preload="metadata" />
+                    ? <span className="block h-full w-full rounded-lg"><VideoThumb src={item.src} colors={colors} className="h-full w-full object-cover" iconClassName="h-4 w-4" /></span>
                     : (
                       <>
                         <Music2 className="h-4 w-4" style={{ color: colors.accent }} />

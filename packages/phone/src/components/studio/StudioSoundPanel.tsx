@@ -20,6 +20,7 @@ import { SegmentedControl } from '../../ui';
 import { ACCENT_TEXT_COLOR_BY_THEME } from './constants';
 import { SheetRow, SoundSheet } from './SoundSheet';
 import { StarterRail } from './StarterRail';
+import { VideoThumb } from './VideoThumb';
 import {
   LENGTHS,
   STARTERS,
@@ -306,7 +307,7 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
               <>
                 {room === 'video' && pickedVideo && (
                   <div className="mb-2 flex items-center gap-2">
-                    <video src={`${pickedVideo.url}#t=0.1`} className="h-12 w-10 rounded-lg object-cover" muted playsInline preload="metadata" />
+                    <span className="block h-12 w-10 shrink-0 rounded-lg"><VideoThumb src={pickedVideo.url} colors={colors} className="h-full w-full object-cover" iconClassName="h-4 w-4" /></span>
                     <span className={cn('min-w-0 flex-1 truncate text-xs', colors.textMuted)}>{pickedVideo.prompt ?? pickedVideo.filename}</span>
                     <button type="button" onClick={() => set({ sourceVideo: '' })} className={cn('rounded-full p-1', colors.textMuted)} aria-label="Clear the video"><X className="h-3.5 w-3.5" /></button>
                   </div>
@@ -436,7 +437,7 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
                     className={cn('relative aspect-[3/4] overflow-hidden rounded-xl border-2', colors.panelBorder)}
                     style={form.sourceVideo === v.filename ? { borderColor: colors.accent } : undefined}
                     title={v.prompt ?? v.filename}>
-                    <video src={`${v.url}#t=0.1`} className="h-full w-full object-cover" muted playsInline preload="metadata" />
+                    <VideoThumb src={v.url} colors={colors} className="h-full w-full object-cover" />
                   </button>
                 ))}
               </div>

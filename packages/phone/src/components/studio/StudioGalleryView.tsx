@@ -4,7 +4,6 @@ import {
   Check, ChevronDown, Copy, Download, Folder, FolderPlus, Images,
   Film, Loader2, MessageSquare, MoreHorizontal, Music2, Play, Tag, Trash2, Volume2, X,
 } from 'lucide-react';
-import { videoPosterSrc } from './openart';
 import { apiFetch } from '../../bytelight';
 import { cn } from '../../lib/utils';
 import { runPerItem } from '../../lib/per-item';
@@ -17,6 +16,7 @@ import type { StudioSide } from './sound';
 import { copyStudioText, filterGallery, galleryItemToImage } from './gallery-utils';
 import type { GeneratedImage, RefDrawer, StudioFolder, ThemeMode } from './types';
 import { ZoomableImage } from '../ZoomableImage';
+import { VideoThumb } from './VideoThumb';
 
 interface StudioGalleryViewProps {
   /** Rendered as the first thing inside the scroller — Studio hands its nav
@@ -49,7 +49,7 @@ const SOUND_ROOM_NAMES: Record<string, string> = {
 // Thirty a page because the grid is three wide and thirty is ten clean rows.
 const PAGE_SIZE = 30;
 
-function mediaPreview(image: GeneratedImage, className: string, colors?: ThemeColors) {
+function mediaPreview(image: GeneratedImage, className: string, colors: ThemeColors) {
   if (image.mediaType === 'audio') {
     return (
       <span className={cn('flex h-full w-full flex-col items-center justify-center gap-1.5 p-2 text-center', colors?.panelBg)}>
@@ -62,7 +62,7 @@ function mediaPreview(image: GeneratedImage, className: string, colors?: ThemeCo
     // #t=0.1 makes Android WebView paint a real first frame instead of black.
     return (
       <>
-        <video src={videoPosterSrc(image.src)} className={className} muted playsInline preload="metadata" />
+        <VideoThumb src={image.src} colors={colors} className={className} />
         <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <span className="rounded-full bg-black/55 p-2 text-white shadow-lg"><Play className="h-4 w-4" fill="currentColor" /></span>
         </span>
