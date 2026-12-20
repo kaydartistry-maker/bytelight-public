@@ -81,3 +81,21 @@ describe('side memory and reopening rooms', () => {
     assert.equal(soundTabFor({ room: 'video', engine: 'openart' }), 'video');
   });
 });
+
+describe('composer card helpers', () => {
+  it('the cost pill is short: OpenArt credits, or a marked estimate', async () => {
+    const { pricePill } = await import('./sound');
+    assert.equal(pricePill({ engine: 'openart', credits: 1800, balance: 9000, affordable: true }), '1,800 ✦');
+    assert.equal(pricePill({ engine: 'elevenlabs', estimate: true, credits: 120, basis: 'x', balance: null }), '~120 credits');
+    assert.equal(pricePill({ engine: 'openart', credits: null, balance: 1, affordable: null, issues: ['too long'] }), 'Check settings');
+  });
+
+  it('every text room has starter ideas, and each one fills a room that can price', async () => {
+    const { STARTERS } = await import('./sound');
+    for (const room of ['song', 'music', 'effects'] as const) {
+      assert.ok(STARTERS[room].length >= 3);
+      for (const idea of STARTERS[room]) assert.ok(buildSoundSetup(room, form({ prompt: idea })));
+    }
+    assert.ok(STARTERS.video.length >= 3);
+  });
+});

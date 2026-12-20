@@ -1,20 +1,29 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
-// Studio's Sound side: Song, Music, Effects, Video and Voices. Each room shows
-// its price before anything runs (OpenArt's own free check, or a labeled
-// ElevenLabs estimate), and Make puts the run in the same queue and gallery
-// as pictures. Colors come from the theme only.
+// Studio's Sound side: Song, Music, Effects, Video and Voices, each one
+// composer card. Starter chips across the top fill the prompt; one big prompt
+// box; a row of small icons above it opens what's folded away (the wand,
+// lyrics, the voice, the video, a recording); Settings slides up length,
+// takes and engine; the cost pill beside it is live (OpenArt's own free check,
+// or a labeled ElevenLabs estimate). Make puts the run in the same queue and
+// gallery as pictures. Colors come from the theme only.
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { Loader2, Music2, Upload, Wand2 } from 'lucide-react';
+import { AnimatePresence } from 'motion/react';
+import {
+  Clapperboard, FileText, Keyboard, ListMusic, Loader2, Mic, Music2, Settings2, Sparkles, UserRound, Wand2, X,
+} from 'lucide-react';
 import { apiFetch } from '../../bytelight';
 import { cn } from '../../lib/utils';
 import type { ThemeColors } from '../../lib/theme';
 import type { ThemeMode } from '../../types';
 import { SegmentedControl } from '../../ui';
 import { ACCENT_TEXT_COLOR_BY_THEME } from './constants';
+import { SheetRow, SoundSheet } from './SoundSheet';
 import {
   LENGTHS,
+  STARTERS,
   buildSoundSetup,
+  pricePill,
   priceLine,
   type SoundForm,
   type SoundPrice,
@@ -24,21 +33,45 @@ import {
 } from './sound';
 
 interface GalleryVideo { filename: string; url: string; prompt: string | null }
+type Room = Exclude<SoundRoomTab, 'gallery'>;
+type Sheet = 'settings' | 'lyrics' | 'voice' | 'video' | null;
 
-export function StudioSoundPanel({ colors, themeMode, topSlot, room, start }: {
+const ROOM_INTRO: Record<Room, { title: string; line: string }> = {
+  song: { title: 'Song', line: 'A full song with vocals. Bring your own lyrics or let it write them.' },
+  music: { title: 'Music', line: 'Instrumental tracks: beds, loops, scores.' },
+  effects: { title: 'Effects', line: 'One-off sounds and ambience, on OpenArt or ElevenLabs.' },
+  video: { title: 'Video', line: 'Score one of your Studio videos with music, effects or both.' },
+  voices: { title: 'Voices', line: 'Say a line in our voices, or change a recording into one.' },
+};
+
+const PLACEHOLDERS: Record<string, string> = {
+  song: 'Describe the song: genre, mood, the voice, the instruments…',
+  music: 'Describe the music: genre, mood, tempo, instruments…',
+  effects: 'Describe the sound…',
+  video: 'Describe the music (or leave it empty and it scores from what it sees)…',
+  say: 'Type what they should say…',
+};
+
+export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afterCard, onStarted }: {
   colors: ThemeColors;
   themeMode: ThemeMode;
   /** The Studio's side switch and Sound tabs, shown above the room. */
   topSlot: ReactNode;
-  room: Exclude<SoundRoomTab, 'gallery'>;
+  room: Room;
   /** Use prompt / Reuse setup / Add sound: fills the room once per nonce. */
   start?: { setup: Partial<SoundSetup>; promptOnly: boolean; nonce: number } | null;
+  /** What sits under the composer: the newest take, the queue, recent sounds. */
+  afterCard?: ReactNode;
+  /** Told the job id when Make starts a run. */
+  onStarted?: (jobId: string) => void;
 }) {
   const [form, setForm] = useState<SoundForm>(() => ({ ...EMPTY_FORM }));
+  const [sheet, setSheet] = useState<Sheet>(null);
   const [price, setPrice] = useState<SoundPrice | null>(null);
   const [priceError, setPriceError] = useState('');
   const [pricing, setPricing] = useState(false);
   const [running, setRunning] = useState(false);
+  const [enhancing, setEnhancing] = useState(false);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [voices, setVoices] = useState<StudioVoice[] | null>(null);
@@ -48,6 +81,7 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start }: {
   const fileRef = useRef<HTMLInputElement>(null);
   const accentStyle = { backgroundColor: colors.accent, color: ACCENT_TEXT_COLOR_BY_THEME[themeMode] };
   const set = (patch: Partial<SoundForm>) => setForm((f) => ({ ...f, ...patch }));
+  const intro = ROOM_INTRO[room];
 
   // Reuse setup fills everything; Use prompt fills the words only.
   const appliedNonce = useRef<number | null>(null);
@@ -71,6 +105,8 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start }: {
           voice: s.voice ?? '',
         });
   }, [start]);
+
+  useEffect(() => { setNote(''); setError(''); setSheet(null); }, [room]);
 
   useEffect(() => {
     if (room !== 'voices' || voices) return;
@@ -133,12 +169,34 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start }: {
         body: JSON.stringify({ setup }),
       });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(typeof d.error === 'string' ? d.error : 'Could not start it.');
-      setNote('Started. It shows in the queue, then in the gallery.');
+      if (!r.ok || typeof d.jobId !== 'string') throw new Error(typeof d.error === 'string' ? d.error : 'Could not start it.');
+      onStarted?.(d.jobId);
+      setNote('Started. It plays here when it\'s ready.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not start it.');
     } finally {
       setRunning(false);
+    }
+  };
+
+  const enhance = async () => {
+    const words = form.prompt.trim();
+    if (!words || enhancing || room === 'voices') return;
+    setEnhancing(true);
+    setError('');
+    try {
+      const r = await apiFetch('/api/studio/enhance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: words, soundRoom: room }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || typeof d.enhanced !== 'string') throw new Error(typeof d.error === 'string' ? d.error : 'The wand could not help just now.');
+      set({ prompt: d.enhanced.trim() });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The wand could not help just now.');
+    } finally {
+      setEnhancing(false);
     }
   };
 
@@ -161,43 +219,229 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start }: {
     }
   };
 
-  const fieldClass = cn('w-full rounded-lg border px-3 py-2 text-sm resize-none', colors.panelBg, colors.panelBorder, colors.textMain, 'placeholder:opacity-50 focus:outline-none focus:ring-2');
   const ring = { '--tw-ring-color': colors.accent } as CSSProperties;
-  const label = (text: string) => <label className={cn('mb-1.5 block text-xs font-medium uppercase tracking-wide', colors.textMuted)}>{text}</label>;
-  const panel = cn('space-y-3 rounded-2xl border p-3 backdrop-blur-md', colors.panelBg, colors.panelBorder);
-
+  const changing = room === 'voices' && form.voiceMode === 'change';
+  const starters = room === 'voices' ? [] : STARTERS[room];
   const lengthTool = room === 'effects' ? (form.engine === 'openart' ? 'text-to-sfx' : 'eleven-sfx') : room === 'song' ? 'text-to-song' : room === 'music' ? 'text-to-music' : null;
   const len = lengthTool ? LENGTHS[lengthTool] : null;
   const lengthValue = form.duration ?? len?.fallback ?? 0;
+  const autoLength = room === 'effects' && form.engine === 'elevenlabs' && form.duration === null;
+  const hasTakes = room === 'song' || room === 'music' || room === 'video' || (room === 'effects' && form.engine === 'openart');
+  const hasSettings = !!len || hasTakes || room === 'effects';
+  const pickedVoice = voices?.find((v) => v.id === form.voice);
+  const pickedVideo = videos?.find((v) => v.filename === form.sourceVideo);
+  const settingsSummary = [
+    room === 'effects' ? (form.engine === 'openart' ? 'OpenArt' : 'ElevenLabs') : null,
+    room === 'video' ? VIDEO_KIND[form.videoKind] : null,
+    len ? (autoLength ? 'Auto length' : formatLength(lengthValue)) : null,
+    hasTakes ? `${form.variants} take${form.variants === 1 ? '' : 's'}` : null,
+  ].filter(Boolean).join(' · ');
+  const needs = NEEDS[room === 'voices' ? (changing ? 'change' : 'say') : room];
+  const pill = !setup ? (settingsSummary || 'Price shows here')
+    : pricing ? 'Pricing…'
+      : price ? [pricePill(price), settingsSummary].filter(Boolean).join(' · ')
+        : priceError ? 'No price yet' : settingsSummary;
+
+  /** A small icon button in the composer's tool row. Label shows when it's on. */
+  const tool = (key: string, icon: ReactNode, label: string, onClick: () => void, opts: { on?: boolean; busy?: boolean; disabled?: boolean; dot?: boolean; showLabel?: boolean } = {}) => (
+    <button key={key} type="button" onClick={onClick} disabled={opts.disabled} title={label} aria-label={label}
+      className={cn('relative flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition-colors disabled:opacity-40',
+        opts.on ? '' : cn(colors.textMuted, 'hover:bg-black/10 dark:hover:bg-white/10'))}
+      style={opts.on ? { background: colors.accent, color: 'var(--bytelight-on-accent)' } : undefined}>
+      {opts.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : icon}
+      {(opts.on || opts.showLabel) ? <span>{label}</span> : <span className="sr-only">{label}</span>}
+      {opts.dot && <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full" style={{ background: colors.accent }} />}
+    </button>
+  );
 
   return (
     <div className="bytelight-app-body min-h-0 flex-1 overflow-y-auto p-4">
       {topSlot}
       <div className="space-y-4">
-        {room === 'effects' && (
-          <div className={panel}>
-            {label('Engine')}
-            <SegmentedControl
-              options={[{ value: 'openart', label: 'OpenArt' }, { value: 'elevenlabs', label: 'ElevenLabs' }]}
-              value={form.engine}
-              onChange={(engine) => set({ engine, duration: null })}
-              colors={colors}
-            />
+        <div className="flex items-center gap-2 px-1">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl" style={{ background: colors.accent, color: 'var(--bytelight-on-accent)' }}>
+            {ROOM_ICON[room]}
+          </span>
+          <div className="min-w-0">
+            <p className={cn('text-sm font-semibold', colors.textMain)}>{intro.title}</p>
+            <p className={cn('text-[11px]', colors.textMuted)}>{intro.line}</p>
           </div>
+        </div>
+
+        {/* The composer card */}
+        <section className={cn('overflow-hidden rounded-3xl border shadow-lg backdrop-blur-md', colors.panelBg, colors.panelBorder)}>
+          {starters.length > 0 && (
+            <div className={cn('scrollbar-hide flex gap-2 overflow-x-auto border-b px-3 py-2.5', colors.panelBorder)}>
+              {starters.map((idea) => (
+                <button key={idea} type="button" onClick={() => set({ prompt: idea })}
+                  className={cn('flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs', colors.panelBorder, colors.textMain)}>
+                  <ListMusic className="h-3.5 w-3.5" style={{ color: colors.accent }} />{idea}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Tool row: what's folded away, one tap each */}
+          <div className="scrollbar-hide flex items-center gap-1 overflow-x-auto px-2 pt-2">
+            {room === 'voices' && tool('say', <Keyboard className="h-4 w-4" />, 'Say it', () => set({ voiceMode: 'say' }), { on: !changing })}
+            {room === 'voices' && tool('change', <Mic className="h-4 w-4" />, 'Change it', () => set({ voiceMode: 'change' }), { on: changing })}
+            {room === 'voices' && tool('voice', <UserRound className="h-4 w-4" />, pickedVoice ? pickedVoice.name : 'Pick a voice', () => setSheet('voice'), { dot: !form.voice, showLabel: true })}
+            {room === 'video' && tool('video', <Clapperboard className="h-4 w-4" />, pickedVideo ? 'Change video' : 'Pick a video', () => setSheet('video'), { dot: !form.sourceVideo, showLabel: true })}
+            {room === 'song' && tool('lyrics', <FileText className="h-4 w-4" />, form.lyrics.trim() ? 'Your lyrics' : 'Lyrics', () => setSheet('lyrics'), { dot: !!form.lyrics.trim(), showLabel: true })}
+            {room !== 'voices' && tool('wand', <Wand2 className="h-4 w-4" />, 'Improve the prompt', () => void enhance(), { busy: enhancing, disabled: !form.prompt.trim() })}
+          </div>
+
+          {/* The words, or the recording */}
+          <div className="px-3 pb-2 pt-1">
+            {changing ? (
+              <div className="space-y-2 py-2">
+                <input ref={fileRef} type="file" accept="audio/*,video/mp4,video/webm" className="hidden"
+                  onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void uploadRecording(f); }} />
+                <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading}
+                  className={cn('flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed py-6 text-sm', colors.panelBorder, colors.textMuted)}>
+                  {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Mic className="h-5 w-5" style={{ color: colors.accent }} />}
+                  {form.recording ? 'Use a different recording' : 'Upload a recording'}
+                </button>
+                {recordingUrl && (
+                  <>
+                    <p className={cn('truncate text-xs', colors.textMuted)}>{form.recordingName}</p>
+                    <audio src={recordingUrl} controls className="w-full"
+                      onLoadedMetadata={(e) => { const d = e.currentTarget.duration; if (Number.isFinite(d)) set({ recordingSeconds: Math.round(d * 10) / 10 }); }} />
+                  </>
+                )}
+              </div>
+            ) : (
+              <>
+                {room === 'video' && pickedVideo && (
+                  <div className="mb-2 flex items-center gap-2">
+                    <video src={`${pickedVideo.url}#t=0.1`} className="h-12 w-10 rounded-lg object-cover" muted playsInline preload="metadata" />
+                    <span className={cn('min-w-0 flex-1 truncate text-xs', colors.textMuted)}>{pickedVideo.prompt ?? pickedVideo.filename}</span>
+                    <button type="button" onClick={() => set({ sourceVideo: '' })} className={cn('rounded-full p-1', colors.textMuted)} aria-label="Clear the video"><X className="h-3.5 w-3.5" /></button>
+                  </div>
+                )}
+                <textarea value={form.prompt} onChange={(e) => set({ prompt: e.target.value })} rows={5}
+                  placeholder={PLACEHOLDERS[room === 'voices' ? 'say' : room]}
+                  className={cn('w-full resize-none bg-transparent px-1 py-1 text-[15px] leading-relaxed placeholder:opacity-50 focus:outline-none', colors.textMain)}
+                  style={ring} />
+                {room === 'voices' && <p className={cn('text-right text-[11px]', colors.textMuted)}>{form.prompt.length} / 5000</p>}
+              </>
+            )}
+          </div>
+
+          {/* Settings, the cost, Make */}
+          <div className="flex items-center gap-2 px-3 pb-3">
+            {hasSettings && (
+              <button type="button" onClick={() => setSheet('settings')}
+                className={cn('flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-medium', colors.panelBorder, colors.textMain)}>
+                <Settings2 className="h-4 w-4" /> Settings
+              </button>
+            )}
+            <span className={cn('flex min-w-0 flex-1 items-center gap-1.5 rounded-full border px-3 py-2 text-xs', colors.panelBorder, colors.textMuted)}>
+              <Sparkles className="h-3.5 w-3.5 shrink-0" style={{ color: colors.accent }} />
+              <span className="truncate">{pill}</span>
+            </span>
+            <button type="button" onClick={() => void make()} disabled={!setup || running || (price?.engine === 'openart' && price.affordable === false)}
+              className="flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+              style={accentStyle}>
+              {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Music2 className="h-4 w-4" />}
+              Make
+            </button>
+          </div>
+        </section>
+
+        <p className={cn('-mt-2 px-1 text-[11px]', colors.textMuted)}>
+          {!setup ? needs : priceError ? priceError : price ? priceLine(price) : ''}
+        </p>
+        {note && <p className={cn('px-1 text-xs', colors.textMain)}>{note}</p>}
+        {error && <p className={cn('px-1 text-sm font-semibold', colors.textMain)}>{error}</p>}
+
+        {afterCard}
+      </div>
+
+      <AnimatePresence>
+        {sheet === 'settings' && (
+          <SoundSheet colors={colors} title="Settings" hint={`${intro.title}: the price updates as you change these.`} onClose={() => setSheet(null)}>
+            {room === 'effects' && (
+              <SheetRow colors={colors} label="Engine">
+                <SegmentedControl options={[{ value: 'openart', label: 'OpenArt' }, { value: 'elevenlabs', label: 'ElevenLabs' }]}
+                  value={form.engine} onChange={(engine) => set({ engine, duration: null })} colors={colors} />
+              </SheetRow>
+            )}
+            {room === 'video' && (
+              <SheetRow colors={colors} label="Add">
+                <SegmentedControl options={[{ value: 'sound', label: 'Sound' }, { value: 'music', label: 'Music' }, { value: 'sfx', label: 'SFX' }]}
+                  value={form.videoKind} onChange={(videoKind) => set({ videoKind })} colors={colors} />
+                <p className={cn('mt-2 text-[11px]', colors.textMuted)}>{VIDEO_KIND_LINE[form.videoKind]}</p>
+              </SheetRow>
+            )}
+            {room === 'video' && form.videoKind === 'sound' && (
+              <SheetRow colors={colors} label="Effects words (optional)">
+                <textarea value={form.sfxPrompt} onChange={(e) => set({ sfxPrompt: e.target.value })} rows={2}
+                  placeholder="a can opening, then pouring"
+                  className={cn('w-full resize-none rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-2', colors.panelBg, colors.panelBorder, colors.textMain)} style={ring} />
+              </SheetRow>
+            )}
+            {len && (
+              <SheetRow colors={colors} label="Length" value={autoLength ? 'Auto' : formatLength(lengthValue)}>
+                <input type="range" min={len.min} max={len.max} step={len.step} value={lengthValue}
+                  onChange={(e) => set({ duration: Number(e.target.value) })} className="w-full" style={{ accentColor: colors.accent }} />
+                {room === 'effects' && form.engine === 'elevenlabs' && form.duration !== null && (
+                  <button type="button" onClick={() => set({ duration: null })} className={cn('mt-1 text-[11px] underline', colors.textMuted)}>Let ElevenLabs pick</button>
+                )}
+              </SheetRow>
+            )}
+            {hasTakes && (
+              <SheetRow colors={colors} label="Takes" value={form.variants > 1 ? 'Each take is charged in full' : undefined}>
+                <SegmentedControl options={[{ value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }]}
+                  value={String(form.variants)} onChange={(v) => set({ variants: Number(v) })} colors={colors} />
+              </SheetRow>
+            )}
+          </SoundSheet>
         )}
 
-        {room === 'video' && (
-          <div className={panel}>
-            {label('Video')}
+        {sheet === 'lyrics' && (
+          <SoundSheet colors={colors} title="Lyrics" hint="Leave empty and the song writes its own words. Tags like [Verse] and [Chorus] help." onClose={() => setSheet(null)}>
+            <textarea value={form.lyrics} onChange={(e) => set({ lyrics: e.target.value })} rows={12}
+              placeholder={'[Verse]\n…\n\n[Chorus]\n…'}
+              className={cn('w-full resize-none rounded-xl border px-3 py-2 text-sm focus:outline-none focus:ring-2', colors.panelBg, colors.panelBorder, colors.textMain)} style={ring} />
+            <div className="mt-3 flex gap-2">
+              <button type="button" onClick={() => set({ lyrics: '' })} className={cn('flex-1 rounded-xl border py-2.5 text-sm', colors.panelBorder, colors.textMain)}>Clear</button>
+              <button type="button" onClick={() => setSheet(null)} className="flex-1 rounded-xl py-2.5 text-sm font-semibold" style={accentStyle}>Done</button>
+            </div>
+          </SoundSheet>
+        )}
+
+        {sheet === 'voice' && (
+          <SoundSheet colors={colors} title="Voice" hint="The voices the chat uses." onClose={() => setSheet(null)}>
+            <div className="space-y-1.5">
+              {voices === null ? <p className={cn('text-xs', colors.textMuted)}>Loading voices…</p> : voices.map((v) => (
+                <button key={v.id} type="button" disabled={!v.ready} onClick={() => { set({ voice: v.id }); setSheet(null); }}
+                  className={cn('flex w-full items-center gap-3 rounded-2xl border p-3 text-left disabled:opacity-60', form.voice === v.id ? '' : colors.panelBorder)}
+                  style={form.voice === v.id ? { borderColor: colors.accent } : undefined}>
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full" style={{ background: colors.accent, color: 'var(--bytelight-on-accent)' }}>
+                    <UserRound className="h-4 w-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className={cn('block text-sm font-semibold', colors.textMain)}>{v.name}</span>
+                    <span className={cn('block text-[11px]', colors.textMuted)}>{v.ready ? 'Ready' : 'Set up voice: no ElevenLabs voice ID for the chat yet'}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </SoundSheet>
+        )}
+
+        {sheet === 'video' && (
+          <SoundSheet colors={colors} title="Pick a video" hint="Your Studio videos, newest first." onClose={() => setSheet(null)}>
             {videos === null ? (
               <p className={cn('text-xs', colors.textMuted)}>Loading your videos…</p>
             ) : videos.length === 0 ? (
               <p className={cn('text-xs', colors.textMuted)}>No Studio videos yet. Make one in Visual, then come back.</p>
             ) : (
-              <div className="scrollbar-hide flex gap-2 overflow-x-auto pb-1">
+              <div className="grid grid-cols-3 gap-2">
                 {videos.map((v) => (
-                  <button key={v.filename} type="button" onClick={() => set({ sourceVideo: v.filename })}
-                    className={cn('relative h-24 w-20 shrink-0 overflow-hidden rounded-xl border-2', colors.panelBorder)}
+                  <button key={v.filename} type="button" onClick={() => { set({ sourceVideo: v.filename }); setSheet(null); }}
+                    className={cn('relative aspect-[3/4] overflow-hidden rounded-xl border-2', colors.panelBorder)}
                     style={form.sourceVideo === v.filename ? { borderColor: colors.accent } : undefined}
                     title={v.prompt ?? v.filename}>
                     <video src={`${v.url}#t=0.1`} className="h-full w-full object-cover" muted playsInline preload="metadata" />
@@ -205,137 +449,27 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start }: {
                 ))}
               </div>
             )}
-            {label('Add')}
-            <SegmentedControl
-              options={[{ value: 'sound', label: 'Sound' }, { value: 'music', label: 'Music' }, { value: 'sfx', label: 'SFX' }]}
-              value={form.videoKind}
-              onChange={(videoKind) => set({ videoKind })}
-              colors={colors}
-            />
-            <p className={cn('text-[11px]', colors.textMuted)}>
-              {form.videoKind === 'sound' ? 'Music and effects, timed to the picture. Leave the words empty and OpenArt scores it from what it sees.'
-                : form.videoKind === 'music' ? 'Music only, scored to the picture.'
-                  : 'Effects only (footsteps, impacts, ambience), mixed onto its own sound.'}
-            </p>
-          </div>
+          </SoundSheet>
         )}
-
-        {room === 'voices' && (
-          <div className={panel}>
-            <SegmentedControl
-              options={[{ value: 'say', label: 'Say it' }, { value: 'change', label: 'Change it' }]}
-              value={form.voiceMode}
-              onChange={(voiceMode) => set({ voiceMode })}
-              colors={colors}
-            />
-            {label('Voice')}
-            <div className="flex flex-wrap gap-1.5">
-              {voices === null ? <span className={cn('text-xs', colors.textMuted)}>Loading voices…</span> : voices.map((v) => (
-                <button key={v.id} type="button" disabled={!v.ready} onClick={() => set({ voice: v.id })}
-                  className={cn('rounded-lg border px-3 py-1.5 text-xs font-medium disabled:opacity-60', colors.panelBorder, form.voice !== v.id && cn(colors.panelBg, colors.textMain))}
-                  style={form.voice === v.id ? { background: colors.accent, color: 'var(--bytelight-on-accent)', borderColor: colors.accent } : undefined}>
-                  {v.name}{v.ready ? '' : ' · Set up voice'}
-                </button>
-              ))}
-            </div>
-            {voices && voices.some((v) => !v.ready) && (
-              <p className={cn('text-[11px]', colors.textMuted)}>A voice that says Set up voice has no ElevenLabs voice ID for the chat yet.</p>
-            )}
-          </div>
-        )}
-
-        {/* Words */}
-        {!(room === 'voices' && form.voiceMode === 'change') && (
-          <div className={panel}>
-            {label(room === 'voices' ? 'The line' : room === 'video' ? (form.videoKind === 'sound' ? 'Music (optional)' : 'Words (optional)') : room === 'effects' ? 'The sound' : room === 'song' ? 'The song' : 'The music')}
-            <textarea value={form.prompt} onChange={(e) => set({ prompt: e.target.value })} rows={room === 'voices' ? 4 : 3}
-              placeholder={PLACEHOLDERS[room === 'voices' ? 'voices' : room]} className={fieldClass} style={ring} />
-            {room === 'voices' && <p className={cn('text-right text-[11px]', colors.textMuted)}>{form.prompt.length} / 5000</p>}
-            {room === 'video' && form.videoKind === 'sound' && (
-              <>
-                {label('Effects (optional)')}
-                <textarea value={form.sfxPrompt} onChange={(e) => set({ sfxPrompt: e.target.value })} rows={2}
-                  placeholder="a can opening, then pouring" className={fieldClass} style={ring} />
-              </>
-            )}
-            {room === 'song' && (
-              <>
-                {label('Lyrics (optional)')}
-                <textarea value={form.lyrics} onChange={(e) => set({ lyrics: e.target.value })} rows={5}
-                  placeholder={'[Verse]\nLeave empty and it writes its own words'} className={fieldClass} style={ring} />
-              </>
-            )}
-          </div>
-        )}
-
-        {room === 'voices' && form.voiceMode === 'change' && (
-          <div className={panel}>
-            {label('Your recording')}
-            <input ref={fileRef} type="file" accept="audio/*,video/mp4,video/webm" className="hidden"
-              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void uploadRecording(f); }} />
-            <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading}
-              className={cn('flex w-full items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-medium', colors.panelBorder, colors.textMain)}>
-              {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-              {form.recording ? 'Upload a different recording' : 'Upload recording'}
-            </button>
-            {recordingUrl && (
-              <>
-                <p className={cn('truncate text-xs', colors.textMuted)}>{form.recordingName}</p>
-                <audio src={recordingUrl} controls className="w-full"
-                  onLoadedMetadata={(e) => { const d = e.currentTarget.duration; if (Number.isFinite(d)) set({ recordingSeconds: Math.round(d * 10) / 10 }); }} />
-              </>
-            )}
-          </div>
-        )}
-
-        {/* Length and takes */}
-        {(len || room === 'video') && (
-          <div className={panel}>
-            {len && (
-              <>
-                <div className="flex items-baseline justify-between">
-                  {label('Length')}
-                  <span className={cn('text-xs font-semibold', colors.textMain)}>
-                    {room === 'effects' && form.engine === 'elevenlabs' && form.duration === null ? 'ElevenLabs picks' : formatLength(lengthValue)}
-                  </span>
-                </div>
-                <input type="range" min={len.min} max={len.max} step={len.step} value={lengthValue}
-                  onChange={(e) => set({ duration: Number(e.target.value) })} className="w-full" style={{ accentColor: colors.accent }} />
-              </>
-            )}
-            {(room === 'song' || room === 'music' || room === 'video' || (room === 'effects' && form.engine === 'openart')) && (
-              <>
-                {label('Takes')}
-                <SegmentedControl
-                  options={[{ value: '1', label: '1' }, { value: '2', label: '2' }, { value: '3', label: '3' }]}
-                  value={String(form.variants)}
-                  onChange={(v) => set({ variants: Number(v) })}
-                  colors={colors}
-                />
-                {form.variants > 1 && <p className={cn('text-[11px]', colors.textMuted)}>Each take is charged in full.</p>}
-              </>
-            )}
-          </div>
-        )}
-
-        <button type="button" onClick={() => void make()} disabled={!setup || running || (price?.engine === 'openart' && price.affordable === false)}
-          className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-50"
-          style={accentStyle}>
-          {running ? <Loader2 className="h-4 w-4 animate-spin" /> : room === 'voices' ? <Wand2 className="h-4 w-4" /> : <Music2 className="h-4 w-4" />}
-          {MAKE_LABEL[room === 'voices' ? (form.voiceMode === 'change' ? 'change' : 'say') : room]}
-        </button>
-        <p className={cn('-mt-2 text-center text-[11px]', colors.textMuted)}>
-          {!setup ? NEEDS[room === 'voices' ? (form.voiceMode === 'change' ? 'change' : 'say') : room]
-            : pricing ? 'Checking the price…'
-              : priceError ? priceError
-                : price ? priceLine(price) : ''}
-        </p>
-        {note && <p className={cn('text-center text-xs', colors.textMain)}>{note}</p>}
-        {error && <p className={cn('text-center text-sm font-semibold', colors.textMain)}>{error}</p>}
-      </div>
+      </AnimatePresence>
     </div>
   );
 }
+
+const ROOM_ICON: Record<Room, ReactNode> = {
+  song: <Music2 className="h-4 w-4" />,
+  music: <ListMusic className="h-4 w-4" />,
+  effects: <Sparkles className="h-4 w-4" />,
+  video: <Clapperboard className="h-4 w-4" />,
+  voices: <Mic className="h-4 w-4" />,
+};
+
+const VIDEO_KIND: Record<SoundForm['videoKind'], string> = { sound: 'Music + effects', music: 'Music', sfx: 'Effects' };
+const VIDEO_KIND_LINE: Record<SoundForm['videoKind'], string> = {
+  sound: 'Music and effects, timed to the picture.',
+  music: 'Music only, scored to the picture.',
+  sfx: 'Effects only (footsteps, impacts, ambience), mixed onto its own sound.',
+};
 
 const EMPTY_FORM: SoundForm = {
   prompt: '', lyrics: '', sfxPrompt: '', duration: null, variants: 1, engine: 'openart',
@@ -343,25 +477,12 @@ const EMPTY_FORM: SoundForm = {
   recording: '', recordingName: '', recordingSeconds: null,
 };
 
-const PLACEHOLDERS: Record<string, string> = {
-  song: 'an upbeat synth-pop song with a bright vocal',
-  music: 'a calm lo-fi beat with soft piano',
-  effects: 'heavy rain on a tin roof, distant thunder',
-  video: 'a warm acoustic track that builds',
-  voices: 'Type what they should say',
-};
-
-const MAKE_LABEL: Record<string, string> = {
-  song: 'Make the song', music: 'Make the music', effects: 'Make the sound', video: 'Add the sound',
-  say: 'Say it', change: 'Change my voice',
-};
-
 const NEEDS: Record<string, string> = {
-  song: 'Describe the song to see the price.',
-  music: 'Describe the music to see the price.',
-  effects: 'Say what the sound is to see the price.',
-  video: 'Pick a video to see the price.',
-  say: 'Pick a voice and type the line to see the estimate.',
+  song: 'Describe the song, or tap an idea above, to see the price.',
+  music: 'Describe the music, or tap an idea above, to see the price.',
+  effects: 'Describe the sound, or tap an idea above, to see the price.',
+  video: 'Pick a video with the film icon to see the price.',
+  say: 'Pick a voice with the person icon and type the line to see the estimate.',
   change: 'Pick a voice and upload a recording to see the estimate.',
 };
 

@@ -134,3 +134,42 @@ export function saveStudioSide(side: StudioSide, storage: Pick<Storage, 'setItem
 function safeStorage(): Storage | null {
   try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; }
 }
+
+/** The short cost for the pill beside Settings. */
+export function pricePill(p: SoundPrice): string {
+  if (p.engine === 'elevenlabs') return `~${p.credits.toLocaleString()} credits`;
+  if (p.issues?.length) return 'Check settings';
+  if (p.credits === null) return 'No price';
+  return `${p.credits.toLocaleString()} ✦`;
+}
+
+/** Tap-to-fill starting ideas for each room. Voices has none: the line is hers. */
+export const STARTERS: Record<'song' | 'music' | 'effects' | 'video', string[]> = {
+  song: [
+    'Upbeat pop anthem with a bright vocal',
+    'Slow R&B love song, warm and late night',
+    'Bossa nova with soft guitar and a breathy vocal',
+    'Fast, loud punk rock with shouted vocals',
+    'Acoustic ballad, just guitar and voice',
+  ],
+  music: [
+    'Lo-fi beat with soft piano',
+    'Cinematic strings that build to a big finish',
+    'Funky bass groove with tight drums',
+    'Dreamy ambient synth pads',
+    'Electro-funk with horns and a heavy groove',
+  ],
+  effects: [
+    'Heavy rain on a tin roof, distant thunder',
+    'A door slamming in an empty hallway',
+    'A crowd cheering in an arena',
+    'A quick whoosh for a transition',
+    'Glass breaking on a tile floor',
+  ],
+  video: [
+    'Warm acoustic track that builds slowly',
+    'Tense, then a big release',
+    'Playful and bouncy',
+    'Dreamy and soft',
+  ],
+};
