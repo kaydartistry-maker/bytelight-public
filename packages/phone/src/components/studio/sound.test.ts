@@ -1,7 +1,7 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSoundSetup, gallerySides, loadStudioSide, priceKind, priceLine, saveStudioSide, settingsChips, soundTabFor, takeCaption, type SoundForm } from './sound';
+import { activeTool, buildSoundSetup, roomForWorkspace, SOUND_WORKSPACES, WORKSPACE_TOOLS, workspaceFor, gallerySides, loadStudioSide, priceKind, priceLine, saveStudioSide, settingsChips, soundTabFor, takeCaption, type SoundForm } from './sound';
 
 const form = (patch: Partial<SoundForm> = {}): SoundForm => ({
   prompt: '', lyrics: '', sfxPrompt: '', duration: null, variants: 1, engine: 'openart',
@@ -127,7 +127,7 @@ describe('idea tiles', () => {
 describe('settings chips under the prompt', () => {
   it('names every setting in full, one chip each', () => {
     assert.deepEqual(settingsChips('effects', form({ engine: 'elevenlabs' }), 'Auto length', false), ['ElevenLabs', 'Auto length']);
-    assert.deepEqual(settingsChips('video', form({ videoKind: 'sound', variants: 2 }), null, true), ['Music + effects', '2 takes']);
+    assert.deepEqual(settingsChips('video', form({ videoKind: 'sound', variants: 2 }), null, true), ['2 takes']);
     assert.deepEqual(settingsChips('song', form({ variants: 1 }), '1:00', true), ['1:00', '1 take']);
     assert.deepEqual(settingsChips('voices', form(), null, false), []);
   });
@@ -148,5 +148,31 @@ describe('quotes and estimates look different', () => {
     assert.equal(priceKind({ engine: 'openart', credits: null, balance: null, affordable: null }), null);
     assert.equal(priceKind({ engine: 'openart', credits: 80, balance: null, affordable: null, issues: ['too long'] }), null);
     assert.equal(priceKind(null), null);
+  });
+});
+
+describe('the landing page and its workspaces', () => {
+  it('lists five cards, Library last, and no Audio Lab yet', () => {
+    assert.deepEqual(SOUND_WORKSPACES.map((w) => w.name), ['Music', 'Voices', 'Effects', 'Video Audio', 'Library']);
+  });
+  it('every old room has a home', () => {
+    assert.equal(workspaceFor('song'), 'music');
+    assert.equal(workspaceFor('music'), 'music');
+    assert.equal(workspaceFor('effects'), 'effects');
+    assert.equal(workspaceFor('video'), 'video');
+    assert.equal(workspaceFor('voices'), 'voices');
+    assert.equal(workspaceFor('gallery'), 'library');
+  });
+  it('a workspace opens on its first tool, or the one she was in', () => {
+    assert.equal(roomForWorkspace('music', 'effects'), 'song');
+    assert.equal(roomForWorkspace('music', 'music'), 'music');
+    assert.equal(roomForWorkspace('library', 'song'), 'gallery');
+    assert.equal(roomForWorkspace('voices', 'song'), 'voices');
+  });
+  it('names the tool that is on', () => {
+    assert.equal(activeTool('voices', { voiceMode: 'change', videoKind: 'sound' }), 'change');
+    assert.equal(activeTool('video', { voiceMode: 'say', videoKind: 'sfx' }), 'video-sfx');
+    assert.equal(activeTool('song', { voiceMode: 'say', videoKind: 'sound' }), 'song');
+    assert.deepEqual(WORKSPACE_TOOLS.music.map((t) => t.label), ['Song', 'Instrumental']);
   });
 });

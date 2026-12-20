@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
-  Clapperboard, FileText, Keyboard, ListMusic, Loader2, Mic, Music2, Settings2, Sparkles, UserRound, Wand2, X,
+  Clapperboard, FileText, Loader2, Mic, Music2, Settings2, Sparkles, UserRound, Wand2, X,
 } from 'lucide-react';
 import { apiFetch } from '../../bytelight';
 import { cn } from '../../lib/utils';
@@ -21,15 +21,21 @@ import { SegmentedControl } from '../../ui';
 import { ACCENT_TEXT_COLOR_BY_THEME } from './constants';
 import { SheetRow, SoundSheet } from './SoundSheet';
 import { StarterRail } from './StarterRail';
+import { SoundToolPills } from './SoundToolPills';
 import { VideoThumb } from './VideoThumb';
 import {
   LENGTHS,
   STARTERS,
   buildSoundSetup,
   pricePill,
+  activeTool,
   priceKind,
   priceLine,
   settingsChips,
+  workspaceFor,
+  WORKSPACE_TOOLS,
+  type SoundToolKey,
+  type SoundWorkspace,
   type SoundForm,
   type SoundPrice,
   type SoundRoomTab,
@@ -57,7 +63,7 @@ const PLACEHOLDERS: Record<string, string> = {
   say: 'Type what they should say…',
 };
 
-export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afterCard, onStarted }: {
+export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afterCard, onStarted, onRoom }: {
   colors: ThemeColors;
   themeMode: ThemeMode;
   /** The Studio's side switch and Sound tabs, shown above the room. */
@@ -69,6 +75,8 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
   afterCard?: ReactNode;
   /** Told the job id when Make starts a run. */
   onStarted?: (jobId: string) => void;
+  /** Music's Song and Instrumental pills switch rooms. */
+  onRoom?: (room: Room) => void;
 }) {
   const [form, setForm] = useState<SoundForm>(() => ({ ...EMPTY_FORM }));
   const [sheet, setSheet] = useState<Sheet>(null);
@@ -87,6 +95,13 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
   const accentStyle = { backgroundColor: colors.accent, color: ACCENT_TEXT_COLOR_BY_THEME[themeMode] };
   const set = (patch: Partial<SoundForm>) => setForm((f) => ({ ...f, ...patch }));
   const intro = ROOM_INTRO[room];
+  const workspace = workspaceFor(room) as Exclude<SoundWorkspace, 'library'>;
+  const toolOn = activeTool(room, form);
+  const pickTool = (key: SoundToolKey) => {
+    if (key === 'song' || key === 'music') onRoom?.(key);
+    else if (key === 'say' || key === 'change') set({ voiceMode: key });
+    else if (key.startsWith('video-')) set({ videoKind: key.slice(6) as SoundForm['videoKind'] });
+  };
 
   // Reuse setup fills everything; Use prompt fills the words only.
   const appliedNonce = useRef<number | null>(null);
@@ -259,14 +274,10 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
     <div className="bytelight-app-body min-h-0 flex-1 overflow-y-auto p-4">
       {topSlot}
       <div className="space-y-4">
-        <div className="flex items-center gap-2 px-1">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl" style={{ background: colors.accent, color: 'var(--bytelight-on-accent)' }}>
-            {ROOM_ICON[room]}
-          </span>
-          <div className="min-w-0">
-            <p className={cn('text-sm font-semibold', colors.textMain)}>{intro.title}</p>
-            <p className={cn('text-[11px]', colors.textMuted)}>{intro.line}</p>
-          </div>
+        {/* The workspace's tools */}
+        <div className="space-y-1.5 px-1">
+          <SoundToolPills colors={colors} tools={WORKSPACE_TOOLS[workspace]} active={toolOn} onPick={pickTool} />
+          {room === 'video' && <p className={cn('text-[11px]', colors.textMuted)}>{VIDEO_KIND_LINE[form.videoKind]}</p>}
         </div>
 
         {/* The composer card */}
@@ -275,8 +286,6 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
 
           {/* Tool row: what's folded away, one tap each */}
           <div className="flex flex-wrap items-center gap-1 px-2 pt-2">
-            {room === 'voices' && tool('say', <Keyboard className="h-4 w-4" />, 'Say it', () => set({ voiceMode: 'say' }), { on: !changing })}
-            {room === 'voices' && tool('change', <Mic className="h-4 w-4" />, 'Change it', () => set({ voiceMode: 'change' }), { on: changing })}
             {room === 'voices' && tool('voice', <UserRound className="h-4 w-4" />, pickedVoice ? pickedVoice.name : 'Pick a voice', () => setSheet('voice'), { dot: !form.voice, showLabel: true })}
             {room === 'video' && tool('video', <Clapperboard className="h-4 w-4" />, pickedVideo ? 'Change video' : 'Pick a video', () => setSheet('video'), { dot: !form.sourceVideo, showLabel: true })}
             {room === 'song' && tool('lyrics', <FileText className="h-4 w-4" />, form.lyrics.trim() ? 'Your lyrics' : 'Lyrics', () => setSheet('lyrics'), { dot: !!form.lyrics.trim(), showLabel: true })}
@@ -377,13 +386,6 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
                   value={form.engine} onChange={(engine) => set({ engine, duration: null })} colors={colors} />
               </SheetRow>
             )}
-            {room === 'video' && (
-              <SheetRow colors={colors} label="Add">
-                <SegmentedControl options={[{ value: 'sound', label: 'Sound' }, { value: 'music', label: 'Music' }, { value: 'sfx', label: 'SFX' }]}
-                  value={form.videoKind} onChange={(videoKind) => set({ videoKind })} colors={colors} />
-                <p className={cn('mt-2 text-[11px]', colors.textMuted)}>{VIDEO_KIND_LINE[form.videoKind]}</p>
-              </SheetRow>
-            )}
             {room === 'video' && form.videoKind === 'sound' && (
               <SheetRow colors={colors} label="Effects words (optional)">
                 <textarea value={form.sfxPrompt} onChange={(e) => set({ sfxPrompt: e.target.value })} rows={2}
@@ -465,14 +467,6 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
     </div>
   );
 }
-
-const ROOM_ICON: Record<Room, ReactNode> = {
-  song: <Music2 className="h-4 w-4" />,
-  music: <ListMusic className="h-4 w-4" />,
-  effects: <Sparkles className="h-4 w-4" />,
-  video: <Clapperboard className="h-4 w-4" />,
-  voices: <Mic className="h-4 w-4" />,
-};
 
 const VIDEO_KIND_LINE: Record<SoundForm['videoKind'], string> = {
   sound: 'Music and effects, timed to the picture.',

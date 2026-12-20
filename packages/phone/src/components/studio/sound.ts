@@ -196,13 +196,10 @@ export function soundJobsInQueue(jobs: Array<{ id?: unknown; status?: unknown; p
     .sort((a, b) => (a.status === b.status ? 0 : a.status === 'running' ? -1 : 1));
 }
 
-const VIDEO_KIND_CHIP: Record<SoundForm['videoKind'], string> = { sound: 'Music + effects', music: 'Music', sfx: 'Effects' };
-
 /** The settings shown in full under the prompt box, one chip each. */
 export function settingsChips(room: SoundRoom | 'voices', form: SoundForm, lengthLabel: string | null, hasTakes: boolean): string[] {
   return [
     room === 'effects' ? (form.engine === 'openart' ? 'OpenArt' : 'ElevenLabs') : null,
-    room === 'video' ? VIDEO_KIND_CHIP[form.videoKind] : null,
     lengthLabel,
     hasTakes ? `${form.variants} take${form.variants === 1 ? '' : 's'}` : null,
   ].filter((part): part is string => !!part);
@@ -213,4 +210,51 @@ export function takeCaption(sound: SoundSetup | undefined, backend: string | und
   const parts = [roomName, backend === 'elevenlabs' ? 'ElevenLabs' : 'OpenArt'];
   if (typeof sound?.charged === 'number') parts.push(`${sound.charged.toLocaleString()} credits charged`);
   return parts.join(' · ');
+}
+
+// ─── Pass 2: the landing page and its workspaces ─────────────────────
+
+/** Where Sound is: the landing page, a workspace, or Library. */
+export type SoundView = 'home' | 'music' | 'voices' | 'effects' | 'video' | 'library';
+export type SoundWorkspace = Exclude<SoundView, 'home'>;
+
+/** The landing page's cards, in order. Library sits wide along the bottom.
+ *  Audio Lab joins in Pass 3, once it has tools behind it. */
+export const SOUND_WORKSPACES: Array<{ view: SoundWorkspace; name: string; line: string }> = [
+  { view: 'music', name: 'Music', line: 'Songs and instrumentals' },
+  { view: 'voices', name: 'Voices', line: 'Say a line or change your voice' },
+  { view: 'effects', name: 'Effects', line: 'Sound effects and ambience' },
+  { view: 'video', name: 'Video Audio', line: 'Score a video with music and effects' },
+  { view: 'library', name: 'Library', line: "Everything you've made" },
+];
+
+/** Which workspace a room belongs to. */
+export function workspaceFor(tab: SoundRoomTab): SoundWorkspace {
+  if (tab === 'song' || tab === 'music') return 'music';
+  if (tab === 'gallery') return 'library';
+  return tab;
+}
+
+/** The room a workspace opens on, keeping the room she was in when it fits. */
+export function roomForWorkspace(view: SoundWorkspace, current: SoundRoomTab): SoundRoomTab {
+  if (view === 'library') return 'gallery';
+  if (view === 'music') return current === 'music' ? 'music' : 'song';
+  return view;
+}
+
+export type SoundToolKey = 'song' | 'music' | 'effects' | 'say' | 'change' | 'video-sound' | 'video-music' | 'video-sfx';
+
+/** The tool pills across the top of each workspace. */
+export const WORKSPACE_TOOLS: Record<Exclude<SoundWorkspace, 'library'>, Array<{ key: SoundToolKey; label: string }>> = {
+  music: [{ key: 'song', label: 'Song' }, { key: 'music', label: 'Instrumental' }],
+  voices: [{ key: 'say', label: 'Say it' }, { key: 'change', label: 'Change it' }],
+  effects: [{ key: 'effects', label: 'Sound effect' }],
+  video: [{ key: 'video-sound', label: 'Music + effects' }, { key: 'video-music', label: 'Music' }, { key: 'video-sfx', label: 'Effects' }],
+};
+
+/** The tool that's on, from the room and the form. */
+export function activeTool(room: Exclude<SoundRoomTab, 'gallery'>, form: Pick<SoundForm, 'voiceMode' | 'videoKind'>): SoundToolKey {
+  if (room === 'voices') return form.voiceMode === 'change' ? 'change' : 'say';
+  if (room === 'video') return `video-${form.videoKind}` as SoundToolKey;
+  return room;
 }
