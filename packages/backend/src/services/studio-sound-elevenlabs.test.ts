@@ -3,6 +3,7 @@ import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SAY_MODEL,
+  chargedCredits,
   chatVoiceId,
   estimateEleven,
   listStudioVoices,
@@ -163,5 +164,26 @@ describe('makeElevenEffect', () => {
     });
     await makeElevenEffect({ room: 'effects', engine: 'elevenlabs', prompt: 'door slam', duration: 3 });
     assert.deepEqual(body, { text: 'door slam', duration_seconds: 3 });
+  });
+});
+
+describe('what a run really cost', () => {
+  it('reads ElevenLabs\' character-cost header, and nothing when it is missing or odd', () => {
+    assert.equal(chargedCredits(new Response('x', { headers: { 'character-cost': '312' } })), 312);
+    assert.equal(chargedCredits(new Response('x', { headers: { 'character-cost': '0' } })), 0);
+    assert.equal(chargedCredits(new Response('x')), undefined);
+    assert.equal(chargedCredits(new Response('x', { headers: { 'character-cost': 'lots' } })), undefined);
+    assert.equal(chargedCredits(new Response('x', { headers: { 'character-cost': '-4' } })), undefined);
+  });
+
+  it('keeps the real charge with the take, and leaves it out when ElevenLabs gives none', async () => {
+    const stored = capture();
+    let headers: Record<string, string> = { 'character-cost': '240' };
+    setElevenDeps({ key: () => 'k', fetch: (async () => new Response('fx', { status: 200, headers })) as typeof fetch });
+    await makeElevenEffect({ room: 'effects', engine: 'elevenlabs', prompt: 'door slam', duration: 6 });
+    assert.equal(stored[0].meta.sound?.charged, 240);
+    headers = {};
+    await makeElevenEffect({ room: 'effects', engine: 'elevenlabs', prompt: 'door slam', duration: 6 });
+    assert.equal('charged' in (stored[1].meta.sound ?? {}), false);
   });
 });

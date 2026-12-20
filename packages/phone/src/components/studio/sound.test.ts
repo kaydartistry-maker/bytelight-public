@@ -1,7 +1,7 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSoundSetup, gallerySides, loadStudioSide, priceLine, saveStudioSide, settingsChips, soundTabFor, type SoundForm } from './sound';
+import { buildSoundSetup, gallerySides, loadStudioSide, priceLine, saveStudioSide, settingsChips, soundTabFor, takeCaption, type SoundForm } from './sound';
 
 const form = (patch: Partial<SoundForm> = {}): SoundForm => ({
   prompt: '', lyrics: '', sfxPrompt: '', duration: null, variants: 1, engine: 'openart',
@@ -130,5 +130,13 @@ describe('settings chips under the prompt', () => {
     assert.deepEqual(settingsChips('video', form({ videoKind: 'sound', variants: 2 }), null, true), ['Music + effects', '2 takes']);
     assert.deepEqual(settingsChips('song', form({ variants: 1 }), '1:00', true), ['1:00', '1 take']);
     assert.deepEqual(settingsChips('voices', form(), null, false), []);
+  });
+});
+
+describe('the line under a take', () => {
+  it('adds the real charge only when the provider gave one', () => {
+    assert.equal(takeCaption({ room: 'effects', engine: 'elevenlabs', charged: 240 }, 'elevenlabs', 'Sound effect'), 'Sound effect · ElevenLabs · 240 credits charged');
+    assert.equal(takeCaption({ room: 'song', engine: 'openart' }, 'openart', 'Song'), 'Song · OpenArt');
+    assert.equal(takeCaption(undefined, undefined, 'Sound'), 'Sound · OpenArt');
   });
 });

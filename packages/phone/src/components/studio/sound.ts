@@ -22,6 +22,8 @@ export interface SoundSetup {
   voice?: string;
   recording?: string;
   part?: 'video' | 'audio';
+  /** What the provider says the run really cost, in its credits. */
+  charged?: number;
 }
 
 export interface StudioVoice { id: string; name: string; ready: boolean }
@@ -196,4 +198,11 @@ export function settingsChips(room: SoundRoom | 'voices', form: SoundForm, lengt
     lengthLabel,
     hasTakes ? `${form.variants} take${form.variants === 1 ? '' : 's'}` : null,
   ].filter((part): part is string => !!part);
+}
+
+/** The line under a take: which room, which provider, and what it really cost when the provider said. */
+export function takeCaption(sound: SoundSetup | undefined, backend: string | undefined, roomName: string): string {
+  const parts = [roomName, backend === 'elevenlabs' ? 'ElevenLabs' : 'OpenArt'];
+  if (typeof sound?.charged === 'number') parts.push(`${sound.charged.toLocaleString()} credits charged`);
+  return parts.join(' · ');
 }

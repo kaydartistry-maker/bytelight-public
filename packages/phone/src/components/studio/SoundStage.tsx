@@ -12,7 +12,7 @@ import type { ThemeColors } from '../../lib/theme';
 import type { ThemeMode } from '../../types';
 import { ACCENT_TEXT_COLOR_BY_THEME } from './constants';
 import { filterGallery, galleryItemToImage } from './gallery-utils';
-import { soundJobsInQueue, type QueuedSoundJob } from './sound';
+import { soundJobsInQueue, takeCaption, type QueuedSoundJob } from './sound';
 import type { GeneratedImage } from './types';
 import { SoundWave } from './SoundWave';
 import { BLANK_POSTER, VideoThumb } from './VideoThumb';
@@ -76,7 +76,7 @@ export function SoundStage({ colors, themeMode, kick, onDownload, onReuse, onOpe
     return () => { alive = false; if (timer) window.clearTimeout(timer); };
   }, [kick, loadRecent]);
 
-  const caption = useMemo(() => (playing ? `${ROOM_NAMES[playing.sound?.room ?? ''] ?? 'Sound'} · ${playing.backend === 'elevenlabs' ? 'ElevenLabs' : 'OpenArt'}` : ''), [playing]);
+  const caption = useMemo(() => (playing ? takeCaption(playing.sound, playing.backend, ROOM_NAMES[playing.sound?.room ?? ''] ?? 'Sound') : ''), [playing]);
   const iconBtn = 'p-1.5 rounded-full transition-colors';
   const accent = { backgroundColor: colors.accent, color: ACCENT_TEXT_COLOR_BY_THEME[themeMode] };
 

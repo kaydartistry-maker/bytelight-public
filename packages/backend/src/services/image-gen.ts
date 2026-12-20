@@ -364,6 +364,9 @@ export interface SoundSetup {
   recording?: string;
   /** Which file of a run this is: the video with its new sound, or the sound alone. */
   part?: 'video' | 'audio';
+  /** What the provider says the run really cost, in its credits (ElevenLabs'
+   *  character-cost header). Absent when the provider didn't say. */
+  charged?: number;
 }
 
 /** Where a Spellbook picture came from: the dropped picture, the scene the

@@ -187,13 +187,24 @@ export function estimateEleven(setup: SoundSetup, recordingSeconds?: number): El
 
 // ─── Runs ────────────────────────────────────────────────────────────
 
-async function fileSound(bytes: Buffer, setup: SoundSetup, label: string, model: string, start: number): Promise<GenerateResult> {
+/** What ElevenLabs says a run really cost: its character-cost header, in
+ *  credits. Undefined when the header is missing or not a number. */
+export function chargedCredits(resp: Pick<Response, 'headers'>): number | undefined {
+  const raw = resp.headers.get('character-cost');
+  if (raw === null || raw.trim() === '') return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
+async function fileSound(resp: Response, setup: SoundSetup, label: string, model: string, start: number): Promise<GenerateResult> {
+  const bytes = Buffer.from(await resp.arrayBuffer());
+  const charged = chargedCredits(resp);
   const filename = await soundStore()('.mp3', 'snd', bytes, {
     createdAt: new Date().toISOString(),
     prompt: label,
     model,
     backend: 'elevenlabs',
-    sound: { ...setup, part: 'audio' },
+    sound: { ...setup, part: 'audio', ...(charged === undefined ? {} : { charged }) },
   });
   return {
     filename,
@@ -220,7 +231,7 @@ export async function makeSay(setup: SoundSetup): Promise<GenerateResult> {
     signal: AbortSignal.timeout(300_000),
   });
   if (!resp.ok) await refused(resp, 'speech');
-  return fileSound(Buffer.from(await resp.arrayBuffer()), { ...setup, tool: SAY_MODEL }, line, SAY_MODEL, start);
+  return fileSound(resp, { ...setup, tool: SAY_MODEL }, line, SAY_MODEL, start);
 }
 
 const RECORDING_TYPES: Record<string, string> = {
@@ -246,7 +257,7 @@ export async function makeChange(setup: SoundSetup): Promise<GenerateResult> {
   });
   if (!resp.ok) await refused(resp, 'voice changer');
   const label = `${setup.voice ? setup.voice.charAt(0).toUpperCase() + setup.voice.slice(1) : 'Changed'} voice`;
-  return fileSound(Buffer.from(await resp.arrayBuffer()), { ...setup, tool: model }, label, model, start);
+  return fileSound(resp, { ...setup, tool: model }, label, model, start);
 }
 
 /** Effects with the switch on ElevenLabs. */
@@ -263,5 +274,5 @@ export async function makeElevenEffect(setup: SoundSetup): Promise<GenerateResul
     signal: AbortSignal.timeout(300_000),
   });
   if (!resp.ok) await refused(resp, 'sound effect');
-  return fileSound(Buffer.from(await resp.arrayBuffer()), { ...setup, tool: 'sound-generation' }, words, 'sound-generation', start);
+  return fileSound(resp, { ...setup, tool: 'sound-generation' }, words, 'sound-generation', start);
 }
