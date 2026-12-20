@@ -272,18 +272,18 @@ export function takeCaption(sound: SoundSetup | undefined, backend: string | und
 
 // ─── Pass 2: the landing page and its workspaces ─────────────────────
 
-/** Where Sound is: the landing page, a workspace, or Library. */
-export type SoundView = 'home' | 'music' | 'voices' | 'effects' | 'video' | 'library';
-export type SoundWorkspace = Exclude<SoundView, 'home'>;
+/** Where Sound is: a workspace, or Library. */
+export type SoundView = 'music' | 'voices' | 'effects' | 'video' | 'library';
+export type SoundWorkspace = SoundView;
 
-/** The landing page's cards, in order. Library sits wide along the bottom.
+/** The workspace row, in order.
  *  Audio Lab joins in Pass 3, once it has tools behind it. */
-export const SOUND_WORKSPACES: Array<{ view: SoundWorkspace; name: string; line: string }> = [
-  { view: 'music', name: 'Music', line: 'Songs and instrumentals' },
-  { view: 'voices', name: 'Voices', line: 'Say a line or change your voice' },
-  { view: 'effects', name: 'Effects', line: 'Sound effects and ambience' },
-  { view: 'video', name: 'Video Audio', line: 'Score a video with music and effects' },
-  { view: 'library', name: 'Library', line: "Everything you've made" },
+export const SOUND_WORKSPACES: Array<{ view: SoundWorkspace; name: string; tab: string; line: string }> = [
+  { view: 'music', name: 'Music', tab: 'Music', line: 'Songs and instrumentals' },
+  { view: 'voices', name: 'Voices', tab: 'Voices', line: 'Say a line or change your voice' },
+  { view: 'effects', name: 'Effects', tab: 'Effects', line: 'Sound effects and ambience' },
+  { view: 'video', name: 'Video Audio', tab: 'Video', line: 'Score a video with music and effects' },
+  { view: 'library', name: 'Library', tab: 'Library', line: "Everything you've made" },
 ];
 
 /** Which workspace a room belongs to. */

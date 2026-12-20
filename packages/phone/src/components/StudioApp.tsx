@@ -35,7 +35,7 @@ import { ZoomableImage } from './ZoomableImage';
 import { openartKey, pickAnimateModel, useOpenArtCatalog } from './studio/openart';
 import { StudioSoundPanel } from './studio/StudioSoundPanel';
 import { SoundStage } from './studio/SoundStage';
-import { SoundLanding, WorkspaceTitle } from './studio/SoundLanding';
+import { SoundWorkspaceTabs } from './studio/SoundLanding';
 import { loadStudioSide, roomForWorkspace, saveStudioSide, soundTabFor, workspaceFor, type SoundRoomTab, type SoundSetup, type SoundView, type SoundWorkspace, type StudioSide } from './studio/sound';
 
 export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: StudioAppProps) {
@@ -44,8 +44,9 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
   // Visual | Sound. Studio reopens on the side she used last.
   const [side, setSideState] = useState<StudioSide>(() => loadStudioSide());
   const [soundTab, setSoundTab] = useState<SoundRoomTab>('song');
-  // Sound opens on its landing page every time.
-  const [soundView, setSoundView] = useState<SoundView>('home');
+  // Sound opens straight into a workspace (Music first), and remembers the
+  // one she was in while Studio stays open.
+  const [soundView, setSoundView] = useState<SoundView>('music');
   /** Use prompt / Reuse setup / Add sound hand a room its starting setup. */
   /** Bumped when Make starts a Sound run, so the room's queue shows it at once. */
   const [soundKick, setSoundKick] = useState(0);
@@ -210,7 +211,7 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
           { value: 'sound', label: 'Sound' },
         ]}
         value={side}
-        onChange={(next) => { setViewMode('generate'); setSide(next); if (next === 'sound') setSoundView('home'); }}
+        onChange={(next) => { setViewMode('generate'); setSide(next); }}
         colors={colors}
         className="[&>button]:flex-1"
       />
@@ -229,9 +230,9 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
           colors={colors}
           className="scrollbar-hide flex-nowrap overflow-x-auto"
         />
-      ) : soundView !== 'home' ? (
-        <WorkspaceTitle colors={colors} view={soundView} onBack={() => setSoundView('home')} />
-      ) : null}
+      ) : (
+        <SoundWorkspaceTabs colors={colors} value={soundView} onChange={openWorkspace} />
+      )}
     </div>
   );
 
@@ -516,11 +517,7 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
         <SpellbookPanel active={vis === 'spellbook'} colors={colors} themeMode={themeMode} topSlot={sectionTabs} openLooks={spellbookStart} />
       )}
 
-      {viewMode === 'generate' && side === 'sound' && soundView === 'home' && (
-        <SoundLanding colors={colors} topSlot={sectionTabs} onOpen={openWorkspace} />
-      )}
-
-      {viewMode === 'generate' && side === 'sound' && soundView !== 'home' && soundView !== 'library' && soundTab !== 'gallery' && (
+      {viewMode === 'generate' && side === 'sound' && soundView !== 'library' && soundTab !== 'gallery' && (
         <StudioSoundPanel
           colors={colors}
           themeMode={themeMode}

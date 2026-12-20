@@ -1,11 +1,10 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
-// Sound's landing page: one glass card per workspace, two to a row, with
-// Library wide along the bottom. Each card opens its workspace. The header
-// a workspace shows above its tools lives here too, so both use one set of
-// icons and names.
+// Sound's workspace row: Music, Voices, Effects, Video and Library, one tap
+// each, always under the Visual | Sound switch. (Pass 2 had a landing page of
+// cards here; Kay wanted to land straight in a workspace instead.)
 
 import type { ReactNode } from 'react';
-import { ChevronLeft, Clapperboard, Images, Mic, Music2, Sparkles } from 'lucide-react';
+import { Clapperboard, Images, Mic, Music2, Sparkles } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import type { ThemeColors } from '../../lib/theme';
 import { SOUND_WORKSPACES, type SoundWorkspace } from './sound';
@@ -18,58 +17,28 @@ export const WORKSPACE_ICON: Record<SoundWorkspace, (cls: string) => ReactNode> 
   library: (cls) => <Images className={cls} />,
 };
 
-export function SoundLanding({ colors, topSlot, onOpen }: {
+/** The row of workspaces under the Visual | Sound switch: always on screen,
+ *  icon over name, so Sound opens straight into a workspace and switching is
+ *  one tap. */
+export function SoundWorkspaceTabs({ colors, value, onChange }: {
   colors: ThemeColors;
-  topSlot: ReactNode;
-  onOpen: (view: SoundWorkspace) => void;
+  value: SoundWorkspace;
+  onChange: (next: SoundWorkspace) => void;
 }) {
   return (
-    <div className="bytelight-app-body min-h-0 flex-1 overflow-y-auto p-4">
-      {topSlot}
-      <div className="grid grid-cols-2 gap-3">
-        {SOUND_WORKSPACES.map((w) => {
-          const wide = w.view === 'library';
-          return (
-            <button key={w.view} type="button" onClick={() => onOpen(w.view)}
-              className={cn('flex rounded-3xl border p-4 text-left shadow-lg backdrop-blur-md transition-transform active:scale-[0.98]',
-                colors.panelBg, colors.panelBorder, wide ? 'col-span-2 items-center gap-3' : 'min-h-[8.5rem] flex-col justify-between gap-3')}
-              style={{ backgroundImage: `linear-gradient(150deg, color-mix(in srgb, ${colors.accent} 16%, transparent), transparent 70%)` }}>
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl" style={{ background: colors.accent, color: 'var(--bytelight-on-accent)' }}>
-                {WORKSPACE_ICON[w.view]('h-5 w-5')}
-              </span>
-              <span className="min-w-0">
-                <span className={cn('block text-sm font-semibold', colors.textMain)}>{w.name}</span>
-                <span className={cn('mt-0.5 block text-[11px] leading-snug', colors.textMuted)}>{w.line}</span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-/** The row under the Visual | Sound switch inside a workspace: back to the
- *  cards, then the workspace's icon, name and line. */
-export function WorkspaceTitle({ colors, view, onBack }: {
-  colors: ThemeColors;
-  view: SoundWorkspace;
-  onBack: () => void;
-}) {
-  const w = SOUND_WORKSPACES.find((x) => x.view === view)!;
-  return (
-    <div className="flex items-center gap-2">
-      <button type="button" onClick={onBack} aria-label="Back to Sound"
-        className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border', colors.panelBorder, colors.textMain)}>
-        <ChevronLeft className="h-5 w-5" />
-      </button>
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ background: colors.accent, color: 'var(--bytelight-on-accent)' }}>
-        {WORKSPACE_ICON[view]('h-4 w-4')}
-      </span>
-      <span className="min-w-0">
-        <span className={cn('block text-sm font-semibold', colors.textMain)}>{w.name}</span>
-        <span className={cn('block truncate text-[11px]', colors.textMuted)}>{w.line}</span>
-      </span>
+    <div className="grid grid-cols-5 gap-1" role="tablist" aria-label="Sound workspaces">
+      {SOUND_WORKSPACES.map((w) => {
+        const on = value === w.view;
+        return (
+          <button key={w.view} type="button" role="tab" aria-selected={on} onClick={() => onChange(w.view)}
+            className={cn('flex min-w-0 flex-col items-center gap-0.5 rounded-xl border px-0.5 py-1.5 text-[10px] font-medium leading-tight transition-colors',
+              colors.panelBorder, !on && cn(colors.panelBg, colors.textMain))}
+            style={on ? { background: colors.accent, color: 'var(--bytelight-on-accent)', borderColor: colors.accent } : undefined}>
+            {WORKSPACE_ICON[w.view]('h-4 w-4')}
+            <span className="w-full truncate text-center">{w.tab}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

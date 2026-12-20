@@ -479,10 +479,10 @@ Rollback: return to the pre-merge commit. Sound files stay in the gallery folder
 - Change it, a short recording: it comes back in the chosen voice (the voice changer is picked from ElevenLabs' model list, which needs Models read on the house key).
 - ElevenLabs Effects, a few seconds: it plays, and the take shows its real charge. If ElevenLabs refuses the v3 effects model, Studio shows ElevenLabs' own error.
 
-### Studio Sound Pass 2: landing page and workspaces (after a restart, Kay's hands)
+### Studio Sound Pass 2: workspaces (after a restart, Kay's hands)
 
-- Tap Sound: five cards show, Music, Voices, Effects and Video Audio two to a row, Library wide at the bottom. No Audio Lab yet. Tap Visual, then Sound again: it opens on the cards.
-- Tap Music: a back arrow and "Music" sit under the switch; Song and Instrumental pills sit above the composer. Switch between them. The back arrow returns to the cards.
+- Tap Sound: it opens straight into Music, with a row of five under the switch (Music, Voices, Effects, Video, Library) and no page of cards in between. Tap Visual, then Sound again: it comes back to the workspace you were in.
+- In Music, Song and Instrumental pills sit above the composer. Switch between them. Every workspace in the row is one tap away.
 - Voices: Say it and Change it are pills, not icons in the composer. Video Audio: Music + effects, Music and Effects are pills, with a line under them saying what each adds.
 - Tap the info button beside any pill: a sheet with seven lines (what it does, when, what you give it, what you get, settings, which account pays, how the price works).
 - Effects: OpenArt and ElevenLabs show as two cards; tapping one picks it and the price chip changes between Quote and Estimate. Compare opens both side by side and makes nothing.
