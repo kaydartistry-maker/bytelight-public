@@ -463,3 +463,11 @@ Rollback: return to the pre-merge commit. Sound files stay in the gallery folder
 - Video: tap Pick a video. A grid of your videos slides up; tap one and it shows above the prompt.
 - Voices: Say it and Change it sit in the icon row. Pick a voice opens Saint, Tyson and the rest; one without a chat voice ID says Set up voice.
 - Under the card: "Your sounds will play here" until there is one. Make something; the queue shows it, then the take plays in the card on its own. Recent sounds holds the newest 30, and Gallery opens the Sound gallery.
+
+### Studio Sound polish, round two (after a restart, Kay's hands)
+
+- On Sound, all six tabs (Song, Music, Effects, Video, Voices, Gallery) show at once as icons with names, no sideways scroll.
+- The ideas sit under an "Ideas · swipe" label as accent-tinted tiles. The next tile peeks in, the right edge fades, and the arrow moves the row along. Tap one: it fills the prompt and that tile glows.
+- With nothing made yet, the player shows a still waveform over "Your sounds will play here". Play a take: its waveform sways and fills in behind the playhead, and settles when paused. With reduced motion on, it only fills in.
+- Video thumbnails (Gallery, both Recent rails, the Sound video picker and its chip) show an accent tile with a pulsing clapperboard while loading, then the first frame fades in. No grey box or white play glyph.
+- Under the prompt box, the cost and each setting (engine, length, takes, what Video adds) show in full on chips that wrap; tapping a setting chip opens Settings. Settings and Make sit on the row below.
