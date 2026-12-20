@@ -114,3 +114,12 @@ describe('soundJobsInQueue', () => {
     assert.deepEqual(soundJobsInQueue([]), []);
   });
 });
+
+describe('idea tiles', () => {
+  it('every idea fits on its tile in two lines, so none gets cut off', async () => {
+    const { STARTERS } = await import('./sound');
+    for (const ideas of Object.values(STARTERS)) {
+      for (const idea of ideas) assert.ok(idea.length <= 40, `"${idea}" is ${idea.length} characters`);
+    }
+  });
+});

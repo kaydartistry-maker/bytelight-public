@@ -19,6 +19,7 @@ import type { ThemeMode } from '../../types';
 import { SegmentedControl } from '../../ui';
 import { ACCENT_TEXT_COLOR_BY_THEME } from './constants';
 import { SheetRow, SoundSheet } from './SoundSheet';
+import { StarterRail } from './StarterRail';
 import {
   LENGTHS,
   STARTERS,
@@ -270,16 +271,7 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
 
         {/* The composer card */}
         <section className={cn('overflow-hidden rounded-3xl border shadow-lg backdrop-blur-md', colors.panelBg, colors.panelBorder)}>
-          {starters.length > 0 && (
-            <div className={cn('scrollbar-hide flex gap-2 overflow-x-auto border-b px-3 py-2.5', colors.panelBorder)}>
-              {starters.map((idea) => (
-                <button key={idea} type="button" onClick={() => set({ prompt: idea })}
-                  className={cn('flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs', colors.panelBorder, colors.textMain)}>
-                  <ListMusic className="h-3.5 w-3.5" style={{ color: colors.accent }} />{idea}
-                </button>
-              ))}
-            </div>
-          )}
+          <StarterRail colors={colors} ideas={starters} picked={form.prompt} onPick={(idea) => set({ prompt: idea })} />
 
           {/* Tool row: what's folded away, one tap each */}
           <div className="scrollbar-hide flex items-center gap-1 overflow-x-auto px-2 pt-2">
