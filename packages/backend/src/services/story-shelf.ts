@@ -84,7 +84,7 @@ import {
 
 export interface StoryGalleryPicture {
   filename: string;
-  mediaType: 'image' | 'video';
+  mediaType: 'image' | 'video' | 'audio';
 }
 
 export interface StoryGallery {
@@ -133,7 +133,7 @@ async function galleryPicture(raw: unknown, field: string): Promise<string> {
     throw new StoryShelfError(503, `The Studio gallery could not be read: ${error instanceof Error ? error.message : String(error)}`);
   }
   if (!picture) throw new StoryShelfError(404, 'The Studio gallery has no picture by that name.');
-  if (picture.mediaType !== 'image') throw new StoryShelfError(400, 'Only a still picture can go in a book, and that one is a film.');
+  if (picture.mediaType !== 'image') throw new StoryShelfError(400, `Only a still picture can go in a book, and that one is ${picture.mediaType === 'audio' ? 'a sound' : 'a film'}.`);
   return storyGalleryUrl(picture.filename);
 }
 

@@ -63,6 +63,20 @@ const JOBS_FILE = join(DATA_DIR, 'studio-image-jobs.json');
 
 const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif']);
 const VIDEO_EXTS = new Set(['.mp4', '.webm', '.mov']);
+/** Sound files the Studio's Sound side makes (OpenArt and ElevenLabs). */
+const AUDIO_EXTS = new Set(['.mp3', '.wav', '.m4a']);
+
+export type GalleryMediaType = 'image' | 'video' | 'audio';
+
+/** What a gallery file is, read from its ending. Null when the gallery does
+ *  not show that kind of file. */
+export function galleryMediaType(filename: string): GalleryMediaType | null {
+  const ext = extname(filename).toLowerCase();
+  if (IMAGE_EXTS.has(ext)) return 'image';
+  if (VIDEO_EXTS.has(ext)) return 'video';
+  if (AUDIO_EXTS.has(ext)) return 'audio';
+  return null;
+}
 
 const SIZE_MAP: Record<string, { guidance: string; apiSize: string }> = {
   square: { guidance: 'square, roughly 1024x1024 pixels', apiSize: '1024x1024' },
@@ -318,6 +332,36 @@ export interface GalleryMeta {
   /** Studio Create: what she typed, and the look she picked (look id). */
   sourcePrompt?: string;
   styleId?: string;
+  /** Set on everything the Sound side made: which room and the settings it
+   *  ran with, so Use prompt / Reuse setup can open that room again. */
+  sound?: SoundSetup;
+}
+
+/** The Sound side's rooms. Say it and Change it both live in Voices. */
+export type SoundRoom = 'song' | 'music' | 'effects' | 'video' | 'say' | 'change';
+
+/** How one Sound result was made. */
+export interface SoundSetup {
+  room: SoundRoom;
+  engine: 'openart' | 'elevenlabs';
+  /** OpenArt tool id (text-to-song, video-to-sfx, ...). */
+  tool?: string;
+  prompt?: string;
+  lyrics?: string;
+  /** Seconds asked for. */
+  duration?: number;
+  /** Takes asked for. */
+  variants?: number;
+  /** Add Sound to a Video: which kind of sound. */
+  videoKind?: 'sound' | 'music' | 'sfx';
+  /** Add Sound to a Video: the gallery video it started from. */
+  sourceVideo?: string;
+  /** Voices: whose voice (saint, tyson). */
+  voice?: string;
+  /** Change it: the staged recording it started from. */
+  recording?: string;
+  /** Which file of a run this is: the video with its new sound, or the sound alone. */
+  part?: 'video' | 'audio';
 }
 
 /** Where a Spellbook picture came from: the dropped picture, the scene the
@@ -450,7 +494,7 @@ export interface GalleryItem {
   filename: string;
   createdAt: string;
   size: number;
-  mediaType: 'image' | 'video';
+  mediaType: GalleryMediaType;
   messageId?: string;
   threadId?: string;
   prompt?: string;
@@ -464,23 +508,21 @@ export interface GalleryItem {
   spell?: SpellLineage;
   sourcePrompt?: string;
   styleId?: string;
+  sound?: SoundSetup;
 }
 
 export async function listGallery(limit = 2000): Promise<GalleryItem[]> {
   if (!existsSync(GALLERY_DIR)) return [];
   const idx = await readGalleryIndex();
   const entries = await fs.readdir(GALLERY_DIR);
-  const imgs = entries.filter((f) => {
-    const ext = extname(f).toLowerCase();
-    return IMAGE_EXTS.has(ext) || VIDEO_EXTS.has(ext);
-  });
+  const imgs = entries.filter((f) => galleryMediaType(f) !== null);
   const items = await Promise.all(
     imgs.map(async (f) => {
       const st = await fs.stat(join(GALLERY_DIR, f));
       const meta = idx[f] || {};
       return {
         filename: f,
-        mediaType: (VIDEO_EXTS.has(extname(f).toLowerCase()) ? 'video' : 'image') as 'image' | 'video',
+        mediaType: galleryMediaType(f) as GalleryMediaType,
         createdAt: meta.createdAt || new Date(st.mtimeMs).toISOString(),
         size: st.size,
         messageId: meta.messageId,
@@ -496,6 +538,7 @@ export async function listGallery(limit = 2000): Promise<GalleryItem[]> {
         spell: meta.spell,
         sourcePrompt: meta.sourcePrompt,
         styleId: meta.styleId,
+        sound: meta.sound,
       };
     }),
   );

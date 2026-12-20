@@ -373,6 +373,7 @@ router.get('/studio/gallery', async (_req, res) => {
         aspectRatio: g.aspectRatio ?? null,
         references: g.references ?? null,
         spell: g.spell ? { ...g.spell, sourceUrl: g.spell.source ? `/api/studio/spellbook/sources/${encodeURIComponent(g.spell.source)}` : null } : null,
+        sound: g.sound ?? null,
       };
     });
     res.json({ items: out });
