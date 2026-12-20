@@ -5,20 +5,21 @@
 // same gallery as everything else in Studio.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Copy, Download, Layers, Loader2, Music2, Volume2 } from 'lucide-react';
+import { Captions, Check, ChevronDown, ChevronRight, Copy, Download, FileText, Layers, Loader2, Music2, Volume2 } from 'lucide-react';
 import { apiFetch } from '../../bytelight';
 import { cn } from '../../lib/utils';
 import type { ThemeColors } from '../../lib/theme';
 import type { ThemeMode } from '../../types';
 import { ACCENT_TEXT_COLOR_BY_THEME } from './constants';
 import { filterGallery, galleryItemToImage } from './gallery-utils';
-import { soundJobsInQueue, takeCaption, tracksFor, type QueuedSoundJob } from './sound';
+import { latestSoundResult, lyricsToSrt, soundJobsInQueue, speakerLines, takeCaption, tracksFor, wordsCopyText, type QueuedSoundJob, type SoundWords } from './sound';
 import type { GeneratedImage } from './types';
 import { SoundWave } from './SoundWave';
 import { BLANK_POSTER, VideoThumb } from './VideoThumb';
 
 const ROOM_NAMES: Record<string, string> = {
   song: 'Song', music: 'Music', effects: 'Sound effect', video: 'Video sound', say: 'Voice line', change: 'Changed voice',
+  clean: 'Clean voice', split: 'Split song', transcribe: 'Speech to text', align: 'Timed lyrics',
 };
 
 export function SoundStage({ colors, themeMode, kick, onDownload, onReuse, onOpenGallery }: {
@@ -38,7 +39,7 @@ export function SoundStage({ colors, themeMode, kick, onDownload, onReuse, onOpe
   const [loaded, setLoaded] = useState(false);
   const [media, setMedia] = useState<HTMLMediaElement | null>(null);
 
-  const loadRecent = useCallback(async (selectNewest: boolean) => {
+  const loadRecent = useCallback(async (selectNewest: boolean | string) => {
     try {
       const r = await apiFetch('/api/studio/gallery');
       if (!r.ok) return;
@@ -47,7 +48,10 @@ export function SoundStage({ colors, themeMode, kick, onDownload, onReuse, onOpe
       setAllItems(all);
       const items = filterGallery(all, '', '', 'sound').slice(0, 30);
       setRecent(items);
-      setPlaying((cur) => (selectNewest || !cur ? items[0] ?? null : items.find((i) => i.id === cur.id) ?? items[0] ?? null));
+      // A Lab run can finish on an older file (its words were added to it), so
+      // the run's own file comes up when the stage knows it.
+      const named = typeof selectNewest === 'string' ? all.find((i) => i.id === selectNewest) ?? null : null;
+      setPlaying((cur) => (named ?? (selectNewest || !cur ? items[0] ?? null : items.find((i) => i.id === cur.id) ?? items[0] ?? null)));
     } catch { /* the rail stays as it was */ } finally {
       setLoaded(true);
     }
@@ -70,7 +74,7 @@ export function SoundStage({ colors, themeMode, kick, onDownload, onReuse, onOpe
           const list = soundJobsInQueue(Array.isArray(d.jobs) ? d.jobs : []);
           active = list.length > 0;
           setQueue(list);
-          if (wasActive && !active) void loadRecent(true);
+          if (wasActive && !active) void loadRecent(latestSoundResult(Array.isArray(d.jobs) ? d.jobs : []) ?? true);
           wasActive = active;
         }
       } catch { /* quiet: the tray still shows the job */ }
@@ -113,6 +117,8 @@ export function SoundStage({ colors, themeMode, kick, onDownload, onReuse, onOpe
                   <audio key={playing.id} ref={setMedia} src={playing.src} className="w-full" controls />
                 </>
               )}
+            {playing.words?.speech && <WordsDrawer colors={colors} kind="speech" words={playing.words.speech} key={`s-${playing.id}`} />}
+            {playing.words?.lyrics && <WordsDrawer colors={colors} kind="lyrics" words={playing.words.lyrics} key={`l-${playing.id}`} name={playing.prompt} />}
             {tracks.length > 0 && (
               <div className={cn('rounded-2xl border', colors.panelBorder)}>
                 <button type="button" onClick={() => setTracksOpen((o) => !o)} aria-expanded={tracksOpen}
@@ -205,6 +211,61 @@ export function SoundStage({ colors, themeMode, kick, onDownload, onReuse, onOpe
           </div>
         )}
       </section>
+    </div>
+  );
+}
+
+/** Audio Lab's words under a take: the transcript by speaker, or the timed
+ *  lyrics, with Copy, and for lyrics a caption file to download. */
+function WordsDrawer({ colors, kind, words, name }: { colors: ThemeColors; kind: 'speech' | 'lyrics'; words: SoundWords; name?: string }) {
+  const [open, setOpen] = useState(true);
+  const [copied, setCopied] = useState(false);
+  const lines = kind === 'speech' ? speakerLines(words) : words.text.split('\n').map((text) => ({ speaker: null, text }));
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(wordsCopyText(words, kind)); setCopied(true); window.setTimeout(() => setCopied(false), 1500); } catch { /* the words stay on screen to select */ }
+  };
+  const captions = () => {
+    const blob = new Blob([lyricsToSrt(words)], { type: 'application/x-subrip' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(name || 'lyrics').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 40) || 'lyrics'}.srt`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const btn = cn('flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium', colors.textMain);
+  const tint = { background: `color-mix(in srgb, ${colors.accent} 14%, transparent)` };
+  return (
+    <div className={cn('rounded-2xl border', colors.panelBorder)}>
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
+        className={cn('flex w-full items-center gap-2 px-3 py-2 text-xs font-semibold', colors.textMain)}>
+        {kind === 'speech' ? <FileText className="h-4 w-4" style={{ color: colors.accent }} /> : <Captions className="h-4 w-4" style={{ color: colors.accent }} />}
+        <span className="flex-1 text-left">{kind === 'speech' ? 'Words' : 'Timed lyrics'}</span>
+        <ChevronDown className={cn('h-4 w-4 transition-transform', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <div className="space-y-2 px-3 pb-3">
+          <div className="max-h-56 space-y-1.5 overflow-y-auto">
+            {lines.map((l, i) => (
+              <p key={i} className={cn('select-text text-xs leading-relaxed', colors.textMain)}>
+                {l.speaker && <span className="mr-1 font-semibold" style={{ color: colors.accent }}>{l.speaker}:</span>}
+                {l.text}
+              </p>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" onClick={() => void copy()} className={btn} style={tint}>
+              {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />} {copied ? 'Copied' : 'Copy'}
+            </button>
+            {kind === 'lyrics' && (
+              <button type="button" onClick={captions} className={btn} style={tint}>
+                <Download className="h-3.5 w-3.5" /> Captions (SRT)
+              </button>
+            )}
+            {typeof words.charged === 'number' && <span className={cn('self-center text-[10px]', colors.textMuted)}>{words.charged.toLocaleString()} credits charged</span>}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
-  Clapperboard, FileText, ListMusic, Loader2, Mic, Music2, Settings2, Sparkles, UserRound, Wand2, X,
+  Clapperboard, FileText, FolderOpen, ListMusic, Loader2, Mic, Music2, Settings2, Sparkles, Upload, UserRound, Wand2, X,
 } from 'lucide-react';
 import { apiFetch } from '../../bytelight';
 import { cn } from '../../lib/utils';
@@ -38,6 +38,8 @@ import {
   settingsChips,
   workspaceFor,
   WORKSPACE_TOOLS,
+  LAB_TOOLS,
+  type LabTool,
   type MusicPlan,
   type SoundToolKey,
   type SoundWorkspace,
@@ -48,9 +50,9 @@ import {
   type StudioVoice,
 } from './sound';
 
-interface GalleryVideo { filename: string; url: string; prompt: string | null }
+interface LibraryFile { filename: string; url: string; prompt: string | null; mediaType: 'audio' | 'video' }
 type Room = Exclude<SoundRoomTab, 'gallery'>;
-type Sheet = 'settings' | 'lyrics' | 'voice' | 'video' | 'info' | 'compare' | null;
+type Sheet = 'settings' | 'lyrics' | 'voice' | 'video' | 'source' | 'info' | 'compare' | null;
 
 const ROOM_INTRO: Record<Room, { title: string; line: string }> = {
   song: { title: 'Song', line: 'A full song with vocals. Bring your own lyrics or let it write them.' },
@@ -58,6 +60,7 @@ const ROOM_INTRO: Record<Room, { title: string; line: string }> = {
   effects: { title: 'Effects', line: 'One-off sounds and ambience, on OpenArt or ElevenLabs.' },
   video: { title: 'Video', line: 'Score one of your Studio videos with music, effects or both.' },
   voices: { title: 'Voices', line: 'Say a line in our voices, or change a recording into one.' },
+  lab: { title: 'Audio Lab', line: 'Clean, split, write out or time a sound you already have.' },
 };
 
 const PLACEHOLDERS: Record<string, string> = {
@@ -66,6 +69,7 @@ const PLACEHOLDERS: Record<string, string> = {
   effects: 'Describe the sound…',
   video: 'Describe the music (or leave it empty and it scores from what it sees)…',
   say: 'Type what they should say…',
+  align: 'Paste the exact words, one line per caption…',
 };
 
 export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afterCard, onStarted, onRoom }: {
@@ -95,7 +99,7 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [voices, setVoices] = useState<StudioVoice[] | null>(null);
-  const [videos, setVideos] = useState<GalleryVideo[] | null>(null);
+  const [library, setLibrary] = useState<LibraryFile[] | null>(null);
   const [uploading, setUploading] = useState(false);
   const [recordingUrl, setRecordingUrl] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -110,6 +114,15 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
     if (key === 'song' || key === 'music') onRoom?.(key);
     else if (key === 'say' || key === 'change') set({ voiceMode: key });
     else if (key.startsWith('video-')) set({ videoKind: key.slice(6) as SoundForm['videoKind'] });
+    else {
+      // Audio Lab: Split a song and Time lyrics take sounds, so a picked video is let go.
+      const labTool = key as LabTool;
+      setForm((f) => {
+        const picked = library?.find((i) => i.filename === f.source);
+        const dropVideo = (labTool === 'split' || labTool === 'align') && picked?.mediaType === 'video';
+        return { ...f, labTool, ...(dropVideo ? { source: '', recordingSeconds: null } : {}) };
+      });
+    }
   };
 
   // Reuse setup fills everything; Use prompt fills the words only.
@@ -140,6 +153,9 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
           denoise: s.denoise ?? EXTRA_DEFAULTS.denoise,
           keepSpeech: s.keepSpeech ?? EXTRA_DEFAULTS.keepSpeech,
           plan: s.plan ?? null,
+          labTool: s.room && (LAB_TOOLS as string[]).includes(s.room) ? s.room as LabTool : 'clean',
+          source: s.source ?? '',
+          stems: s.stems === 6 ? 6 : 2,
         });
   }, [start]);
 
@@ -154,16 +170,21 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
   }, [room, voices]);
 
   useEffect(() => {
-    if (room !== 'video') return;
+    if (room !== 'video' && room !== 'lab') return;
     let alive = true;
     apiFetch('/api/studio/gallery')
       .then((r) => (r.ok ? r.json() : { items: [] }))
-      .then((d: { items?: Array<{ filename: string; url: string; mediaType: string; prompt: string | null }> }) => {
-        if (alive) setVideos((d.items ?? []).filter((i) => i.mediaType === 'video').map((i) => ({ filename: i.filename, url: i.url, prompt: i.prompt })));
+      .then((d: { items?: Array<{ filename: string; url: string; mediaType: string; prompt: string | null; sound?: { part?: string } | null }> }) => {
+        if (alive) {
+          setLibrary((d.items ?? [])
+            .filter((i) => (i.mediaType === 'video' || i.mediaType === 'audio') && i.sound?.part !== 'track')
+            .map((i) => ({ filename: i.filename, url: i.url, prompt: i.prompt, mediaType: i.mediaType as LibraryFile['mediaType'] })));
+        }
       })
-      .catch(() => { if (alive) setVideos([]); });
+      .catch(() => { if (alive) setLibrary([]); });
     return () => { alive = false; };
   }, [room]);
+  const videos = useMemo(() => library?.filter((i) => i.mediaType === 'video') ?? null, [library]);
 
   useEffect(() => () => { if (recordingUrl) URL.revokeObjectURL(recordingUrl); }, [recordingUrl]);
 
@@ -269,7 +290,7 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
       if (!r.ok || typeof d.token !== 'string') throw new Error(typeof d.error === 'string' ? d.error : 'Upload failed.');
       if (recordingUrl) URL.revokeObjectURL(recordingUrl);
       setRecordingUrl(URL.createObjectURL(file));
-      set({ recording: d.token, recordingName: file.name, recordingSeconds: null });
+      set({ recording: d.token, recordingName: file.name, recordingSeconds: null, source: '' });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Upload failed.');
     } finally {
@@ -278,19 +299,24 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
   };
 
   const ring = { '--tw-ring-color': colors.accent } as CSSProperties;
+  const readSeconds = (d: number) => { if (Number.isFinite(d) && d > 0) set({ recordingSeconds: Math.round(d * 10) / 10 }); };
   const changing = room === 'voices' && form.voiceMode === 'change';
-  const starters = room === 'voices' ? [] : STARTERS[room];
+  const lab = room === 'lab';
+  const soundsOnly = lab && (form.labTool === 'split' || form.labTool === 'align');
+  const starters = room === 'voices' || room === 'lab' ? [] : STARTERS[room];
   const lengthTool = room === 'effects' ? (form.engine === 'openart' ? 'text-to-sfx' : 'eleven-sfx') : elevenMusic ? (form.plan ? null : 'eleven-music') : room === 'song' ? 'text-to-song' : room === 'music' ? 'text-to-music' : null;
   const len = lengthTool ? LENGTHS[lengthTool] : null;
   const lengthValue = form.duration ?? len?.fallback ?? 0;
   const autoLength = room === 'effects' && form.engine === 'elevenlabs' && form.duration === null;
   const hasTakes = (musicRoom && !elevenMusic) || room === 'video' || (room === 'effects' && form.engine === 'openart');
   const hasFormat = (room === 'music' && !elevenMusic) || room === 'video' || (room === 'effects' && form.engine === 'openart');
-  const hasSettings = !!len || hasTakes || room === 'effects' || changing;
+  const hasSettings = !!len || hasTakes || room === 'effects' || changing || (lab && form.labTool === 'split');
   const pickedVoice = voices?.find((v) => v.id === form.voice);
   const pickedVideo = videos?.find((v) => v.filename === form.sourceVideo);
+  const pickedSource = library?.find((v) => v.filename === form.source);
+  const labFiles = library?.filter((i) => !soundsOnly || i.mediaType === 'audio') ?? null;
   const settingsParts = settingsChips(room, form, len ? (autoLength ? 'Auto length' : formatLength(lengthValue)) : null, hasTakes);
-  const needs = NEEDS[room === 'voices' ? (changing ? 'change' : 'say') : room];
+  const needs = NEEDS[room === 'voices' ? (changing ? 'change' : 'say') : lab ? form.labTool : room];
   const kind = setup && !pricing ? priceKind(price) : null;
   const cost = !setup ? 'Price shows here'
     : pricing ? 'Pricing…'
@@ -337,12 +363,49 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
             {room === 'video' && tool('video', <Clapperboard className="h-4 w-4" />, pickedVideo ? 'Change video' : 'Pick a video', () => setSheet('video'), { dot: !form.sourceVideo, showLabel: true })}
             {room === 'song' && !elevenMusic && tool('lyrics', <FileText className="h-4 w-4" />, form.lyrics.trim() ? 'Your lyrics' : 'Lyrics', () => setSheet('lyrics'), { dot: !!form.lyrics.trim(), showLabel: true })}
             {elevenMusic && tool('plan', <ListMusic className="h-4 w-4" />, form.plan ? 'Preview again' : 'Preview sections (free)', () => void previewPlan(), { busy: planning, disabled: !form.prompt.trim(), showLabel: true })}
-            {room !== 'voices' && tool('wand', <Wand2 className="h-4 w-4" />, 'Improve the prompt', () => void enhance(), { busy: enhancing, disabled: !form.prompt.trim() })}
+            {lab && tool('source', <FolderOpen className="h-4 w-4" />, pickedSource ? 'Change file' : 'Pick from Library', () => setSheet('source'), { dot: !form.source && !form.recording, showLabel: true })}
+            {lab && tool('upload', <Upload className="h-4 w-4" />, form.recording ? 'Upload another' : 'Upload', () => fileRef.current?.click(), { busy: uploading, showLabel: true })}
+            {room !== 'voices' && !lab && tool('wand', <Wand2 className="h-4 w-4" />, 'Improve the prompt', () => void enhance(), { busy: enhancing, disabled: !form.prompt.trim() })}
           </div>
 
           {/* The words, or the recording */}
           <div className="px-3 pb-2 pt-1">
-            {changing ? (
+            {lab ? (
+              <div className="space-y-2 py-2">
+                <input ref={fileRef} type="file" accept={soundsOnly ? 'audio/*' : 'audio/*,video/mp4,video/quicktime'} className="hidden"
+                  onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void uploadRecording(f); }} />
+                {pickedSource ? (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <span className={cn('min-w-0 flex-1 truncate text-xs', colors.textMain)}>{pickedSource.prompt ?? pickedSource.filename}</span>
+                      <button type="button" onClick={() => set({ source: '', recordingSeconds: null })} className={cn('rounded-full p-1', colors.textMuted)} aria-label="Clear the file"><X className="h-3.5 w-3.5" /></button>
+                    </div>
+                    {pickedSource.mediaType === 'video'
+                      ? <video key={pickedSource.filename} src={pickedSource.url} className="max-h-48 w-full rounded-xl" controls playsInline preload="metadata" onLoadedMetadata={(e) => readSeconds(e.currentTarget.duration)} />
+                      : <audio key={pickedSource.filename} src={pickedSource.url} className="w-full" controls preload="metadata" onLoadedMetadata={(e) => readSeconds(e.currentTarget.duration)} />}
+                  </div>
+                ) : form.recording && recordingUrl ? (
+                  <div className="space-y-1.5">
+                    <p className={cn('truncate text-xs', colors.textMain)}>{form.recordingName}</p>
+                    <audio src={recordingUrl} controls className="w-full" onLoadedMetadata={(e) => readSeconds(e.currentTarget.duration)} />
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => setSheet('source')}
+                    className={cn('flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed py-6 text-sm', colors.panelBorder, colors.textMuted)}>
+                    <FolderOpen className="h-5 w-5" style={{ color: colors.accent }} />
+                    {soundsOnly ? 'Pick a sound from Library, or upload one' : 'Pick a sound or video from Library, or upload one'}
+                  </button>
+                )}
+                {form.labTool === 'align' ? (
+                  <textarea value={form.lyrics} onChange={(e) => set({ lyrics: e.target.value })} rows={6}
+                    placeholder={PLACEHOLDERS.align}
+                    className={cn('w-full resize-none rounded-xl border bg-transparent px-3 py-2 text-[15px] leading-relaxed placeholder:opacity-50 focus:outline-none focus:ring-2', colors.panelBorder, colors.textMain)}
+                    style={ring} />
+                ) : (
+                  <p className={cn('text-[11px]', colors.textMuted)}>{LAB_LINE[form.labTool]}</p>
+                )}
+              </div>
+            ) : changing ? (
               <div className="space-y-2 py-2">
                 <input ref={fileRef} type="file" accept="audio/*,video/mp4,video/webm" className="hidden"
                   onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void uploadRecording(f); }} />
@@ -490,6 +553,13 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
                   value={form.keepSpeech ? 'keep' : 'drop'} onChange={(v) => set({ keepSpeech: v === 'keep' })} colors={colors} />
               </SheetRow>
             )}
+            {lab && form.labTool === 'split' && (
+              <SheetRow colors={colors} label="Parts">
+                <SegmentedControl options={[{ value: '2', label: '2: vocals and backing' }, { value: '6', label: '6 parts' }]}
+                  value={String(form.stems)} onChange={(v) => set({ stems: v === '6' ? 6 : 2 })} colors={colors} />
+                <p className={cn('mt-2 text-[11px]', colors.textMuted)}>Six splits the backing into drums, bass and more. Every part lands in the take's Tracks drawer.</p>
+              </SheetRow>
+            )}
             {hasFormat && (
               <SheetRow colors={colors} label="File type">
                 <SegmentedControl options={[{ value: 'mp3', label: 'MP3' }, { value: 'wav', label: 'WAV' }, { value: 'm4a', label: 'M4A' }]}
@@ -537,6 +607,32 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
           </SoundSheet>
         )}
 
+        {sheet === 'source' && (
+          <SoundSheet colors={colors} title="Pick from Library" hint={soundsOnly ? 'Your sounds, newest first.' : 'Your sounds and videos, newest first.'} onClose={() => setSheet(null)}>
+            {labFiles === null ? (
+              <p className={cn('text-xs', colors.textMuted)}>Loading Library…</p>
+            ) : labFiles.length === 0 ? (
+              <p className={cn('text-xs', colors.textMuted)}>Nothing here yet. Upload one instead.</p>
+            ) : (
+              <div className="space-y-1.5">
+                {labFiles.map((f) => (
+                  <button key={f.filename} type="button"
+                    onClick={() => { set({ source: f.filename, recording: '', recordingName: '', recordingSeconds: null }); setSheet(null); }}
+                    className={cn('flex w-full items-center gap-3 rounded-2xl border p-2 text-left', form.source === f.filename ? '' : colors.panelBorder)}
+                    style={form.source === f.filename ? { borderColor: colors.accent } : undefined}>
+                    <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl" style={f.mediaType === 'audio' ? { background: colors.accent, color: 'var(--bytelight-on-accent)' } : undefined}>
+                      {f.mediaType === 'video'
+                        ? <VideoThumb src={f.url} colors={colors} className="h-full w-full object-cover" iconClassName="h-4 w-4" />
+                        : <Music2 className="h-4 w-4" />}
+                    </span>
+                    <span className={cn('line-clamp-2 min-w-0 flex-1 text-xs', colors.textMain)}>{f.prompt ?? f.filename}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </SoundSheet>
+        )}
+
         {sheet === 'video' && (
           <SoundSheet colors={colors} title="Pick a video" hint="Your Studio videos, newest first." onClose={() => setSheet(null)}>
             {videos === null ? (
@@ -572,6 +668,14 @@ const EMPTY_FORM: SoundForm = {
   prompt: '', lyrics: '', sfxPrompt: '', duration: null, variants: 1, engine: 'openart',
   videoKind: 'sound', sourceVideo: '', voiceMode: 'say', voice: '',
   recording: '', recordingName: '', recordingSeconds: null, ...EXTRA_DEFAULTS, plan: null,
+  labTool: 'clean', source: '', stems: 2,
+};
+
+const LAB_LINE: Record<LabTool, string> = {
+  clean: 'Keeps the voice and leaves the background behind. The cleaned take lands beside the original.',
+  split: 'Splits the song into parts. Every part lands in the take\'s Tracks drawer.',
+  transcribe: 'Writes out what is said, with who said it. The words stay with the file, ready to copy.',
+  align: '',
 };
 
 const NEEDS: Record<string, string> = {
@@ -581,6 +685,10 @@ const NEEDS: Record<string, string> = {
   video: 'Pick a video with the film icon to see the price.',
   say: 'Pick a voice with the person icon and type the line to see the estimate.',
   change: 'Pick a voice and upload a recording to see the estimate.',
+  clean: 'Pick a sound or video, or upload one, to see the estimate.',
+  split: 'Pick a song, or upload one, to see the estimate.',
+  transcribe: 'Pick a sound or video, or upload one, to see the estimate.',
+  align: 'Pick a song and paste its exact words to see the estimate.',
 };
 
 function formatLength(seconds: number): string {

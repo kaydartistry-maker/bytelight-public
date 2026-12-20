@@ -1,12 +1,12 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeTool, buildSoundSetup, EXTRA_DEFAULTS, roomForWorkspace, SOUND_WORKSPACES, WORKSPACE_TOOLS, workspaceFor, gallerySides, loadStudioSide, priceKind, priceLine, saveStudioSide, settingsChips, soundTabFor, takeCaption, tracksFor, stylesToText, textToStyles, linesToText, textToLines, sectionLength, type SoundForm, type SoundSetup } from './sound';
+import { activeTool, buildSoundSetup, EXTRA_DEFAULTS, roomForWorkspace, SOUND_WORKSPACES, WORKSPACE_TOOLS, workspaceFor, gallerySides, loadStudioSide, priceKind, priceLine, saveStudioSide, settingsChips, soundTabFor, takeCaption, tracksFor, latestSoundResult, lyricsToSrt, speakerLines, wordsCopyText, stylesToText, textToStyles, linesToText, textToLines, sectionLength, type SoundForm, type SoundSetup } from './sound';
 
 const form = (patch: Partial<SoundForm> = {}): SoundForm => ({
   prompt: '', lyrics: '', sfxPrompt: '', duration: null, variants: 1, engine: 'openart',
   videoKind: 'sound', sourceVideo: '', voiceMode: 'say', voice: '',
-  recording: '', recordingName: '', recordingSeconds: null, ...EXTRA_DEFAULTS, plan: null, ...patch,
+  recording: '', recordingName: '', recordingSeconds: null, ...EXTRA_DEFAULTS, plan: null, labTool: 'clean', source: '', stems: 2, ...patch,
 });
 
 describe('buildSoundSetup', () => {
@@ -152,8 +152,8 @@ describe('quotes and estimates look different', () => {
 });
 
 describe('the landing page and its workspaces', () => {
-  it('lists five cards, Library last, and no Audio Lab yet', () => {
-    assert.deepEqual(SOUND_WORKSPACES.map((w) => w.name), ['Music', 'Voices', 'Effects', 'Video Audio', 'Library']);
+  it('lists six cards, Audio Lab above Library', () => {
+    assert.deepEqual(SOUND_WORKSPACES.map((w) => w.name), ['Music', 'Voices', 'Effects', 'Video Audio', 'Audio Lab', 'Library']);
   });
   it('every old room has a home', () => {
     assert.equal(workspaceFor('song'), 'music');
@@ -255,5 +255,82 @@ describe('ElevenLabs Music on the phone', () => {
   it('writes a section length as m:ss', () => {
     assert.equal(sectionLength(12000), '0:12');
     assert.equal(sectionLength(95400), '1:35');
+  });
+});
+
+describe('Audio Lab on the phone', () => {
+  it('opens on Clean a voice and has four tools', () => {
+    assert.equal(workspaceFor('lab'), 'lab');
+    assert.equal(roomForWorkspace('lab', 'song'), 'lab');
+    assert.deepEqual(WORKSPACE_TOOLS.lab.map((t) => t.label), ['Clean a voice', 'Split a song', 'Speech to text', 'Time lyrics']);
+    assert.equal(activeTool('lab', form()), 'clean');
+    assert.equal(activeTool('lab', form({ labTool: 'align' })), 'align');
+  });
+
+  it('sends a Library file, or the upload when none is picked', () => {
+    assert.deepEqual(buildSoundSetup('lab', form({ labTool: 'clean', source: 'vid_1.mp4' })), { room: 'clean', engine: 'elevenlabs', source: 'vid_1.mp4' });
+    assert.deepEqual(buildSoundSetup('lab', form({ labTool: 'transcribe', recording: 'up.m4a' })), { room: 'transcribe', engine: 'elevenlabs', recording: 'up.m4a' });
+    assert.equal(buildSoundSetup('lab', form({ labTool: 'clean' })), null);
+  });
+
+  it('Split a song sends its parts; Time lyrics needs the words', () => {
+    assert.deepEqual(buildSoundSetup('lab', form({ labTool: 'split', source: 's.mp3', stems: 6 })), { room: 'split', engine: 'elevenlabs', source: 's.mp3', stems: 6 });
+    assert.equal(buildSoundSetup('lab', form({ labTool: 'align', source: 's.mp3' })), null);
+    assert.deepEqual(buildSoundSetup('lab', form({ labTool: 'align', source: 's.mp3', lyrics: ' la la \n' })), { room: 'align', engine: 'elevenlabs', source: 's.mp3', lyrics: 'la la' });
+  });
+
+  it('shows the parts as a chip, and reopens Lab from a Lab take', () => {
+    assert.deepEqual(settingsChips('lab', form({ labTool: 'split', stems: 2 }), null, false), ['2 parts']);
+    assert.deepEqual(settingsChips('lab', form({ labTool: 'clean' }), null, false), []);
+    assert.equal(soundTabFor({ room: 'transcribe', engine: 'elevenlabs' }), 'lab');
+  });
+
+  it('a split song lists every part in its drawer, the one playing too', () => {
+    const vocals = { id: 'v.mp3', sound: { room: 'split', engine: 'elevenlabs', run: 'r1', part: 'audio', track: 'Vocals' } as SoundSetup };
+    const backing = { id: 'b.mp3', sound: { room: 'split', engine: 'elevenlabs', run: 'r1', part: 'track', track: 'Backing' } as SoundSetup };
+    const mix = { id: 'm.mp3', sound: { room: 'video', engine: 'openart', run: 'r2', part: 'audio' } as SoundSetup };
+    assert.deepEqual(tracksFor(vocals, [vocals, backing, mix]).map((i) => i.id), ['v.mp3', 'b.mp3']);
+    assert.deepEqual(tracksFor(mix, [vocals, backing, mix]), []);
+  });
+
+  it('a Visual video with words shows on Sound too', () => {
+    const words = { speech: { text: 'hi', words: [], model: 'scribe_v3', at: '' } };
+    assert.deepEqual(gallerySides({ mediaType: 'video', words }), ['visual', 'sound']);
+    assert.deepEqual(gallerySides({ mediaType: 'video' }), ['visual']);
+  });
+
+  it('brings up the newest finished Sound run', () => {
+    assert.equal(latestSoundResult([
+      { status: 'running', sound: {}, filename: undefined },
+      { status: 'completed', sound: {}, filename: 'vid_old.mp4' },
+      { status: 'completed', sound: {}, filename: 'snd_older.mp3' },
+    ]), 'vid_old.mp4');
+    assert.equal(latestSoundResult([{ status: 'completed', filename: 'img.png' }]), null);
+  });
+
+  it('reads a transcript by speaker, and copies it that way', () => {
+    const w = { text: 'Hi there. Hey.', model: 'scribe_v3', at: '', words: [
+      { text: 'Hi', start: 0, end: 0.2, speaker: 'Speaker 1' },
+      { text: 'there.', start: 0.2, end: 0.5, speaker: 'Speaker 1' },
+      { text: 'Hey.', start: 1, end: 1.2, speaker: 'Speaker 2' },
+    ] };
+    assert.deepEqual(speakerLines(w), [{ speaker: 'Speaker 1', text: 'Hi there.' }, { speaker: 'Speaker 2', text: 'Hey.' }]);
+    assert.equal(wordsCopyText(w, 'speech'), 'Speaker 1: Hi there.\nSpeaker 2: Hey.');
+    assert.deepEqual(speakerLines({ ...w, words: w.words.map(({ speaker: _s, ...x }) => x) }), [{ speaker: null, text: 'Hi there. Hey.' }]);
+  });
+
+  it('turns timed lyrics into one caption per line, skipping [Chorus] tags', () => {
+    const w = { text: '[Verse]\nfirst line here\nsecond line', model: 'forced-alignment', at: '', words: [
+      { text: 'first', start: 1, end: 1.3 }, { text: 'line', start: 1.3, end: 1.6 }, { text: 'here', start: 1.6, end: 2.05 },
+      { text: 'second', start: 62.5, end: 63 }, { text: 'line', start: 63, end: 63.4 },
+    ] };
+    assert.equal(lyricsToSrt(w),
+      '1\n00:00:01,000 --> 00:00:02,050\nfirst line here\n\n2\n00:01:02,500 --> 00:01:03,400\nsecond line\n');
+  });
+
+  it('falls back to seven words a caption when the words don\'t match her lines', () => {
+    const words = Array.from({ length: 9 }, (_, i) => ({ text: `w${i}`, start: i, end: i + 0.5 }));
+    const srt = lyricsToSrt({ text: 'only one line', model: 'forced-alignment', at: '', words });
+    assert.match(srt, /^1\n00:00:00,000 --> 00:00:06,500\nw0 w1 w2 w3 w4 w5 w6\n\n2\n00:00:07,000 --> 00:00:08,500\nw7 w8\n$/);
   });
 });

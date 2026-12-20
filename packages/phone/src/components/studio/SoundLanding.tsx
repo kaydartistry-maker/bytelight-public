@@ -1,10 +1,10 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
-// Sound's workspace row: Music, Voices, Effects, Video and Library, one tap
+// Sound's workspace row: Music, Voices, Effects, Video, Lab and Library, one tap
 // each, always under the Visual | Sound switch. (Pass 2 had a landing page of
 // cards here; Kay wanted to land straight in a workspace instead.)
 
 import type { ReactNode } from 'react';
-import { Clapperboard, Images, Mic, Music2, Sparkles } from 'lucide-react';
+import { Clapperboard, FlaskConical, Images, Mic, Music2, Sparkles } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import type { ThemeColors } from '../../lib/theme';
 import { SOUND_WORKSPACES, type SoundWorkspace } from './sound';
@@ -14,6 +14,7 @@ export const WORKSPACE_ICON: Record<SoundWorkspace, (cls: string) => ReactNode> 
   voices: (cls) => <Mic className={cls} />,
   effects: (cls) => <Sparkles className={cls} />,
   video: (cls) => <Clapperboard className={cls} />,
+  lab: (cls) => <FlaskConical className={cls} />,
   library: (cls) => <Images className={cls} />,
 };
 
@@ -26,7 +27,7 @@ export function SoundWorkspaceTabs({ colors, value, onChange }: {
   onChange: (next: SoundWorkspace) => void;
 }) {
   return (
-    <div className="grid grid-cols-5 gap-1" role="tablist" aria-label="Sound workspaces">
+    <div className="grid grid-cols-6 gap-1" role="tablist" aria-label="Sound workspaces">
       {SOUND_WORKSPACES.map((w) => {
         const on = value === w.view;
         return (

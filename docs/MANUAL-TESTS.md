@@ -498,3 +498,14 @@ Rollback: return to the pre-merge commit. Sound files stay in the gallery folder
 - Paid: Make on ElevenLabs, Instrumental, about 30 seconds. It plays, and the take shows its real charge. If ElevenLabs refuses music_v2_5, Studio shows ElevenLabs' own error.
 - Paid: Make a Song from an edited preview. The sections follow your edits, and the take shows its real charge.
 - Pick OpenArt again: Takes, Lyrics and File type come back, with the solid "Quote" chip.
+
+### Studio Sound Pass 3, Slice 2: Audio Lab (after a restart, Kay's hands)
+
+- Tap Sound: Audio Lab shows as a wide card above Library. Open it: four pills, Clean a voice, Split a song, Speech to text and Time lyrics, each with an info button.
+- Pick from Library opens your sounds and videos. On Split a song and Time lyrics it shows sounds only, and a picked video is let go when you switch to them. Upload works too.
+- Pick a file: it plays in the card, and the cost chip shows a dashed "Estimate" worked out from its length. Split a song shows a "2 parts" chip; Settings switches to 6.
+- Paid: Clean a voice on a short voice memo. A new take plays the voice without the background, in the same folder as the original, with its real charge.
+- Paid: Split a song, 2 parts. The take is the vocals; its Tracks drawer lists Vocals and Backing, each playable and downloadable. Only the vocals show as a tile in Library.
+- Paid: Speech to text on a short clip with two people. The take comes up with a Words drawer, lines marked Speaker 1 and Speaker 2. Copy puts the words on the clipboard. A transcribed Visual video now shows on the Sound side too.
+- Paid: Time lyrics on a short song with its words pasted, one line per caption. The Timed lyrics drawer shows the words; Captions (SRT) downloads a file whose times match the singing in a video editor.
+- An upload used for Speech to text or Time lyrics shows up in Library as "Your upload · its name", with the words on it.

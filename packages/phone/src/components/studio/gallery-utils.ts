@@ -1,6 +1,6 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import type { GeneratedImage } from './types';
-import { gallerySides, type SoundSetup, type StudioSide } from './sound';
+import { gallerySides, type SoundSetup, type SoundWordsSet, type StudioSide } from './sound';
 
 export function galleryItemToImage(item: any): GeneratedImage {
   const referenceDrawers = Array.isArray(item.referenceDrawers)
@@ -27,6 +27,7 @@ export function galleryItemToImage(item: any): GeneratedImage {
     referenceDrawers,
     mediaType: item.mediaType === 'video' || item.mediaType === 'audio' ? item.mediaType : 'image',
     sound: item.sound && typeof item.sound === 'object' && typeof item.sound.room === 'string' ? item.sound as SoundSetup : undefined,
+    words: item.words && typeof item.words === 'object' && (item.words.speech || item.words.lyrics) ? item.words as SoundWordsSet : undefined,
     threadId: typeof item.threadId === 'string' && item.threadId ? item.threadId : undefined,
     messageId: typeof item.messageId === 'string' && item.messageId ? item.messageId : undefined,
     threadName: typeof item.threadName === 'string' && item.threadName ? item.threadName : undefined,

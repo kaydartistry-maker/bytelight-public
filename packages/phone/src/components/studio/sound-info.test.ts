@@ -32,3 +32,11 @@ test('song and music on ElevenLabs get their own info', () => {
   assert.equal(infoKeyFor('song', 'openart'), 'song');
   assert.equal(infoLines(TOOL_INFO['music-elevenlabs']).length, 7);
 });
+
+test('each Audio Lab tool has its own seven-line sheet', () => {
+  for (const key of ['clean', 'split', 'transcribe', 'align'] as const) {
+    assert.equal(infoKeyFor(key, 'openart'), key);
+    assert.equal(TOOL_INFO[key].provider, 'ElevenLabs');
+    assert.equal(infoLines(TOOL_INFO[key]).length, 7);
+  }
+});

@@ -4,8 +4,19 @@
 // it can be tested.
 
 export type StudioSide = 'visual' | 'sound';
-export type SoundRoomTab = 'song' | 'music' | 'effects' | 'video' | 'voices' | 'gallery';
-export type SoundRoom = 'song' | 'music' | 'effects' | 'video' | 'say' | 'change';
+export type SoundRoomTab = 'song' | 'music' | 'effects' | 'video' | 'voices' | 'lab' | 'gallery';
+export type SoundRoom = 'song' | 'music' | 'effects' | 'video' | 'say' | 'change' | LabTool;
+
+/** Audio Lab's tools. */
+export type LabTool = 'clean' | 'split' | 'transcribe' | 'align';
+export const LAB_TOOLS: LabTool[] = ['clean', 'split', 'transcribe', 'align'];
+
+/** One word with its time in the file, in seconds. */
+export interface SoundWord { text: string; start: number; end: number; speaker?: string }
+
+/** What Audio Lab wrote out (speech) or timed (lyrics) for one file. */
+export interface SoundWords { text: string; words: SoundWord[]; model: string; at: string; charged?: number }
+export interface SoundWordsSet { speech?: SoundWords; lyrics?: SoundWords }
 
 /** How one Sound result was made (the backend's SoundSetup). */
 export interface SoundSetup {
@@ -44,6 +55,10 @@ export interface SoundSetup {
   keepSpeech?: boolean;
   /** ElevenLabs Music: the section plan she previewed (and maybe edited). */
   plan?: MusicPlan;
+  /** Audio Lab: the Library file it works on. */
+  source?: string;
+  /** Audio Lab, Split a song: how many parts. */
+  stems?: 2 | 6;
 }
 
 /** ElevenLabs Music's section plan, as the house sends it. */
@@ -99,6 +114,10 @@ export interface SoundForm {
   keepSpeech: boolean;
   /** ElevenLabs Music: the previewed plan, until she clears it. */
   plan: MusicPlan | null;
+  /** Audio Lab: which tool, the Library file picked (or '' for the upload), and parts for Split. */
+  labTool: LabTool;
+  source: string;
+  stems: 2 | 6;
 }
 
 export type SoundPrice =
@@ -156,6 +175,15 @@ export function buildSoundSetup(room: Exclude<SoundRoomTab, 'gallery'>, f: Sound
       if (f.format !== 'mp3') setup.format = f.format;
       return setup;
     }
+    case 'lab': {
+      const from = f.source ? { source: f.source } : f.recording ? { recording: f.recording } : null;
+      if (!from) return null;
+      if (f.labTool === 'align') {
+        const lyrics = f.lyrics.trim();
+        return lyrics ? { room: 'align', engine: 'elevenlabs', ...from, lyrics } : null;
+      }
+      return { room: f.labTool, engine: 'elevenlabs', ...from, ...(f.labTool === 'split' ? { stems: f.stems } : {}) };
+    }
     case 'voices': {
       if (!f.voice) return null;
       if (f.voiceMode === 'say') return prompt ? { room: 'say', engine: 'elevenlabs', prompt, voice: f.voice } : null;
@@ -194,15 +222,17 @@ export function priceLine(p: SoundPrice): string {
 
 /** Which sides of the gallery a file shows on. Sound files show on Sound;
  *  a video the Sound side scored shows on both; everything else on Visual. */
-export function gallerySides(item: { mediaType?: string; sound?: SoundSetup | null }): StudioSide[] {
+export function gallerySides(item: { mediaType?: string; sound?: SoundSetup | null; words?: SoundWordsSet | null }): StudioSide[] {
   if (item.mediaType === 'audio') return ['sound'];
-  if (item.sound) return ['visual', 'sound'];
+  if (item.sound || item.words?.speech || item.words?.lyrics) return ['visual', 'sound'];
   return ['visual'];
 }
 
 /** The Sound tab a saved setup reopens in. */
 export function soundTabFor(setup: SoundSetup): Exclude<SoundRoomTab, 'gallery'> {
-  return setup.room === 'say' || setup.room === 'change' ? 'voices' : setup.room;
+  if (setup.room === 'say' || setup.room === 'change') return 'voices';
+  if ((LAB_TOOLS as string[]).includes(setup.room)) return 'lab';
+  return setup.room as Exclude<SoundRoomTab, 'gallery'>;
 }
 
 const SIDE_KEY = 'bytelight-studio-side';
@@ -272,7 +302,7 @@ export function soundJobsInQueue(jobs: Array<{ id?: unknown; status?: unknown; p
 }
 
 /** The settings shown in full under the prompt box, one chip each. */
-export function settingsChips(room: SoundRoom | 'voices', form: SoundForm, lengthLabel: string | null, hasTakes: boolean): string[] {
+export function settingsChips(room: SoundRoom | 'voices' | 'lab', form: SoundForm, lengthLabel: string | null, hasTakes: boolean): string[] {
   const openartFormat = (room === 'music' && form.engine === 'openart') || room === 'video' || (room === 'effects' && form.engine === 'openart');
   const elevenEffects = room === 'effects' && form.engine === 'elevenlabs';
   const changing = room === 'voices' && form.voiceMode === 'change';
@@ -286,6 +316,7 @@ export function settingsChips(room: SoundRoom | 'voices', form: SoundForm, lengt
     changing && form.pitch ? `Pitch ${form.pitch > 0 ? '+' : ''}${form.pitch}` : null,
     changing && form.denoise ? 'Noise removed' : null,
     room === 'video' && form.videoKind !== 'sfx' && !form.keepSpeech ? 'No speech' : null,
+    room === 'lab' && form.labTool === 'split' ? `${form.stems} parts` : null,
   ].filter((part): part is string => !!part);
 }
 
@@ -299,16 +330,16 @@ export function takeCaption(sound: SoundSetup | undefined, backend: string | und
 // ─── Pass 2: the landing page and its workspaces ─────────────────────
 
 /** Where Sound is: a workspace, or Library. */
-export type SoundView = 'music' | 'voices' | 'effects' | 'video' | 'library';
+export type SoundView = 'music' | 'voices' | 'effects' | 'video' | 'lab' | 'library';
 export type SoundWorkspace = SoundView;
 
-/** The workspace row, in order.
- *  Audio Lab joins in Pass 3, once it has tools behind it. */
+/** The workspace row, in order. */
 export const SOUND_WORKSPACES: Array<{ view: SoundWorkspace; name: string; tab: string; line: string }> = [
   { view: 'music', name: 'Music', tab: 'Music', line: 'Songs and instrumentals' },
   { view: 'voices', name: 'Voices', tab: 'Voices', line: 'Say a line or change your voice' },
   { view: 'effects', name: 'Effects', tab: 'Effects', line: 'Sound effects and ambience' },
   { view: 'video', name: 'Video Audio', tab: 'Video', line: 'Score a video with music and effects' },
+  { view: 'lab', name: 'Audio Lab', tab: 'Lab', line: 'Clean a voice, split a song, write out words, time lyrics' },
   { view: 'library', name: 'Library', tab: 'Library', line: "Everything you've made" },
 ];
 
@@ -326,7 +357,7 @@ export function roomForWorkspace(view: SoundWorkspace, current: SoundRoomTab): S
   return view;
 }
 
-export type SoundToolKey = 'song' | 'music' | 'effects' | 'say' | 'change' | 'video-sound' | 'video-music' | 'video-sfx';
+export type SoundToolKey = 'song' | 'music' | 'effects' | 'say' | 'change' | 'video-sound' | 'video-music' | 'video-sfx' | LabTool;
 
 /** The tool pills across the top of each workspace. */
 export const WORKSPACE_TOOLS: Record<Exclude<SoundWorkspace, 'library'>, Array<{ key: SoundToolKey; label: string }>> = {
@@ -334,21 +365,24 @@ export const WORKSPACE_TOOLS: Record<Exclude<SoundWorkspace, 'library'>, Array<{
   voices: [{ key: 'say', label: 'Say it' }, { key: 'change', label: 'Change it' }],
   effects: [{ key: 'effects', label: 'Sound effect' }],
   video: [{ key: 'video-sound', label: 'Music + effects' }, { key: 'video-music', label: 'Music' }, { key: 'video-sfx', label: 'Effects' }],
+  lab: [{ key: 'clean', label: 'Clean a voice' }, { key: 'split', label: 'Split a song' }, { key: 'transcribe', label: 'Speech to text' }, { key: 'align', label: 'Time lyrics' }],
 };
 
 /** The tool that's on, from the room and the form. */
-export function activeTool(room: Exclude<SoundRoomTab, 'gallery'>, form: Pick<SoundForm, 'voiceMode' | 'videoKind'>): SoundToolKey {
+export function activeTool(room: Exclude<SoundRoomTab, 'gallery'>, form: Pick<SoundForm, 'voiceMode' | 'videoKind'> & Partial<Pick<SoundForm, 'labTool'>>): SoundToolKey {
   if (room === 'voices') return form.voiceMode === 'change' ? 'change' : 'say';
+  if (room === 'lab') return form.labTool ?? 'clean';
   if (room === 'video') return `video-${form.videoKind}` as SoundToolKey;
   return room;
 }
 
-/** A take's separate tracks (music, effects, speech): the files of the same
- *  Video Audio run that were kept for its Tracks drawer. */
+/** A take's separate tracks: the files of the same run kept for its Tracks
+ *  drawer (Video Audio's music, effects and speech; every part of a split
+ *  song, the one playing included). */
 export function tracksFor<T extends { id: string; sound?: SoundSetup }>(take: T | null | undefined, items: T[]): T[] {
   const run = take?.sound?.run;
   if (!run || take?.sound?.part === 'track') return [];
-  return items.filter((i) => i.sound?.part === 'track' && i.sound.run === run);
+  return items.filter((i) => i.sound?.run === run && (i.sound.part === 'track' || (!!i.sound.track && i.sound.room === 'split')));
 }
 
 /** A plan section's style words as one editable line, and back. */
@@ -363,4 +397,66 @@ export function textToLines(text: string): string[] { return text.split('\n').ma
 export function sectionLength(ms: number): string {
   const secs = Math.round(ms / 1000);
   return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+}
+
+// ─── Pass 3: Audio Lab's words ───────────────────────────────────────
+
+/** The newest finished Sound run's file in the job list (newest first), so
+ *  the stage can bring up the file a Lab run worked on, even an old one. */
+export function latestSoundResult(jobs: Array<{ status?: unknown; sound?: unknown; filename?: unknown }>): string | null {
+  const done = jobs.find((j) => j.sound && j.status === 'completed' && typeof j.filename === 'string');
+  return done ? (done.filename as string) : null;
+}
+
+/** A transcript as lines by speaker, the way it reads aloud. One line when
+ *  ElevenLabs named no speakers. */
+export function speakerLines(w: SoundWords): Array<{ speaker: string | null; text: string }> {
+  if (!w.words.some((x) => x.speaker)) return [{ speaker: null, text: w.text }];
+  const out: Array<{ speaker: string | null; text: string }> = [];
+  for (const word of w.words) {
+    const who = word.speaker ?? null;
+    const last = out[out.length - 1];
+    if (last && last.speaker === who) last.text += ` ${word.text}`;
+    else out.push({ speaker: who, text: word.text });
+  }
+  return out;
+}
+
+/** Plain text to copy: the transcript by speaker, or the lyrics as given. */
+export function wordsCopyText(w: SoundWords, kind: 'speech' | 'lyrics'): string {
+  if (kind === 'lyrics') return w.text;
+  return speakerLines(w).map((l) => (l.speaker ? `${l.speaker}: ${l.text}` : l.text)).join('\n');
+}
+
+function srtTime(sec: number): string {
+  const ms = Math.max(0, Math.round(sec * 1000));
+  const h = Math.floor(ms / 3_600_000);
+  const m = Math.floor((ms % 3_600_000) / 60_000);
+  const s = Math.floor((ms % 60_000) / 1000);
+  const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+  return `${pad(h)}:${pad(m)}:${pad(s)},${pad(ms % 1000, 3)}`;
+}
+
+/** Captions for timed lyrics: one caption per line she pasted, timed from
+ *  its first word to its last. When the words don't line up with her lines,
+ *  falls back to 7 words a caption. */
+export function lyricsToSrt(w: SoundWords): string {
+  const lines = w.text.split('\n').map((l) => l.trim()).filter((l) => l && !/^\[.*\]$/.test(l));
+  const counts = lines.map((l) => l.split(/\s+/).filter(Boolean).length);
+  const total = counts.reduce((a, b) => a + b, 0);
+  const cues: Array<{ start: number; end: number; text: string }> = [];
+  if (total === w.words.length && total > 0) {
+    let i = 0;
+    lines.forEach((line, n) => {
+      const group = w.words.slice(i, i + counts[n]);
+      i += counts[n];
+      cues.push({ start: group[0].start, end: group[group.length - 1].end, text: line });
+    });
+  } else {
+    for (let i = 0; i < w.words.length; i += 7) {
+      const group = w.words.slice(i, i + 7);
+      cues.push({ start: group[0].start, end: group[group.length - 1].end, text: group.map((x) => x.text).join(' ') });
+    }
+  }
+  return cues.map((c, n) => `${n + 1}\n${srtTime(c.start)} --> ${srtTime(c.end)}\n${c.text}\n`).join('\n');
 }

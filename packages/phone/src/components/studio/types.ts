@@ -5,7 +5,7 @@ import type { ThemeColors, ThemeConfig } from '../../lib/theme';
 import type { OneOffRef } from './one-off-refs';
 import type { OpenArtCatalog } from './openart';
 import type { AnimateStart } from './use-studio-state';
-import type { SoundSetup } from './sound';
+import type { SoundSetup, SoundWordsSet } from './sound';
 
 export type ThemeMode = 'light' | 'dark';
 export type ViewMode = 'generate' | 'edit' | 'draw' | 'refs' | 'settings';
@@ -44,6 +44,8 @@ export interface GeneratedImage {
   mediaType?: 'image' | 'video' | 'audio';
   /** Set on what the Sound side made: the room and settings it ran with. */
   sound?: SoundSetup;
+  /** Audio Lab's words, kept with the file: written out or timed. */
+  words?: SoundWordsSet;
   /** The chat message this asset was posted in, when it came from chat. */
   threadId?: string;
   messageId?: string;
