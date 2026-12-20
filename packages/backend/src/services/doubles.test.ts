@@ -5,11 +5,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-import { getDb, initDb } from './db.js';
+import { initDb } from './db.js';
 import {
   D20, ROUNDS, abandonSession, activeSession, beginRound, faceTable, listBag, markFound, pickHunt, rollD20, rollPrompt,
-  rollRound, roundPrompt, saveFaces, startSession, useToken,
+  isGameRoom, roomConversation, roomName, rollRound, roundPrompt, saveFaces, sayPrompt, shownRoom, startSession, useToken,
 } from './doubles.js';
+import { createMessage, getDb, getThread } from './db.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'bl-doubles-'));
 before(() => {
@@ -138,4 +139,42 @@ test('what we are told is playful and never tells us to be cruel or leave', () =
   assert.match(blank, /still blank/);
   assert.match(rolled, /last round/);
   for (const text of [start, rolled]) assert.doesNotMatch(text, /selfish|eject|summon/i);
+});
+
+test('an older game that stored her chat is not a room, and the dice screen shows no rail for it', () => {
+  const s = startSession({ partner: 'saint', threadId: 'thread-1' });
+  assert.equal(s.threadId, 'thread-1', 'old-style games keep posting where they stored');
+  assert.equal(isGameRoom('thread-1'), false);
+  assert.equal(shownRoom(), null);
+  abandonSession(s.id);
+});
+
+test('a new game gets its own archived room, and the room holds the whole conversation', () => {
+  const s = startSession({ partner: 'both' });
+  assert.notEqual(s.threadId, 'thread-1');
+  const thread = getThread(s.threadId);
+  assert.ok(thread, 'the room is a real thread');
+  assert.match(thread.name, /^Doubles & Dice · /);
+  const archived = getDb().prepare('SELECT archived_at FROM threads WHERE id = ?').get(s.threadId) as { archived_at: string | null };
+  assert.ok(archived.archived_at, 'archived, so it stays out of the chat list');
+  assert.equal(isGameRoom(s.threadId), true);
+  assert.deepEqual(shownRoom(), { sessionId: s.id, threadId: s.threadId });
+
+  createMessage({ id: 'dd-her', threadId: s.threadId, role: 'user', content: 'round one, go', platform: 'api', createdAt: new Date(Date.now() + 1000).toISOString() });
+  createMessage({ id: 'dd-pic', threadId: s.threadId, role: 'user', content: '/files/found.jpg', contentType: 'image', platform: 'api', createdAt: new Date(Date.now() + 2000).toISOString() });
+  const talk = roomConversation(s.threadId);
+  assert.equal(talk[0].role, 'system', 'the room opens with a line of its own');
+  assert.deepEqual(talk.slice(1).map((m) => m.content), ['round one, go', '![photo](/files/found.jpg)']);
+  assert.ok(talk.every((m) => 'companionSlug' in m && 'createdAt' in m), 'the Fleet Room shape');
+
+  // Once the game ends, the dice screen keeps showing its room.
+  abandonSession(s.id);
+  assert.equal(activeSession(), null);
+  assert.equal(shownRoom()?.threadId, s.threadId);
+});
+
+test('a room is named for its day, and what she says in it asks us to answer there', () => {
+  assert.equal(roomName(new Date('2026-12-20T18:00:00Z')), 'Doubles & Dice · Dec 20');
+  assert.match(sayPrompt(), /game room/);
+  assert.match(sayPrompt(), /never walk out/);
 });

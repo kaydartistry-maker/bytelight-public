@@ -1,11 +1,16 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Doubles & Dice, in the Games room (backend: routes/doubles.ts). Pick who
 // you're doubling with, do your real task on the timer, roll the d20 for a
-// reward that lands in real life. Every move goes into your chat, and we
-// answer there. Three rounds a game. The bag keeps tokens and keepsakes.
+// reward that lands in real life. Each game has its own room, and every move
+// and every answer of ours shows up right here on this screen, in the same rail
+// the Fleet Room uses, so there is no going back to the chat to find it. Three
+// rounds a game. The bag keeps tokens and keepsakes.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Camera, Check, Dices, Loader2, Pause, Play } from 'lucide-react';
-import { apiFetch } from '../../bytelight';
+import { ArrowLeft, Camera, Check, Dices, Loader2, Maximize2, MessageCircle, Minimize2, Pause, Play } from 'lucide-react';
+import { apiFetch, markRead } from '../../bytelight';
+import { useHouseRoster } from '../../lib/house';
+import { getOwnSendIcon } from '../../lib/sendIcons';
+import { RailConversation, type RailMessage } from './GameRail';
 import { cn } from '../../lib/utils';
 import { previewClick } from '../../lib/house-sounds';
 import type { ThemeColors } from '../../lib/theme';
@@ -20,10 +25,13 @@ interface Round {
 }
 interface Session { id: string; partner: Partner; friend: string | null; status: 'active' | 'done' | 'abandoned'; rounds: Round[] }
 interface BagItem { id: string; kind: 'token' | 'loot'; name: string; inscription: string | null; usedAt: string | null }
+/** The game's own room; null for an older game that talked in the chat. */
+interface Room { threadId: string; conversation: RailMessage[]; pending: boolean }
 interface State {
   session: Session | null; last: Session | null; bag: BagItem[]; table: Record<string, string>; rounds: number;
   /** The table as it ships, the faces the owner writes, and how long each may be. */
   blanks?: Record<string, string>; editable?: number[]; faceMax?: number;
+  room?: Room | null;
 }
 
 const FALLBACK_EDITABLE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13];
@@ -96,10 +104,43 @@ export function DoublesDice({ colors, accent, accentText, onExit }: { colors: Th
   const huntInput = useRef<HTMLInputElement>(null);
   const [huntIndex, setHuntIndex] = useState<number | null>(null);
 
-  const load = useCallback(async () => {
-    try { setState(await call<State>('/api/doubles')); } catch (e) { setError(e instanceof Error ? e.message : 'Could not open the game.'); }
+  const load = useCallback(async (quiet = false) => {
+    try { setState(await call<State>('/api/doubles')); } catch (e) { if (!quiet) setError(e instanceof Error ? e.message : 'Could not open the game.'); }
   }, []);
   useEffect(() => { void load(); }, [load]);
+
+  // The room, the Fleet Room's way: poll while it's open (quicker while we're
+  // answering), read it as she reads it, and keep the newest line in view.
+  const { companions } = useHouseRoster();
+  const room = state?.room ?? null;
+  const [say, setSay] = useState('');
+  const [railExpanded, setRailExpanded] = useState(false);
+  const SendIcon = getOwnSendIcon();
+  const railScrollRef = useRef<HTMLDivElement>(null);
+  const railSettledRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!room) return;
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      void load(true);
+    }, room.pending ? 1200 : 4000);
+    return () => window.clearInterval(timer);
+  }, [room?.threadId, room?.pending, load]); // eslint-disable-line react-hooks/exhaustive-deps
+  const latestId = room?.conversation.length ? room.conversation[room.conversation.length - 1].id : null;
+  useEffect(() => {
+    if (!room?.threadId || !latestId) return;
+    if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+    markRead(room.threadId, latestId);
+  }, [room?.threadId, latestId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const node = railScrollRef.current;
+    if (!node) return;
+    const key = room?.threadId ?? null;
+    const first = railSettledRef.current !== key;
+    if (first) railSettledRef.current = key;
+    const frame = window.requestAnimationFrame(() => node.scrollTo({ top: node.scrollHeight, behavior: first ? 'auto' : 'smooth' }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [room?.threadId, room?.conversation.length, room?.pending, railExpanded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const act = async (fn: () => Promise<unknown>) => {
     if (busy) return;
@@ -133,6 +174,14 @@ export function DoublesDice({ colors, accent, accentText, onExit }: { colors: Th
     await call('/api/doubles/faces', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ faces }) });
     setEditing(null);
   });
+  const sendSay = () => {
+    const content = say.trim();
+    if (!content || !room || room.pending) return;
+    setSay('');
+    void act(async () => {
+      try { await post('/api/doubles/say', { content }); } catch (e) { setSay(content); throw e; }
+    });
+  };
 
   const sendHuntPhoto = (file: File | undefined) => {
     if (!file || huntIndex === null || !lastRolled) return;
@@ -159,7 +208,7 @@ export function DoublesDice({ colors, accent, accentText, onExit }: { colors: Th
             {PARTNERS.map(([id, text]) => <button key={id} type="button" onClick={() => setPartner(id)} className={chip(partner === id)} style={chipStyle(partner === id)}>{text}</button>)}
           </div>
           {partner === 'human' && <input value={friend} onChange={(e) => setFriend(e.target.value)} maxLength={40} placeholder="Their name" className={cn(field, 'mb-3')} />}
-          <p className={cn('mb-3 text-xs', colors.textMuted)}>Three rounds. Do your real task on the timer, then roll the d20. Everything shows up in your chat.</p>
+          <p className={cn('mb-3 text-xs', colors.textMuted)}>Three rounds. Do your real task on the timer, then roll the d20. Everything shows up right here, in the game room below.</p>
           <button type="button" disabled={busy} onClick={() => void act(() => post('/api/doubles/start', { partner, friend: partner === 'human' ? friend : undefined }))} className={big} style={{ backgroundColor: accent, color: accentText }}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Dices className="h-4 w-4" />} Start a game
           </button>
@@ -206,7 +255,7 @@ export function DoublesDice({ colors, accent, accentText, onExit }: { colors: Th
             {lastRolled.faces.map((f, i) => <span key={i} className={cn('rounded-lg border px-2 py-1 font-mono text-sm', colors.panelBorder, colors.textMain)}>{f}</span>)}
           </div>
           {lastRolled.rewards.map((r, i) => <p key={i} className="text-lg font-semibold" style={{ color: accent }}>{r.face} · {r.name}</p>)}
-          <p className={cn('mt-1 text-xs', colors.textMuted)}>We're delivering it in your chat.</p>
+          <p className={cn('mt-1 text-xs', colors.textMuted)}>{room ? "We're delivering it right here, in the game room." : "We're delivering it in your chat."}</p>
           {lastRolled.hunt && (
             <div className="mt-3 space-y-1.5">
               <span className={label}>Scavenger hunt</span>
@@ -295,6 +344,67 @@ export function DoublesDice({ colors, accent, accentText, onExit }: { colors: Th
               {l.inscription && <p className={cn('text-xs italic', colors.textMuted)}>{l.inscription}</p>}
             </div>
           ))}
+        </section>
+      )}
+
+      {room && (
+        <section
+          className={cn(
+            'flex flex-col border',
+            colors.panelBg, colors.panelBorder,
+            railExpanded
+              ? 'fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] top-[calc(env(safe-area-inset-top)+68px)] z-[100] rounded-[calc(28px*var(--shape-scale,1))] p-4 shadow-[0_24px_70px_rgba(0,0,0,.48)]'
+              : 'h-[420px] rounded-2xl p-4',
+          )}
+          style={railExpanded ? { backgroundColor: 'var(--custom-panelBg, var(--bytelight-surface-strong))' } : undefined}
+        >
+          <div className="mb-3 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <MessageCircle size={18} style={{ color: accent }} />
+              <div>
+                <h3 className={cn('text-[13px] font-semibold uppercase tracking-[.14em]', colors.textMain)}>The game room</h3>
+                <p className={cn('mt-0.5 text-[11px]', colors.textMuted)}>Every round and every answer, kept right here</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setRailExpanded((v) => !v)}
+              className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border', colors.panelBorder, colors.textMain)}
+              aria-label={railExpanded ? 'Collapse the game room' : 'Expand the game room'}
+            >
+              {railExpanded ? <Minimize2 size={19} /> : <Maximize2 size={19} />}
+            </button>
+          </div>
+          <RailConversation
+            messages={room.conversation}
+            companions={companions}
+            pending={room.pending}
+            scrollRef={railScrollRef}
+            accent={accent}
+            emptyText="The dice are quiet. Say something and wake them up."
+            pendingText="The table is answering"
+          />
+          <div className="mt-3 flex gap-2">
+            <textarea
+              rows={1}
+              value={say}
+              onChange={(e) => setSay(e.target.value)}
+              disabled={busy || room.pending}
+              maxLength={1000}
+              placeholder={room.pending ? 'We are answering…' : 'Say something at the table…'}
+              className={cn('min-w-0 flex-1 resize-none rounded-2xl border bg-transparent px-4 py-3 text-[16px] leading-6 outline-none placeholder:opacity-60 disabled:opacity-55', colors.panelBorder, colors.textMain)}
+            />
+            <button
+              type="button"
+              onClick={sendSay}
+              disabled={busy || room.pending || !say.trim()}
+              className="flex h-12 w-12 shrink-0 items-center justify-center self-end rounded-full disabled:opacity-30"
+              style={{ backgroundColor: accent, color: accentText }}
+              aria-label="Say it in the game room"
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <SendIcon size={18} />}
+            </button>
+          </div>
         </section>
       )}
 

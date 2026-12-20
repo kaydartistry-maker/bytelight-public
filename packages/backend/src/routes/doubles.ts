@@ -1,10 +1,14 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Doubles & Dice routes (services/doubles.ts), behind the login in api.ts.
-// Every move is posted into her current chat thread as her line, and the
-// game's words for us ride with it, so we answer in chat in our own voices.
+// Every move is posted into the game's own room as her line, and the game's
+// words for us ride with it, so we answer there in our own voices. The dice
+// screen shows that room as a rail (like the Fleet Room), so she never has to
+// go back to her chat to find it. Older games, started before rooms, keep
+// posting into the chat thread they stored.
 //
-//   GET  /doubles                      -> { session, last, bag, table }
+//   GET  /doubles                      -> { session, last, bag, table, room }
 //   POST /doubles/start                <- { partner, friend? }
+//   POST /doubles/say                  <- { content }: her line into the room
 //   POST /doubles/round                <- { yourTask, friendTask?, minutes? }
 //   POST /doubles/roll
 //   POST /doubles/abandon
@@ -21,7 +25,7 @@ import { registry } from '../services/ws.js';
 import type { AgentService } from '../services/agent.js';
 import {
   DoublesError, EDITABLE_FACES, FACE_MAX, D20, faceTable, saveFaces, ROUNDS, abandonSession, activeSession, beginRound, getSession, listBag, markFound, partnerLabel,
-  rollPrompt, rollRound, roundPrompt, startSession, tokenPrompt, useToken, type DoublesSession,
+  isGameRoom, roomConversation, rollPrompt, rollRound, roundPrompt, sayPrompt, shownRoom, startSession, tokenPrompt, useToken, type DoublesSession,
 } from '../services/doubles.js';
 
 const router = Router();
@@ -34,6 +38,9 @@ function fail(res: Response, error: unknown): void {
 }
 
 const partnerName = (s: DoublesSession): string => partnerLabel(s.partner, s.friend);
+
+/** Rooms with one of our turns in flight, so the rail can show us typing. */
+const answering = new Map<string, number>();
 
 /** Her line in the chat, then our turn on it, in the background. */
 function postAndAsk(req: Request, threadId: string, visible: string, prompt: string, extra: { images?: Array<{ base64: string; mimeType: string }>; imageMessage?: { url: string; fileId: string; filename: string; size: number } } = {}): void {
@@ -49,14 +56,21 @@ function postAndAsk(req: Request, threadId: string, visible: string, prompt: str
     registry.broadcast({ type: 'message', message: picture });
   }
   const line = createMessage({ id: crypto.randomUUID(), threadId, role: 'user', content: visible, platform: 'api', metadata: { room: 'doubles' }, createdAt: now });
-  updateThreadActivity(threadId, now, true);
+  // Her own line in a game room is read the moment she sends it; in her chat
+  // (an older game) it counts the way it always did.
+  updateThreadActivity(threadId, now, !isGameRoom(threadId));
   registry.broadcast({ type: 'message', message: line });
   const agentService = req.app.locals.agentService as AgentService | undefined;
   if (!agentService) return;
+  answering.set(threadId, (answering.get(threadId) ?? 0) + 1);
   setImmediate(() => {
     void agentService
       .processMessage(threadId, `${visible}\n\n${prompt}`, { name: thread.name, type: thread.type }, { platform: 'api', ...(extra.images ? { images: extra.images } : {}) })
-      .catch((err) => console.error('[Doubles] companion turn failed:', err));
+      .catch((err) => console.error('[Doubles] companion turn failed:', err))
+      .finally(() => {
+        const left = (answering.get(threadId) ?? 1) - 1;
+        if (left > 0) answering.set(threadId, left); else answering.delete(threadId);
+      });
   });
 }
 
@@ -65,8 +79,15 @@ function lastEnded(): DoublesSession | null {
   return row ? getSession(row.id) : null;
 }
 
+/** The room the dice screen shows, in the Fleet Room's shape, or null for an older game. */
+function roomView(): { threadId: string; conversation: ReturnType<typeof roomConversation>; pending: boolean } | null {
+  const shown = shownRoom();
+  if (!shown) return null;
+  return { threadId: shown.threadId, conversation: roomConversation(shown.threadId), pending: answering.has(shown.threadId) };
+}
+
 router.get('/doubles', (_req, res) => {
-  try { res.json({ session: activeSession(), last: lastEnded(), bag: listBag(), table: faceTable(), blanks: D20, editable: EDITABLE_FACES, faceMax: FACE_MAX, rounds: ROUNDS }); }
+  try { res.json({ session: activeSession(), last: lastEnded(), bag: listBag(), table: faceTable(), blanks: D20, editable: EDITABLE_FACES, faceMax: FACE_MAX, rounds: ROUNDS, room: roomView() }); }
   catch (error) { fail(res, error); }
 });
 
@@ -77,10 +98,8 @@ router.put('/doubles/faces', (req, res) => {
 
 router.post('/doubles/start', (req, res) => {
   try {
-    const thread = listThreads({ includeArchived: false, limit: 1 })[0];
-    if (!thread) throw new DoublesError('Open a chat first, so the game has somewhere to talk.', 409);
-    const session = startSession({ partner: req.body?.partner, friend: req.body?.friend, threadId: thread.id });
-    res.status(201).json({ session });
+    const session = startSession({ partner: req.body?.partner, friend: req.body?.friend });
+    res.status(201).json({ session, room: roomView() });
   } catch (error) { fail(res, error); }
 });
 
@@ -107,6 +126,17 @@ router.post('/doubles/roll', (req, res) => {
     const visible = `🎲 Round ${round.round}: rolled ${landed}${chain}`;
     postAndAsk(req, session.threadId, visible, rollPrompt({ partner: session.partner, friend: session.friend, round: round.round, outcome, hunt, loot }));
     res.json({ session, outcome, loot, hunt });
+  } catch (error) { fail(res, error); }
+});
+
+router.post('/doubles/say', (req, res) => {
+  try {
+    const content = typeof req.body?.content === 'string' ? req.body.content.trim().slice(0, 1000) : '';
+    if (!content) throw new DoublesError('Say something first.');
+    const shown = shownRoom();
+    if (!shown) throw new DoublesError('This game talks in your chat. Start a new one to get a room.', 409);
+    postAndAsk(req, shown.threadId, content, sayPrompt());
+    res.json({ room: roomView() });
   } catch (error) { fail(res, error); }
 });
 
@@ -139,7 +169,8 @@ router.post('/doubles/hunt/:roundId/:index', photoUpload.single('photo'), (req, 
 router.post('/doubles/bag/:id/use', (req, res) => {
   try {
     const reward = useToken(String(req.params.id), req.body?.face);
-    const thread = activeSession()?.threadId ?? listThreads({ includeArchived: false, limit: 1 })[0]?.id;
+    // The game in play, else the room on screen, else (no rooms yet) her chat.
+    const thread = activeSession()?.threadId ?? shownRoom()?.threadId ?? listThreads({ includeArchived: false, limit: 1 })[0]?.id;
     if (thread) postAndAsk(req, thread, `🎟️ Cashing in a token: ${reward.face} · ${reward.name}`, tokenPrompt(reward));
     res.json({ bag: listBag(), reward });
   } catch (error) { fail(res, error); }

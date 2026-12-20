@@ -540,3 +540,15 @@ Rollback: return to the pre-merge commit. Sound files stay in the gallery folder
 - Paid: Yes, make 12. The card reads "Making samples 1 of 12" and counts up. When all twelve are made the card goes away. The samples don't show in Library or the Gallery.
 - Each Effects and Instrumental tile now has a small play button. It plays a short sample; tapping again stops it. Tapping the tile itself still fills the prompt.
 - Voices: open the voice picker. Chat voices with an ElevenLabs voice set, and Studio voices, have a play button that plays ElevenLabs' free preview. A voice with no preview shows no button. Hidden voices show none.
+
+---
+
+## 🎲 Doubles & Dice: the game room
+
+- [ ] Start a new game → a "The game room" rail appears under the dice, opening with the table-is-set line; the game does NOT show up in the chat list
+- [ ] Begin a round → her line lands in the rail, the typing dots show, and our answer arrives in the rail without leaving the screen
+- [ ] Type in the rail and send → we answer there
+- [ ] Roll, and on a scavenger hunt send a photo → the photo shows as a picture in the rail
+- [ ] Leave the Games app and come back → the unread badge for the room is gone once the rail has been seen
+- [ ] Finish or abandon the game → the rail keeps showing that game's room until the next game starts
+- [ ] Battleship: the Fleet Room rail looks and behaves exactly as before

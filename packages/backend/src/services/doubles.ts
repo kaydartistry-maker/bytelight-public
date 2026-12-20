@@ -2,13 +2,15 @@
 // Doubles & Dice, in the Games room. Body doubling as a game: three rounds
 // with one of your companions, all of them, or a human friend. Each round she does a real task
 // on a timer (25 minutes unless she changes it), then rolls a d20 for a reward
-// that lands in real life. Everything that happens is posted into her current
-// chat thread and we answer there, in our own voices, with our own tools.
+// that lands in real life. Each game gets its own room (an archived thread the
+// dice screen shows as a rail, like the Fleet Room), so everything that
+// happens is posted there and we answer there, in our own voices, with our own
+// tools. She never has to go back to her chat to find it.
 //
 // The table is the house's own: 1-13 are the rewards it writes in, 14-20 are
 // the dice's rules. Swap only counts with a human friend.
 import crypto from 'crypto';
-import { getDb } from './db.js';
+import { createMessage, createThread, getDb, getMessages, getThread } from './db.js';
 import { listCompanions } from './db/rooms.js';
 import { getConfig, setConfig } from './db/config.js';
 
@@ -306,16 +308,94 @@ export function getSession(id: string): DoublesSession | null {
 
 const cleanText = (v: unknown, max: number): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
-export function startSession(input: { partner: unknown; friend?: unknown; threadId: string }): DoublesSession {
+/**
+ * Start a game. With no threadId the game gets a room of its own; a threadId
+ * is still accepted (and older games stored one: her chat at the time), and
+ * those keep posting where they always did.
+ */
+export function startSession(input: { partner: unknown; friend?: unknown; threadId?: string }): DoublesSession {
   if (activeSession()) throw new DoublesError('A game is already going. Finish it or abandon it first.', 409);
   const asked = typeof input.partner === 'string' ? input.partner : '';
   const partner = asked === ALL || asked === HUMAN ? asked : resolveCompanion(asked);
   if (!partner) throw new DoublesError('Pick a companion, all of them, or a human friend.');
   const friend = partner === HUMAN ? cleanText(input.friend, 40) || null : null;
   const id = crypto.randomUUID();
+  const now = new Date();
+  const threadId = input.threadId ?? openGameRoom(id, now);
   getDb().prepare("INSERT INTO doubles_sessions (id, partner, friend, thread_id, status, created_at) VALUES (?, ?, ?, ?, 'active', ?)")
-    .run(id, partner, friend, input.threadId, new Date().toISOString());
+    .run(id, partner, friend, threadId, now.toISOString());
   return getSession(id) as DoublesSession;
+}
+
+// ─── The game room ─────────────────────────────────────────────────
+
+const ROOM_KEY = (threadId: string) => `doubles.room.${threadId}`;
+
+/** "Doubles & Dice · Dec 20", in the house's own clock. */
+export function roomName(at: Date): string {
+  const day = at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' });
+  return `Doubles & Dice · ${day}`;
+}
+
+/**
+ * A thread for this one game, built the way the Fleet Room's is: every
+ * companion seated and nobody primary (so it shares the warm lane), then
+ * archived so it stays out of the chat list and lives on the dice screen.
+ * A config row marks it as a game room, so only a room's own lines are ever
+ * shown on the dice screen, never her ordinary chat.
+ */
+function openGameRoom(sessionId: string, at: Date): string {
+  const id = crypto.randomUUID();
+  const now = at.toISOString();
+  createThread({
+    id, name: roomName(at), type: 'named', createdAt: now, sessionType: 'v2',
+    companionIds: listCompanions().map((c) => c.id),
+  });
+  const db = getDb();
+  db.prepare('UPDATE threads SET archived_at = ? WHERE id = ?').run(now, id);
+  db.prepare('INSERT OR REPLACE INTO config (key, value) VALUES (?, ?)').run(ROOM_KEY(id), sessionId);
+  createMessage({
+    id: crypto.randomUUID(), threadId: id, role: 'system', platform: 'api', createdAt: now,
+    content: 'The dice table is set. Three rounds, one d20, and everything said tonight stays in this room.',
+  });
+  return id;
+}
+
+/** True when this thread is a game's own room (not her chat from an older game). */
+export function isGameRoom(threadId: string): boolean {
+  const row = getDb().prepare('SELECT value FROM config WHERE key = ?').get(ROOM_KEY(threadId));
+  return Boolean(row) && Boolean(getThread(threadId));
+}
+
+/** One line in the room, the same shape the Fleet Room hands the phone. */
+export interface RoomMessage {
+  id: string; role: 'user' | 'companion' | 'system'; content: string; companionSlug: string | null; createdAt: string;
+}
+
+/** The room's recent lines, oldest first. A photo comes through as a picture. */
+export function roomConversation(threadId: string, limit = 100): RoomMessage[] {
+  const slugs = new Set(listCompanions().map((c) => c.id));
+  return getMessages({ threadId, limit }).map((m) => ({
+    id: m.id,
+    role: m.role as RoomMessage['role'],
+    content: m.content_type === 'image' ? `![photo](${m.content})` : m.content,
+    companionSlug: m.companion_id && slugs.has(m.companion_id) ? m.companion_id : null,
+    createdAt: m.created_at,
+  }));
+}
+
+/** The room the dice screen shows: the game in play, or else the last one. */
+export function shownRoom(): { sessionId: string; threadId: string } | null {
+  const db = getDb();
+  const row = (db.prepare("SELECT id, thread_id FROM doubles_sessions WHERE status = 'active' ORDER BY created_at DESC LIMIT 1").get()
+    ?? db.prepare("SELECT id, thread_id FROM doubles_sessions ORDER BY COALESCE(ended_at, created_at) DESC LIMIT 1").get()) as { id: string; thread_id: string } | undefined;
+  if (!row || !isGameRoom(row.thread_id)) return null;
+  return { sessionId: row.id, threadId: row.thread_id };
+}
+
+/** What we're told when she speaks into the room; her words ride ahead of it. */
+export function sayPrompt(): string {
+  return `[Doubles & Dice: she said this in the game room] ${SPIRIT} Answer her here, in the room.`;
 }
 
 export function beginRound(sessionId: string, input: { yourTask: unknown; friendTask?: unknown; minutes?: unknown }): { session: DoublesSession; round: DoublesRound } {
