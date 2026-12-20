@@ -41,7 +41,7 @@ import {
 } from '../services/image-gen.js';
 import { getOpenArtCatalog, type OpenArtMedia } from '../services/openart-catalog.js';
 import { missingLookNote, resolveCreateLook } from '../services/spellbook-store.js';
-import { StudioPromptError, enhanceInstruction, parsePromptGame, promptGameInstruction } from '../services/studio-prompts.js';
+import { StudioPromptError, enhanceInstruction, isSoundEnhanceRoom, parsePromptGame, promptGameInstruction, soundEnhanceInstruction } from '../services/studio-prompts.js';
 import { applyWordSubjects, deleteDrawerDescription, listDrawerDescriptions, saveDrawerDescription } from '../services/drawer-descriptions.js';
 import { lookLine } from '../services/spellbook.js';
 import { sendPictureFile } from '../services/image-thumbs.js';
@@ -751,12 +751,14 @@ async function codexEnhance(fullPrompt: string, model: string): Promise<string> 
 
 router.post('/studio/enhance', async (req, res) => {
   try {
-    const { prompt, codexModel, lookId } = req.body as {
+    const { prompt, codexModel, lookId, soundRoom } = req.body as {
       prompt?: string;
       backend?: string;
       codexModel?: string;
       /** Her picked look: read as context so Enhance never adds a style of its own. */
       lookId?: string;
+      /** The Sound room asking: the wand writes up a sound, not a picture. */
+      soundRoom?: string;
     };
     if (!prompt?.trim()) {
       res.status(400).json({ error: 'prompt is required' });
@@ -764,8 +766,14 @@ router.post('/studio/enhance', async (req, res) => {
     }
 
     const model = codexModel || getDbConfig('image_gen.enhance_model') || 'gpt-6-luna';
-    const look = resolveCreateLook(lookId);
-    const enhanced = await codexEnhance(enhanceInstruction(prompt, look?.recipe ?? ''), model);
+    if (soundRoom !== undefined && !isSoundEnhanceRoom(soundRoom)) {
+      res.status(400).json({ error: 'The wand works in Song, Music, Effects and Video.' });
+      return;
+    }
+    const instruction = soundRoom !== undefined
+      ? soundEnhanceInstruction(soundRoom, prompt)
+      : enhanceInstruction(prompt, resolveCreateLook(lookId)?.recipe ?? '');
+    const enhanced = await codexEnhance(instruction, model);
     res.json({ enhanced });
   } catch (error) {
     if (error instanceof StudioPromptError) { res.status(400).json({ error: error.message }); return; }
