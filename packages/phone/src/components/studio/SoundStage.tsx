@@ -19,7 +19,7 @@ import { BLANK_POSTER, VideoThumb } from './VideoThumb';
 
 const ROOM_NAMES: Record<string, string> = {
   song: 'Song', music: 'Music', effects: 'Sound effect', video: 'Video sound', say: 'Voice line', change: 'Changed voice',
-  clean: 'Clean voice', split: 'Split song', transcribe: 'Speech to text', align: 'Timed lyrics',
+  clean: 'Clean voice', split: 'Split song', transcribe: 'Speech to text', align: 'Timed lyrics', dialogue: 'Dialogue',
 };
 
 export function SoundStage({ colors, themeMode, kick, onDownload, onReuse, onOpenGallery }: {

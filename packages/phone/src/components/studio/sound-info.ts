@@ -180,6 +180,26 @@ export const TOOL_INFO: Record<InfoKey, ToolInfo> = {
     pays: 'ElevenLabs credits, from the house key.',
     price: `${ELEVEN_ESTIMATE} ElevenLabs publishes no rate for this yet, so the estimate is a guess until the first run.`,
   },
+  design: {
+    name: 'Design', provider: 'ElevenLabs',
+    does: 'Makes a new voice from your description, or remixes one you already have, Saint and Tyson included. You hear three previews and save the one you like.',
+    when: 'A character, a narrator, or a twist on a voice you love. A remix is always saved as a new voice; the one it started from never changes.',
+    give: 'A description of 20 to 1,000 characters for a new voice, or a voice and the change you want for a remix.',
+    get: 'Three short previews to play. Save keeps one, under the name you give it, in your Studio voices group.',
+    settings: ['New voice or Remix.', 'Hide takes a Studio voice off the list here; it stays in your ElevenLabs account and Show brings it back.'],
+    pays: 'ElevenLabs credits, from the house key, for making the previews. Playing them is free. Your Starter plan holds 10 voices.',
+    price: 'ElevenLabs gives no price before the previews are made. When it reports what they cost, it shows under them.',
+  },
+  dialogue: {
+    name: 'Dialogue', provider: 'ElevenLabs',
+    does: 'Several voices talking in one take, each line in its own voice, on Eleven v4.',
+    when: 'A skit, a back and forth, an intro with two voices.',
+    give: 'One row per line: a voice and its words. Tags like [laughs] or [whispers] go in the words. Up to 10 voices and about 2,000 characters a take.',
+    get: 'One take with every line in order.',
+    settings: ['Add line, and pick each line\'s voice from the chat voices or your Studio voices.'],
+    pays: 'ElevenLabs credits, from the house key.',
+    price: `${ELEVEN_ESTIMATE} About one credit a character.`,
+  },
 };
 
 /** The seven lines of a sheet, labelled, in order. */

@@ -1,12 +1,12 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeTool, buildSoundSetup, EXTRA_DEFAULTS, roomForWorkspace, SOUND_WORKSPACES, WORKSPACE_TOOLS, workspaceFor, gallerySides, loadStudioSide, priceKind, priceLine, saveStudioSide, settingsChips, soundTabFor, takeCaption, tracksFor, latestSoundResult, lyricsToSrt, speakerLines, wordsCopyText, stylesToText, textToStyles, linesToText, textToLines, sectionLength, type SoundForm, type SoundSetup } from './sound';
+import { activeTool, buildSoundSetup, EXTRA_DEFAULTS, roomForWorkspace, SOUND_WORKSPACES, WORKSPACE_TOOLS, workspaceFor, gallerySides, loadStudioSide, priceKind, priceLine, saveStudioSide, settingsChips, soundTabFor, takeCaption, tracksFor, dialogueChars, toggleHidden, voiceGroups, latestSoundResult, lyricsToSrt, speakerLines, wordsCopyText, stylesToText, textToStyles, linesToText, textToLines, sectionLength, type SoundForm, type SoundSetup } from './sound';
 
 const form = (patch: Partial<SoundForm> = {}): SoundForm => ({
   prompt: '', lyrics: '', sfxPrompt: '', duration: null, variants: 1, engine: 'openart',
   videoKind: 'sound', sourceVideo: '', voiceMode: 'say', voice: '',
-  recording: '', recordingName: '', recordingSeconds: null, ...EXTRA_DEFAULTS, plan: null, labTool: 'clean', source: '', stems: 2, ...patch,
+  recording: '', recordingName: '', recordingSeconds: null, ...EXTRA_DEFAULTS, plan: null, labTool: 'clean', source: '', stems: 2, designMode: 'new', lines: [], ...patch,
 });
 
 describe('buildSoundSetup', () => {
@@ -332,5 +332,45 @@ describe('Audio Lab on the phone', () => {
     const words = Array.from({ length: 9 }, (_, i) => ({ text: `w${i}`, start: i, end: i + 0.5 }));
     const srt = lyricsToSrt({ text: 'only one line', model: 'forced-alignment', at: '', words });
     assert.match(srt, /^1\n00:00:00,000 --> 00:00:06,500\nw0 w1 w2 w3 w4 w5 w6\n\n2\n00:00:07,000 --> 00:00:08,500\nw7 w8\n$/);
+  });
+});
+
+describe('Voices: Design, Dialogue and Studio voices', () => {
+  it('Voices has four tools, and the one picked is on', () => {
+    assert.deepEqual(WORKSPACE_TOOLS.voices.map((t) => t.label), ['Say it', 'Change it', 'Design', 'Dialogue']);
+    assert.equal(activeTool('voices', form({ voiceMode: 'design' })), 'design');
+    assert.equal(activeTool('voices', form({ voiceMode: 'dialogue' })), 'dialogue');
+  });
+
+  it('Design makes previews, not a take, so it has no Make setup', () => {
+    assert.equal(buildSoundSetup('voices', form({ voiceMode: 'design', prompt: 'A warm low voice with a slight rasp', voice: 'saint' })), null);
+  });
+
+  it('Dialogue sends the lines that have a voice and words, trimmed', () => {
+    const setup = buildSoundSetup('voices', form({ voiceMode: 'dialogue', lines: [
+      { voice: 'saint', text: ' Hey. ' }, { voice: 'studio:AbC123xyz9', text: 'Hi!' }, { voice: 'tyson', text: '  ' },
+    ] }));
+    assert.deepEqual(setup, { room: 'dialogue', engine: 'elevenlabs', lines: [{ voice: 'saint', text: 'Hey.' }, { voice: 'studio:AbC123xyz9', text: 'Hi!' }] });
+    assert.equal(buildSoundSetup('voices', form({ voiceMode: 'dialogue', lines: [{ voice: 'saint', text: '' }] })), null);
+    assert.equal(soundTabFor({ room: 'dialogue', engine: 'elevenlabs' }), 'voices');
+  });
+
+  it('counts a dialogue\'s characters the way the house does', () => {
+    assert.equal(dialogueChars([{ voice: 'a', text: ' Hey. ' }, { voice: 'b', text: 'Hi!' }]), 7);
+  });
+
+  it('groups the chat voices, the Studio voices she shows, and the ones she hid', () => {
+    const chat = [{ id: 'saint', name: 'Saint', ready: true }];
+    const studio = [{ id: 'studio:a1b2c3d4', name: 'Velvet', ready: true, studio: true }, { id: 'studio:e5f6g7h8', name: 'Abel', ready: true, studio: true }];
+    const g = voiceGroups(chat, studio, ['studio:e5f6g7h8']);
+    assert.deepEqual(g.chat.map((v) => v.id), ['saint']);
+    assert.deepEqual(g.studio.map((v) => v.name), ['Velvet']);
+    assert.deepEqual(g.hidden.map((v) => v.name), ['Abel']);
+  });
+
+  it('Hide and Show only change the hidden list', () => {
+    assert.deepEqual(toggleHidden(['studio:a'], 'studio:b', true), ['studio:a', 'studio:b']);
+    assert.deepEqual(toggleHidden(['studio:a', 'studio:b'], 'studio:a', false), ['studio:b']);
+    assert.deepEqual(toggleHidden(['studio:a'], 'studio:a', true), ['studio:a']);
   });
 });

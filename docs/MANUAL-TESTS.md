@@ -509,3 +509,15 @@ Rollback: return to the pre-merge commit. Sound files stay in the gallery folder
 - Paid: Speech to text on a short clip with two people. The take comes up with a Words drawer, lines marked Speaker 1 and Speaker 2. Copy puts the words on the clipboard. A transcribed Visual video now shows on the Sound side too.
 - Paid: Time lyrics on a short song with its words pasted, one line per caption. The Timed lyrics drawer shows the words; Captions (SRT) downloads a file whose times match the singing in a video editor.
 - An upload used for Speech to text or Time lyrics shows up in Library as "Your upload · its name", with the words on it.
+
+### Studio Sound Pass 3, Slice 3: Voices (after a restart, Kay's hands)
+
+- Voices shows four pills: Say it, Change it, Design, Dialogue, each with an info button.
+- Design, New voice: type under 20 characters and Make 3 previews stays off. Type a fuller description: the line under it says ElevenLabs charges for the previews and gives no price first.
+- Paid: Make 3 previews. Three players show; playing them is free. Tap Save on one, name it, Keep it: a note says it's in your Studio voices.
+- Open the voice picker (Say it): the chat voices, then a Studio voices group with the new voice. In ElevenLabs' own Voices page, the new voice is there too.
+- Design, Remix a voice: pick Saint, type "a little older, more gravel". Paid: the previews sound like Saint, changed. Save one: it lands as a new Studio voice; Saint in the chat sounds exactly as before.
+- Hide a Studio voice in the picker: it moves under Hidden, with a line saying it's still in your ElevenLabs account. Show brings it back. Check ElevenLabs' Voices page: nothing was deleted. There is no Delete anywhere in Sound.
+- Dialogue opens with a Saint line and a Tyson line. Change a line's voice with its chip (a Studio voice works too), add a line, remove one. The counter turns accent past 2,000 and Make turns off.
+- Paid: a short Dialogue with [laughs] in a line. One take plays every line in its own voice, with its real charge.
+- Paid: Say it with a Studio voice picked: it speaks in that voice.

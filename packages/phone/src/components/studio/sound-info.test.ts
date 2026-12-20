@@ -17,7 +17,8 @@ test('each sheet has the same seven lines, none empty, and says how it is priced
     const lines = infoLines(info);
     assert.equal(lines.length, 7);
     for (const [, text] of lines) assert.ok(text.trim().length > 0);
-    assert.match(info.price, info.provider === 'OpenArt' ? /Quote tag/ : /Estimate tag/);
+    // Design is the one ElevenLabs tool with no estimate: it says so instead.
+    assert.match(info.price, info.provider === 'OpenArt' ? /Quote tag/ : info.name === 'Design' ? /gives no price before/ : /Estimate tag/);
   }
 });
 
@@ -39,4 +40,12 @@ test('each Audio Lab tool has its own seven-line sheet', () => {
     assert.equal(TOOL_INFO[key].provider, 'ElevenLabs');
     assert.equal(infoLines(TOOL_INFO[key]).length, 7);
   }
+});
+
+test('Design and Dialogue have their own sheets', () => {
+  for (const key of ['design', 'dialogue'] as const) {
+    assert.equal(infoKeyFor(key, 'openart'), key);
+    assert.equal(infoLines(TOOL_INFO[key]).length, 7);
+  }
+  assert.match(TOOL_INFO.design.settings.join(' '), /stays in your ElevenLabs account/);
 });

@@ -5,7 +5,13 @@
 
 export type StudioSide = 'visual' | 'sound';
 export type SoundRoomTab = 'song' | 'music' | 'effects' | 'video' | 'voices' | 'lab' | 'gallery';
-export type SoundRoom = 'song' | 'music' | 'effects' | 'video' | 'say' | 'change' | LabTool;
+export type SoundRoom = 'song' | 'music' | 'effects' | 'video' | 'say' | 'change' | 'dialogue' | LabTool;
+
+/** One line of a Dialogue: whose voice, and the words. */
+export interface DialogueLine { voice: string; text: string }
+
+/** ElevenLabs takes about this many characters in one dialogue take. */
+export const DIALOGUE_MAX_CHARS = 2000;
 
 /** Audio Lab's tools. */
 export type LabTool = 'clean' | 'split' | 'transcribe' | 'align';
@@ -59,6 +65,8 @@ export interface SoundSetup {
   source?: string;
   /** Audio Lab, Split a song: how many parts. */
   stems?: 2 | 6;
+  /** Voices, Dialogue: each line and whose voice says it. */
+  lines?: DialogueLine[];
 }
 
 /** ElevenLabs Music's section plan, as the house sends it. */
@@ -87,7 +95,9 @@ export const EXTRA_DEFAULTS = {
   keepSpeech: true,
 };
 
-export interface StudioVoice { id: string; name: string; ready: boolean }
+/** A voice for Say it, Change it and Dialogue. Chat voices go by name
+ *  (saint); Studio voices she designed go by studio:<id>. */
+export interface StudioVoice { id: string; name: string; ready: boolean; studio?: boolean; description?: string }
 
 /** Everything a room's controls hold. */
 export interface SoundForm {
@@ -100,7 +110,11 @@ export interface SoundForm {
   engine: 'openart' | 'elevenlabs';
   videoKind: 'sound' | 'music' | 'sfx';
   sourceVideo: string;
-  voiceMode: 'say' | 'change';
+  voiceMode: 'say' | 'change' | 'design' | 'dialogue';
+  /** Design: a new voice, or a remix of the picked voice. */
+  designMode: 'new' | 'remix';
+  /** Dialogue's lines, in order. */
+  lines: DialogueLine[];
   voice: string;
   recording: string;
   recordingName: string;
@@ -185,6 +199,11 @@ export function buildSoundSetup(room: Exclude<SoundRoomTab, 'gallery'>, f: Sound
       return { room: f.labTool, engine: 'elevenlabs', ...from, ...(f.labTool === 'split' ? { stems: f.stems } : {}) };
     }
     case 'voices': {
+      if (f.voiceMode === 'design') return null; // previews, not a take: no Make
+      if (f.voiceMode === 'dialogue') {
+        const lines = f.lines.map((l) => ({ voice: l.voice, text: l.text.trim() })).filter((l) => l.voice && l.text);
+        return lines.length ? { room: 'dialogue', engine: 'elevenlabs', lines } : null;
+      }
       if (!f.voice) return null;
       if (f.voiceMode === 'say') return prompt ? { room: 'say', engine: 'elevenlabs', prompt, voice: f.voice } : null;
       if (!f.recording) return null;
@@ -230,7 +249,7 @@ export function gallerySides(item: { mediaType?: string; sound?: SoundSetup | nu
 
 /** The Sound tab a saved setup reopens in. */
 export function soundTabFor(setup: SoundSetup): Exclude<SoundRoomTab, 'gallery'> {
-  if (setup.room === 'say' || setup.room === 'change') return 'voices';
+  if (setup.room === 'say' || setup.room === 'change' || setup.room === 'dialogue') return 'voices';
   if ((LAB_TOOLS as string[]).includes(setup.room)) return 'lab';
   return setup.room as Exclude<SoundRoomTab, 'gallery'>;
 }
@@ -357,12 +376,12 @@ export function roomForWorkspace(view: SoundWorkspace, current: SoundRoomTab): S
   return view;
 }
 
-export type SoundToolKey = 'song' | 'music' | 'effects' | 'say' | 'change' | 'video-sound' | 'video-music' | 'video-sfx' | LabTool;
+export type SoundToolKey = 'song' | 'music' | 'effects' | 'say' | 'change' | 'design' | 'dialogue' | 'video-sound' | 'video-music' | 'video-sfx' | LabTool;
 
 /** The tool pills across the top of each workspace. */
 export const WORKSPACE_TOOLS: Record<Exclude<SoundWorkspace, 'library'>, Array<{ key: SoundToolKey; label: string }>> = {
   music: [{ key: 'song', label: 'Song' }, { key: 'music', label: 'Instrumental' }],
-  voices: [{ key: 'say', label: 'Say it' }, { key: 'change', label: 'Change it' }],
+  voices: [{ key: 'say', label: 'Say it' }, { key: 'change', label: 'Change it' }, { key: 'design', label: 'Design' }, { key: 'dialogue', label: 'Dialogue' }],
   effects: [{ key: 'effects', label: 'Sound effect' }],
   video: [{ key: 'video-sound', label: 'Music + effects' }, { key: 'video-music', label: 'Music' }, { key: 'video-sfx', label: 'Effects' }],
   lab: [{ key: 'clean', label: 'Clean a voice' }, { key: 'split', label: 'Split a song' }, { key: 'transcribe', label: 'Speech to text' }, { key: 'align', label: 'Time lyrics' }],
@@ -370,7 +389,7 @@ export const WORKSPACE_TOOLS: Record<Exclude<SoundWorkspace, 'library'>, Array<{
 
 /** The tool that's on, from the room and the form. */
 export function activeTool(room: Exclude<SoundRoomTab, 'gallery'>, form: Pick<SoundForm, 'voiceMode' | 'videoKind'> & Partial<Pick<SoundForm, 'labTool'>>): SoundToolKey {
-  if (room === 'voices') return form.voiceMode === 'change' ? 'change' : 'say';
+  if (room === 'voices') return form.voiceMode;
   if (room === 'lab') return form.labTool ?? 'clean';
   if (room === 'video') return `video-${form.videoKind}` as SoundToolKey;
   return room;
@@ -459,4 +478,24 @@ export function lyricsToSrt(w: SoundWords): string {
     }
   }
   return cues.map((c, n) => `${n + 1}\n${srtTime(c.start)} --> ${srtTime(c.end)}\n${c.text}\n`).join('\n');
+}
+
+// ─── Pass 3: Voices ──────────────────────────────────────────────────
+
+/** Characters in a dialogue, against ElevenLabs' ~2,000 a take. */
+export function dialogueChars(lines: DialogueLine[]): number {
+  return lines.reduce((t, l) => t + l.text.trim().length, 0);
+}
+
+/** The voice picker's groups: the chat's voices, the Studio voices she
+ *  keeps showing, and the ones she hid (hidden only from Studio's list). */
+export function voiceGroups(chat: StudioVoice[], studio: StudioVoice[], hidden: string[]): { chat: StudioVoice[]; studio: StudioVoice[]; hidden: StudioVoice[] } {
+  const off = new Set(hidden);
+  return { chat, studio: studio.filter((v) => !off.has(v.id)), hidden: studio.filter((v) => off.has(v.id)) };
+}
+
+/** Hide or show one Studio voice, keeping the rest of the hidden list. */
+export function toggleHidden(hidden: string[], id: string, hide: boolean): string[] {
+  const rest = hidden.filter((h) => h !== id);
+  return hide ? [...rest, id] : rest;
 }
