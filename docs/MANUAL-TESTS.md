@@ -490,3 +490,11 @@ Rollback: return to the pre-merge commit. Sound files stay in the gallery folder
 - Paid: a Video Audio run with music. In the player, a Tracks drawer lists Music, Effects or Speech; each plays and downloads. The tracks don't appear as tiles in Library or Recent sounds.
 - Library: open a creation, tap the heart; its tile shows a heart. The Favorites chip shows only hearted ones, on Visual, Sound or All. Hearts show on every device.
 - Reuse setup or Use prompt on a sound in Library opens the right workspace with the settings filled.
+
+### Studio Sound Pass 3, Slice 1: ElevenLabs Music (after a restart, Kay's hands)
+
+- Music: OpenArt and ElevenLabs show as two cards over Song and Instrumental. Pick ElevenLabs: Takes, Lyrics and File type go away, and the cost chip shows a dashed "Estimate". Compare opens OpenArt and ElevenLabs side by side for the pill you're on.
+- Free: type a few words and tap "Preview sections (free)". A list of sections shows under the prompt, each with its name and length. Song shows each section's lines; Instrumental shows none. Edit a section's style words or lines. The total and the estimate follow the plan. Clear puts it back to words only.
+- Paid: Make on ElevenLabs, Instrumental, about 30 seconds. It plays, and the take shows its real charge. If ElevenLabs refuses music_v2_5, Studio shows ElevenLabs' own error.
+- Paid: Make a Song from an edited preview. The sections follow your edits, and the take shows its real charge.
+- Pick OpenArt again: Takes, Lyrics and File type come back, with the solid "Quote" chip.

@@ -17,11 +17,13 @@ export interface ToolInfo {
   price: string;
 }
 
-export type InfoKey = Exclude<SoundToolKey, 'effects'> | 'effects-openart' | 'effects-elevenlabs';
+export type InfoKey = Exclude<SoundToolKey, 'effects'> | 'effects-openart' | 'effects-elevenlabs' | 'song-elevenlabs' | 'music-elevenlabs';
 
 /** The info sheet a pill opens: Effects shows the provider that's picked. */
 export function infoKeyFor(tool: SoundToolKey, engine: 'openart' | 'elevenlabs'): InfoKey {
-  return tool === 'effects' ? `effects-${engine}` : tool;
+  if (tool === 'effects') return `effects-${engine}`;
+  if ((tool === 'song' || tool === 'music') && engine === 'elevenlabs') return `${tool}-elevenlabs`;
+  return tool;
 }
 
 const OPENART_QUOTE = 'Exact quote from OpenArt before you make it, shown with a Quote tag.';
@@ -47,6 +49,26 @@ export const TOOL_INFO: Record<InfoKey, ToolInfo> = {
     settings: ['Length: 5 seconds to 6 minutes.', 'Takes: 1 to 3, each charged in full.', 'File type: mp3, wav or m4a.'],
     pays: 'OpenArt credits.',
     price: `${OPENART_QUOTE} About 80 credits per started minute, per take.`,
+  },
+  'song-elevenlabs': {
+    name: 'Song on ElevenLabs', provider: 'ElevenLabs',
+    does: 'Writes a song with vocals on ElevenLabs Music v2.5, from your description or from a section plan you previewed.',
+    when: 'Longer songs, up to 10 minutes, or when you want to set each section before paying.',
+    give: 'A description of up to 4,100 characters. Preview sections is free and shows each section, its length, its style words and its lines, which you can rewrite.',
+    get: 'One mp3, following the preview when you made one.',
+    settings: ['Length: 3 seconds to 10 minutes, or the preview\'s sections added up.', 'Preview sections: free; Make then follows it until you clear it.'],
+    pays: 'ElevenLabs credits, from the house key. Your Starter plan includes music.',
+    price: `${ELEVEN_ESTIMATE} About 1,900 credits a minute, a rough guess until the first real charge shows.`,
+  },
+  'music-elevenlabs': {
+    name: 'Instrumental on ElevenLabs', provider: 'ElevenLabs',
+    does: 'Composes music with no vocals on ElevenLabs Music v2.5, from your description or a section plan you previewed.',
+    when: 'Longer pieces, up to 10 minutes, or when you want to set each section before paying.',
+    give: 'A description of up to 4,100 characters. Preview sections is free and shows each section, its length and its style words, which you can rewrite.',
+    get: 'One mp3, with no vocals.',
+    settings: ['Length: 3 seconds to 10 minutes, or the preview\'s sections added up.', 'Preview sections: free; Make then follows it until you clear it.'],
+    pays: 'ElevenLabs credits, from the house key. Your Starter plan includes music.',
+    price: `${ELEVEN_ESTIMATE} About 1,900 credits a minute, a rough guess until the first real charge shows.`,
   },
   'effects-openart': {
     name: 'Sound effect on OpenArt', provider: 'OpenArt',

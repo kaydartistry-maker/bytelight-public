@@ -40,16 +40,15 @@ export function SoundInfoSheet({ colors, which, onClose }: { colors: ThemeColors
   );
 }
 
-/** Both effects providers side by side. */
-export function CompareSheet({ colors, onClose }: { colors: ThemeColors; onClose: () => void }) {
-  const pair: InfoKey[] = ['effects-openart', 'effects-elevenlabs'];
+/** Two providers side by side, for the job the workspace does. */
+export function CompareSheet({ colors, pair, onClose }: { colors: ThemeColors; pair: [InfoKey, InfoKey]; onClose: () => void }) {
   return (
-    <SoundSheet colors={colors} title="OpenArt or ElevenLabs" hint="What each one does for effects. Nothing runs from here." onClose={onClose}>
+    <SoundSheet colors={colors} title="OpenArt or ElevenLabs" hint="What each one does here. Nothing runs from here." onClose={onClose}>
       <div className="grid grid-cols-2 gap-3">
         {pair.map((k) => (
           <div key={k} className={cn('rounded-2xl border p-3', colors.panelBorder)}>
             <p className={cn('mb-2 text-sm font-semibold', colors.textMain)}>{TOOL_INFO[k].provider}</p>
-            <InfoBody colors={colors} info={{ ...TOOL_INFO[k] }} />
+            <InfoBody colors={colors} info={TOOL_INFO[k]} />
           </div>
         ))}
       </div>
@@ -57,14 +56,24 @@ export function CompareSheet({ colors, onClose }: { colors: ThemeColors; onClose
   );
 }
 
-const PROVIDER_CARDS: Array<{ engine: 'openart' | 'elevenlabs'; name: string; best: string; facts: string }> = [
-  { engine: 'openart', name: 'OpenArt', best: 'Longer ambience', facts: 'Up to 3 min · 1 to 3 takes · exact quote' },
-  { engine: 'elevenlabs', name: 'ElevenLabs', best: 'Short effects and loops', facts: 'Up to 30 s · loops · estimate' },
-];
+type ProviderCard = { engine: 'openart' | 'elevenlabs'; name: string; best: string; facts: string };
 
-/** Effects' two providers. Tapping one picks it, like the old Engine switch. */
-export function ProviderCards({ colors, engine, onPick, onCompare }: {
+/** The two cards for each job two providers both do. */
+export const PROVIDER_CARDS: Record<'effects' | 'music', ProviderCard[]> = {
+  effects: [
+    { engine: 'openart', name: 'OpenArt', best: 'Longer ambience', facts: 'Up to 3 min · 1 to 3 takes · exact quote' },
+    { engine: 'elevenlabs', name: 'ElevenLabs', best: 'Short effects and loops', facts: 'Up to 30 s · loops · estimate' },
+  ],
+  music: [
+    { engine: 'openart', name: 'OpenArt', best: 'Several takes to pick from', facts: 'Up to 6 min · 1 to 3 takes · exact quote' },
+    { engine: 'elevenlabs', name: 'ElevenLabs', best: 'Long pieces, set by section', facts: 'Up to 10 min · free section preview · estimate' },
+  ],
+};
+
+/** A workspace's two providers. Tapping one picks it. */
+export function ProviderCards({ colors, job, engine, onPick, onCompare }: {
   colors: ThemeColors;
+  job: 'effects' | 'music';
   engine: 'openart' | 'elevenlabs';
   onPick: (engine: 'openart' | 'elevenlabs') => void;
   onCompare: () => void;
@@ -72,7 +81,7 @@ export function ProviderCards({ colors, engine, onPick, onCompare }: {
   return (
     <div className="space-y-1.5">
       <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Provider">
-        {PROVIDER_CARDS.map((c) => {
+        {PROVIDER_CARDS[job].map((c) => {
           const on = c.engine === engine;
           return (
             <button key={c.engine} type="button" role="radio" aria-checked={on} onClick={() => onPick(c.engine)}

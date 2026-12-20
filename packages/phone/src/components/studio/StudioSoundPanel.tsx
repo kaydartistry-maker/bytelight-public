@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
-  Clapperboard, FileText, Loader2, Mic, Music2, Settings2, Sparkles, UserRound, Wand2, X,
+  Clapperboard, FileText, ListMusic, Loader2, Mic, Music2, Settings2, Sparkles, UserRound, Wand2, X,
 } from 'lucide-react';
 import { apiFetch } from '../../bytelight';
 import { cn } from '../../lib/utils';
@@ -23,6 +23,7 @@ import { SheetRow, SoundSheet } from './SoundSheet';
 import { StarterRail } from './StarterRail';
 import { SoundToolPills } from './SoundToolPills';
 import { CompareSheet, InfoButton, ProviderCards, SoundInfoSheet } from './SoundInfo';
+import { MusicPlanEditor } from './MusicPlanEditor';
 import { infoKeyFor, type InfoKey } from './sound-info';
 import { VideoThumb } from './VideoThumb';
 import {
@@ -37,6 +38,7 @@ import {
   settingsChips,
   workspaceFor,
   WORKSPACE_TOOLS,
+  type MusicPlan,
   type SoundToolKey,
   type SoundWorkspace,
   type SoundForm,
@@ -89,6 +91,7 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
   const [pricing, setPricing] = useState(false);
   const [running, setRunning] = useState(false);
   const [enhancing, setEnhancing] = useState(false);
+  const [planning, setPlanning] = useState(false);
   const [note, setNote] = useState('');
   const [error, setError] = useState('');
   const [voices, setVoices] = useState<StudioVoice[] | null>(null);
@@ -101,6 +104,8 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
   const intro = ROOM_INTRO[room];
   const workspace = workspaceFor(room) as Exclude<SoundWorkspace, 'library'>;
   const toolOn = activeTool(room, form);
+  const musicRoom = room === 'song' || room === 'music';
+  const elevenMusic = musicRoom && form.engine === 'elevenlabs';
   const pickTool = (key: SoundToolKey) => {
     if (key === 'song' || key === 'music') onRoom?.(key);
     else if (key === 'say' || key === 'change') set({ voiceMode: key });
@@ -134,6 +139,7 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
           pitch: s.pitch ?? EXTRA_DEFAULTS.pitch,
           denoise: s.denoise ?? EXTRA_DEFAULTS.denoise,
           keepSpeech: s.keepSpeech ?? EXTRA_DEFAULTS.keepSpeech,
+          plan: s.plan ?? null,
         });
   }, [start]);
 
@@ -187,6 +193,27 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
     }, 600);
     return () => { alive = false; window.clearTimeout(t); setPricing(false); };
   }, [setup, form.recordingSeconds]);
+
+  const previewPlan = async () => {
+    const words = form.prompt.trim();
+    if (!words) return;
+    setPlanning(true);
+    setError('');
+    try {
+      const r = await apiFetch('/api/studio/sound/music-plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ setup: { room, engine: 'elevenlabs', prompt: words, ...(form.duration !== null ? { duration: form.duration } : {}) } }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.plan) throw new Error(typeof d.error === 'string' ? d.error : 'Could not get the preview.');
+      set({ plan: d.plan as MusicPlan });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not get the preview.');
+    } finally {
+      setPlanning(false);
+    }
+  };
 
   const make = async () => {
     if (!setup) return;
@@ -253,12 +280,12 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
   const ring = { '--tw-ring-color': colors.accent } as CSSProperties;
   const changing = room === 'voices' && form.voiceMode === 'change';
   const starters = room === 'voices' ? [] : STARTERS[room];
-  const lengthTool = room === 'effects' ? (form.engine === 'openart' ? 'text-to-sfx' : 'eleven-sfx') : room === 'song' ? 'text-to-song' : room === 'music' ? 'text-to-music' : null;
+  const lengthTool = room === 'effects' ? (form.engine === 'openart' ? 'text-to-sfx' : 'eleven-sfx') : elevenMusic ? (form.plan ? null : 'eleven-music') : room === 'song' ? 'text-to-song' : room === 'music' ? 'text-to-music' : null;
   const len = lengthTool ? LENGTHS[lengthTool] : null;
   const lengthValue = form.duration ?? len?.fallback ?? 0;
   const autoLength = room === 'effects' && form.engine === 'elevenlabs' && form.duration === null;
-  const hasTakes = room === 'song' || room === 'music' || room === 'video' || (room === 'effects' && form.engine === 'openart');
-  const hasFormat = room === 'music' || room === 'video' || (room === 'effects' && form.engine === 'openart');
+  const hasTakes = (musicRoom && !elevenMusic) || room === 'video' || (room === 'effects' && form.engine === 'openart');
+  const hasFormat = (room === 'music' && !elevenMusic) || room === 'video' || (room === 'effects' && form.engine === 'openart');
   const hasSettings = !!len || hasTakes || room === 'effects' || changing;
   const pickedVoice = voices?.find((v) => v.id === form.voice);
   const pickedVideo = videos?.find((v) => v.filename === form.sourceVideo);
@@ -294,8 +321,9 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
                 onClick={() => { setInfoFor(infoKeyFor(key, form.engine)); setSheet('info'); }} />
             )} />
           {room === 'video' && <p className={cn('text-[11px]', colors.textMuted)}>{VIDEO_KIND_LINE[form.videoKind]}</p>}
-          {room === 'effects' && (
-            <ProviderCards colors={colors} engine={form.engine} onPick={(engine) => set({ engine, duration: null })} onCompare={() => setSheet('compare')} />
+          {(room === 'effects' || musicRoom) && (
+            <ProviderCards colors={colors} job={musicRoom ? 'music' : 'effects'} engine={form.engine}
+              onPick={(engine) => set({ engine, duration: null, plan: null })} onCompare={() => setSheet('compare')} />
           )}
         </div>
 
@@ -307,7 +335,8 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
           <div className="flex flex-wrap items-center gap-1 px-2 pt-2">
             {room === 'voices' && tool('voice', <UserRound className="h-4 w-4" />, pickedVoice ? pickedVoice.name : 'Pick a voice', () => setSheet('voice'), { dot: !form.voice, showLabel: true })}
             {room === 'video' && tool('video', <Clapperboard className="h-4 w-4" />, pickedVideo ? 'Change video' : 'Pick a video', () => setSheet('video'), { dot: !form.sourceVideo, showLabel: true })}
-            {room === 'song' && tool('lyrics', <FileText className="h-4 w-4" />, form.lyrics.trim() ? 'Your lyrics' : 'Lyrics', () => setSheet('lyrics'), { dot: !!form.lyrics.trim(), showLabel: true })}
+            {room === 'song' && !elevenMusic && tool('lyrics', <FileText className="h-4 w-4" />, form.lyrics.trim() ? 'Your lyrics' : 'Lyrics', () => setSheet('lyrics'), { dot: !!form.lyrics.trim(), showLabel: true })}
+            {elevenMusic && tool('plan', <ListMusic className="h-4 w-4" />, form.plan ? 'Preview again' : 'Preview sections (free)', () => void previewPlan(), { busy: planning, disabled: !form.prompt.trim(), showLabel: true })}
             {room !== 'voices' && tool('wand', <Wand2 className="h-4 w-4" />, 'Improve the prompt', () => void enhance(), { busy: enhancing, disabled: !form.prompt.trim() })}
           </div>
 
@@ -344,6 +373,10 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
                   className={cn('w-full resize-none bg-transparent px-1 py-1 text-[15px] leading-relaxed placeholder:opacity-50 focus:outline-none', colors.textMain)}
                   style={ring} />
                 {room === 'voices' && <p className={cn('text-right text-[11px]', colors.textMuted)}>{form.prompt.length} / 5000</p>}
+                {elevenMusic && form.plan && (
+                  <MusicPlanEditor colors={colors} plan={form.plan} withLines={room === 'song'}
+                    onChange={(plan) => set({ plan })} onClear={() => set({ plan: null })} />
+                )}
               </>
             )}
           </div>
@@ -398,7 +431,10 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
 
       <AnimatePresence>
         {sheet === 'info' && infoFor && <SoundInfoSheet key="info" colors={colors} which={infoFor} onClose={() => setSheet(null)} />}
-        {sheet === 'compare' && <CompareSheet key="compare" colors={colors} onClose={() => setSheet(null)} />}
+        {sheet === 'compare' && (
+          <CompareSheet key="compare" colors={colors} onClose={() => setSheet(null)}
+            pair={musicRoom ? [room as 'song' | 'music', `${room as 'song' | 'music'}-elevenlabs`] : ['effects-openart', 'effects-elevenlabs']} />
+        )}
 
         {sheet === 'settings' && (
           <SoundSheet colors={colors} title="Settings" hint={`${intro.title}: the price updates as you change these.`} onClose={() => setSheet(null)}>
@@ -535,7 +571,7 @@ const VIDEO_KIND_LINE: Record<SoundForm['videoKind'], string> = {
 const EMPTY_FORM: SoundForm = {
   prompt: '', lyrics: '', sfxPrompt: '', duration: null, variants: 1, engine: 'openart',
   videoKind: 'sound', sourceVideo: '', voiceMode: 'say', voice: '',
-  recording: '', recordingName: '', recordingSeconds: null, ...EXTRA_DEFAULTS,
+  recording: '', recordingName: '', recordingSeconds: null, ...EXTRA_DEFAULTS, plan: null,
 };
 
 const NEEDS: Record<string, string> = {

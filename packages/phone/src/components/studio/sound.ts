@@ -42,6 +42,21 @@ export interface SoundSetup {
   denoise?: boolean;
   /** Video tools: false to drop the video's own speech (kept when unset). */
   keepSpeech?: boolean;
+  /** ElevenLabs Music: the section plan she previewed (and maybe edited). */
+  plan?: MusicPlan;
+}
+
+/** ElevenLabs Music's section plan, as the house sends it. */
+export interface MusicPlan {
+  positive_global_styles: string[];
+  negative_global_styles: string[];
+  sections: Array<{
+    section_name: string;
+    positive_local_styles: string[];
+    negative_local_styles: string[];
+    duration_ms: number;
+    lines: string[];
+  }>;
 }
 
 export type SoundFormat = 'mp3' | 'wav' | 'm4a';
@@ -82,6 +97,8 @@ export interface SoundForm {
   pitch: number;
   denoise: boolean;
   keepSpeech: boolean;
+  /** ElevenLabs Music: the previewed plan, until she clears it. */
+  plan: MusicPlan | null;
 }
 
 export type SoundPrice =
@@ -95,6 +112,7 @@ export const LENGTHS: Record<string, { min: number; max: number; step: number; f
   'text-to-music': { min: 5, max: 360, step: 5, fallback: 60 },
   'text-to-sfx': { min: 0.5, max: 180, step: 0.5, fallback: 8 },
   'eleven-sfx': { min: 0.5, max: 30, step: 0.5, fallback: 5 },
+  'eleven-music': { min: 3, max: 600, step: 5, fallback: 60 },
 };
 
 /** The setup a room sends, or null while it is missing what it needs. */
@@ -104,6 +122,14 @@ export function buildSoundSetup(room: Exclude<SoundRoomTab, 'gallery'>, f: Sound
   switch (room) {
     case 'song':
     case 'music': {
+      if (f.engine === 'elevenlabs') {
+        if (!prompt && !f.plan) return null;
+        const setup: SoundSetup = { room, engine: 'elevenlabs' };
+        if (prompt) setup.prompt = prompt;
+        if (f.plan) setup.plan = f.plan;
+        else if (f.duration !== null) setup.duration = f.duration;
+        return setup;
+      }
       if (!prompt) return null;
       const setup: SoundSetup = { room, engine: 'openart', prompt, variants };
       if (f.duration !== null) setup.duration = f.duration;
@@ -247,7 +273,7 @@ export function soundJobsInQueue(jobs: Array<{ id?: unknown; status?: unknown; p
 
 /** The settings shown in full under the prompt box, one chip each. */
 export function settingsChips(room: SoundRoom | 'voices', form: SoundForm, lengthLabel: string | null, hasTakes: boolean): string[] {
-  const openartFormat = room === 'music' || room === 'video' || (room === 'effects' && form.engine === 'openart');
+  const openartFormat = (room === 'music' && form.engine === 'openart') || room === 'video' || (room === 'effects' && form.engine === 'openart');
   const elevenEffects = room === 'effects' && form.engine === 'elevenlabs';
   const changing = room === 'voices' && form.voiceMode === 'change';
   return [
@@ -323,4 +349,18 @@ export function tracksFor<T extends { id: string; sound?: SoundSetup }>(take: T 
   const run = take?.sound?.run;
   if (!run || take?.sound?.part === 'track') return [];
   return items.filter((i) => i.sound?.part === 'track' && i.sound.run === run);
+}
+
+/** A plan section's style words as one editable line, and back. */
+export function stylesToText(styles: string[]): string { return styles.join(', '); }
+export function textToStyles(text: string): string[] { return text.split(',').map((w) => w.trim()).filter(Boolean); }
+
+/** A plan section's sung lines as text, one per line, and back. */
+export function linesToText(lines: string[]): string { return lines.join('\n'); }
+export function textToLines(text: string): string[] { return text.split('\n').map((l) => l.trim()).filter(Boolean); }
+
+/** m:ss for a plan section's length. */
+export function sectionLength(ms: number): string {
+  const secs = Math.round(ms / 1000);
+  return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 }

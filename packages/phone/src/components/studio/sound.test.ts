@@ -1,12 +1,12 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeTool, buildSoundSetup, EXTRA_DEFAULTS, roomForWorkspace, SOUND_WORKSPACES, WORKSPACE_TOOLS, workspaceFor, gallerySides, loadStudioSide, priceKind, priceLine, saveStudioSide, settingsChips, soundTabFor, takeCaption, tracksFor, type SoundForm, type SoundSetup } from './sound';
+import { activeTool, buildSoundSetup, EXTRA_DEFAULTS, roomForWorkspace, SOUND_WORKSPACES, WORKSPACE_TOOLS, workspaceFor, gallerySides, loadStudioSide, priceKind, priceLine, saveStudioSide, settingsChips, soundTabFor, takeCaption, tracksFor, stylesToText, textToStyles, linesToText, textToLines, sectionLength, type SoundForm, type SoundSetup } from './sound';
 
 const form = (patch: Partial<SoundForm> = {}): SoundForm => ({
   prompt: '', lyrics: '', sfxPrompt: '', duration: null, variants: 1, engine: 'openart',
   videoKind: 'sound', sourceVideo: '', voiceMode: 'say', voice: '',
-  recording: '', recordingName: '', recordingSeconds: null, ...EXTRA_DEFAULTS, ...patch,
+  recording: '', recordingName: '', recordingSeconds: null, ...EXTRA_DEFAULTS, plan: null, ...patch,
 });
 
 describe('buildSoundSetup', () => {
@@ -211,5 +211,49 @@ describe('a take\'s Tracks drawer', () => {
     assert.deepEqual(tracksFor(take, items).map((i) => i.id), ['snd_3.mp3']);
     assert.deepEqual(tracksFor<{ id: string; sound?: SoundSetup }>({ id: 'x', sound: { room: 'song', engine: 'openart' } }, items), []);
     assert.deepEqual(tracksFor(null, items), []);
+  });
+});
+
+describe('ElevenLabs Music on the phone', () => {
+  const plan = {
+    positive_global_styles: ['lo-fi'], negative_global_styles: [],
+    sections: [{ section_name: 'Intro', positive_local_styles: ['soft'], negative_local_styles: [], duration_ms: 12000, lines: [] }],
+  };
+
+  it('sends the words and the length when there is no plan', () => {
+    assert.deepEqual(buildSoundSetup('music', form({ engine: 'elevenlabs', prompt: ' rainy piano ', duration: 90 })),
+      { room: 'music', engine: 'elevenlabs', prompt: 'rainy piano', duration: 90 });
+  });
+
+  it('sends the plan instead of a length once she previewed sections', () => {
+    assert.deepEqual(buildSoundSetup('song', form({ engine: 'elevenlabs', prompt: 'a pop song', duration: 90, plan })),
+      { room: 'song', engine: 'elevenlabs', prompt: 'a pop song', plan });
+  });
+
+  it('leaves takes, lyrics and format off', () => {
+    const setup = buildSoundSetup('song', form({ engine: 'elevenlabs', prompt: 'x', lyrics: 'la la', variants: 3, format: 'wav' }));
+    assert.equal(setup?.variants, undefined);
+    assert.equal(setup?.lyrics, undefined);
+    assert.equal(setup?.format, undefined);
+  });
+
+  it('needs words or a plan', () => {
+    assert.equal(buildSoundSetup('music', form({ engine: 'elevenlabs' })), null);
+  });
+
+  it('shows no format chip for ElevenLabs music', () => {
+    assert.deepEqual(settingsChips('music', form({ engine: 'elevenlabs', format: 'wav' }), null, false), []);
+  });
+
+  it('turns style words and sung lines into lists and back', () => {
+    assert.deepEqual(textToStyles(' dreamy, , warm bass ,'), ['dreamy', 'warm bass']);
+    assert.equal(stylesToText(['dreamy', 'warm bass']), 'dreamy, warm bass');
+    assert.deepEqual(textToLines('first line\n\n  second  \n'), ['first line', 'second']);
+    assert.equal(linesToText(['a', 'b']), 'a\nb');
+  });
+
+  it('writes a section length as m:ss', () => {
+    assert.equal(sectionLength(12000), '0:12');
+    assert.equal(sectionLength(95400), '1:35');
   });
 });

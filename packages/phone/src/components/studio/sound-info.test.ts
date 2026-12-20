@@ -25,3 +25,10 @@ test('Effects shows the picked provider', () => {
   assert.equal(infoKeyFor('effects', 'elevenlabs'), 'effects-elevenlabs');
   assert.equal(infoKeyFor('say', 'openart'), 'say');
 });
+
+test('song and music on ElevenLabs get their own info', () => {
+  assert.equal(infoKeyFor('song', 'elevenlabs'), 'song-elevenlabs');
+  assert.equal(infoKeyFor('music', 'elevenlabs'), 'music-elevenlabs');
+  assert.equal(infoKeyFor('song', 'openart'), 'song');
+  assert.equal(infoLines(TOOL_INFO['music-elevenlabs']).length, 7);
+});
