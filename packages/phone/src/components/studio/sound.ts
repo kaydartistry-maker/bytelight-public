@@ -95,6 +95,14 @@ export function buildSoundSetup(room: Exclude<SoundRoomTab, 'gallery'>, f: Sound
 }
 
 /** The line under Make: OpenArt's price, or the ElevenLabs estimate. */
+/** Whether a price is OpenArt's exact quote or our own ElevenLabs estimate,
+ *  so the two never look the same. Null when there is no figure to show. */
+export function priceKind(p: SoundPrice | null | undefined): 'quote' | 'estimate' | null {
+  if (!p) return null;
+  if (p.engine === 'elevenlabs') return 'estimate';
+  return p.credits === null || p.issues?.length ? null : 'quote';
+}
+
 export function priceLine(p: SoundPrice): string {
   if (p.engine === 'elevenlabs') {
     const left = p.balance !== null ? ` · ${p.balance.toLocaleString()} left on ElevenLabs` : '';
@@ -106,7 +114,7 @@ export function priceLine(p: SoundPrice): string {
     return `Costs ${p.credits.toLocaleString()} ✦ · not enough credits${p.balance !== null ? ` (you have ${p.balance.toLocaleString()})` : ''}`;
   }
   const left = p.balance !== null ? ` · you'll have ${(p.balance - p.credits).toLocaleString()} left` : '';
-  return `Costs ${p.credits.toLocaleString()} ✦${left}`;
+  return `Costs ${p.credits.toLocaleString()} ✦, OpenArt's exact quote${left}`;
 }
 
 /** Which sides of the gallery a file shows on. Sound files show on Sound;

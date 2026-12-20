@@ -1,7 +1,7 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSoundSetup, gallerySides, loadStudioSide, priceLine, saveStudioSide, settingsChips, soundTabFor, takeCaption, type SoundForm } from './sound';
+import { buildSoundSetup, gallerySides, loadStudioSide, priceKind, priceLine, saveStudioSide, settingsChips, soundTabFor, takeCaption, type SoundForm } from './sound';
 
 const form = (patch: Partial<SoundForm> = {}): SoundForm => ({
   prompt: '', lyrics: '', sfxPrompt: '', duration: null, variants: 1, engine: 'openart',
@@ -45,7 +45,7 @@ describe('buildSoundSetup', () => {
 
 describe('priceLine', () => {
   it('reads OpenArt\'s price like Create does', () => {
-    assert.equal(priceLine({ engine: 'openart', credits: 80, balance: 7718, affordable: true }), "Costs 80 ✦ · you'll have 7,638 left");
+    assert.equal(priceLine({ engine: 'openart', credits: 80, balance: 7718, affordable: true }), "Costs 80 ✦, OpenArt's exact quote · you'll have 7,638 left");
     assert.equal(priceLine({ engine: 'openart', credits: 80, balance: 50, affordable: false }), 'Costs 80 ✦ · not enough credits (you have 50)');
     assert.equal(priceLine({ engine: 'openart', credits: null, balance: 1, affordable: null, issues: ['video too long'] }), 'OpenArt says: video too long');
   });
@@ -138,5 +138,15 @@ describe('the line under a take', () => {
     assert.equal(takeCaption({ room: 'effects', engine: 'elevenlabs', charged: 240 }, 'elevenlabs', 'Sound effect'), 'Sound effect · ElevenLabs · 240 credits charged');
     assert.equal(takeCaption({ room: 'song', engine: 'openart' }, 'openart', 'Song'), 'Song · OpenArt');
     assert.equal(takeCaption(undefined, undefined, 'Sound'), 'Sound · OpenArt');
+  });
+});
+
+describe('quotes and estimates look different', () => {
+  it('OpenArt prices are quotes, ElevenLabs prices are estimates, and no figure is neither', () => {
+    assert.equal(priceKind({ engine: 'openart', credits: 80, balance: 7718, affordable: true }), 'quote');
+    assert.equal(priceKind({ engine: 'elevenlabs', estimate: true, credits: 240, balance: null, basis: '6 second effect' }), 'estimate');
+    assert.equal(priceKind({ engine: 'openart', credits: null, balance: null, affordable: null }), null);
+    assert.equal(priceKind({ engine: 'openart', credits: 80, balance: null, affordable: null, issues: ['too long'] }), null);
+    assert.equal(priceKind(null), null);
   });
 });

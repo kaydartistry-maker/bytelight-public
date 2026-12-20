@@ -27,6 +27,7 @@ import {
   STARTERS,
   buildSoundSetup,
   pricePill,
+  priceKind,
   priceLine,
   settingsChips,
   type SoundForm,
@@ -236,6 +237,7 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
   const pickedVideo = videos?.find((v) => v.filename === form.sourceVideo);
   const settingsParts = settingsChips(room, form, len ? (autoLength ? 'Auto length' : formatLength(lengthValue)) : null, hasTakes);
   const needs = NEEDS[room === 'voices' ? (changing ? 'change' : 'say') : room];
+  const kind = setup && !pricing ? priceKind(price) : null;
   const cost = !setup ? 'Price shows here'
     : pricing ? 'Pricing…'
       : price ? pricePill(price)
@@ -320,9 +322,18 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
 
           {/* The cost and the settings in full, then Settings and Make */}
           <div className="flex flex-wrap items-center gap-1.5 px-3 pb-2 pt-1">
-            <span className={cn('flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold', colors.panelBorder, colors.textMain)}>
+            <span className={cn('flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold', kind === 'estimate' ? 'border-dashed' : '', kind ? '' : colors.panelBorder, colors.textMain)}
+              style={kind ? { borderColor: `color-mix(in srgb, ${colors.accent} ${kind === 'quote' ? 70 : 45}%, transparent)` } : undefined}>
               <Sparkles className="h-3.5 w-3.5 shrink-0" style={{ color: colors.accent }} />
               {cost}
+              {kind && (
+                <span className="rounded-full px-1.5 py-px text-[9px] font-bold uppercase tracking-wide"
+                  style={kind === 'quote'
+                    ? { background: colors.accent, color: 'var(--bytelight-on-accent)' }
+                    : { background: `color-mix(in srgb, ${colors.accent} 16%, transparent)` }}>
+                  {kind === 'quote' ? 'Quote' : 'Estimate'}
+                </span>
+              )}
             </span>
             {settingsParts.map((part) => (
               <button key={part} type="button" onClick={() => setSheet('settings')}
