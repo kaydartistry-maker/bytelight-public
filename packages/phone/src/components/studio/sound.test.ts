@@ -1,7 +1,7 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSoundSetup, gallerySides, loadStudioSide, priceLine, saveStudioSide, soundTabFor, type SoundForm } from './sound';
+import { buildSoundSetup, gallerySides, loadStudioSide, priceLine, saveStudioSide, settingsChips, soundTabFor, type SoundForm } from './sound';
 
 const form = (patch: Partial<SoundForm> = {}): SoundForm => ({
   prompt: '', lyrics: '', sfxPrompt: '', duration: null, variants: 1, engine: 'openart',
@@ -121,5 +121,14 @@ describe('idea tiles', () => {
     for (const ideas of Object.values(STARTERS)) {
       for (const idea of ideas) assert.ok(idea.length <= 40, `"${idea}" is ${idea.length} characters`);
     }
+  });
+});
+
+describe('settings chips under the prompt', () => {
+  it('names every setting in full, one chip each', () => {
+    assert.deepEqual(settingsChips('effects', form({ engine: 'elevenlabs' }), 'Auto length', false), ['ElevenLabs', 'Auto length']);
+    assert.deepEqual(settingsChips('video', form({ videoKind: 'sound', variants: 2 }), null, true), ['Music + effects', '2 takes']);
+    assert.deepEqual(settingsChips('song', form({ variants: 1 }), '1:00', true), ['1:00', '1 take']);
+    assert.deepEqual(settingsChips('voices', form(), null, false), []);
   });
 });

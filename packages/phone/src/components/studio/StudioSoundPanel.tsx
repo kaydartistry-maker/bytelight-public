@@ -1,10 +1,11 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Studio's Sound side: Song, Music, Effects, Video and Voices, each one
-// composer card. Starter chips across the top fill the prompt; one big prompt
+// composer card. Idea tiles across the top fill the prompt; one big prompt
 // box; a row of small icons above it opens what's folded away (the wand,
 // lyrics, the voice, the video, a recording); Settings slides up length,
-// takes and engine; the cost pill beside it is live (OpenArt's own free check,
-// or a labeled ElevenLabs estimate). Make puts the run in the same queue and
+// takes and engine. Under the box, the cost (OpenArt's own free check, or a
+// labeled ElevenLabs estimate) and each setting show in full on chips that
+// wrap rather than cut off. Make puts the run in the same queue and
 // gallery as pictures. Colors come from the theme only.
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -27,6 +28,7 @@ import {
   buildSoundSetup,
   pricePill,
   priceLine,
+  settingsChips,
   type SoundForm,
   type SoundPrice,
   type SoundRoomTab,
@@ -232,17 +234,12 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
   const hasSettings = !!len || hasTakes || room === 'effects';
   const pickedVoice = voices?.find((v) => v.id === form.voice);
   const pickedVideo = videos?.find((v) => v.filename === form.sourceVideo);
-  const settingsSummary = [
-    room === 'effects' ? (form.engine === 'openart' ? 'OpenArt' : 'ElevenLabs') : null,
-    room === 'video' ? VIDEO_KIND[form.videoKind] : null,
-    len ? (autoLength ? 'Auto length' : formatLength(lengthValue)) : null,
-    hasTakes ? `${form.variants} take${form.variants === 1 ? '' : 's'}` : null,
-  ].filter(Boolean).join(' · ');
+  const settingsParts = settingsChips(room, form, len ? (autoLength ? 'Auto length' : formatLength(lengthValue)) : null, hasTakes);
   const needs = NEEDS[room === 'voices' ? (changing ? 'change' : 'say') : room];
-  const pill = !setup ? (settingsSummary || 'Price shows here')
+  const cost = !setup ? 'Price shows here'
     : pricing ? 'Pricing…'
-      : price ? [pricePill(price), settingsSummary].filter(Boolean).join(' · ')
-        : priceError ? 'No price yet' : settingsSummary;
+      : price ? pricePill(price)
+        : priceError ? 'No price yet' : 'Price shows here';
 
   /** A small icon button in the composer's tool row. Label shows when it's on. */
   const tool = (key: string, icon: ReactNode, label: string, onClick: () => void, opts: { on?: boolean; busy?: boolean; disabled?: boolean; dot?: boolean; showLabel?: boolean } = {}) => (
@@ -275,7 +272,7 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
           <StarterRail colors={colors} ideas={starters} picked={form.prompt} onPick={(idea) => set({ prompt: idea })} />
 
           {/* Tool row: what's folded away, one tap each */}
-          <div className="scrollbar-hide flex items-center gap-1 overflow-x-auto px-2 pt-2">
+          <div className="flex flex-wrap items-center gap-1 px-2 pt-2">
             {room === 'voices' && tool('say', <Keyboard className="h-4 w-4" />, 'Say it', () => set({ voiceMode: 'say' }), { on: !changing })}
             {room === 'voices' && tool('change', <Mic className="h-4 w-4" />, 'Change it', () => set({ voiceMode: 'change' }), { on: changing })}
             {room === 'voices' && tool('voice', <UserRound className="h-4 w-4" />, pickedVoice ? pickedVoice.name : 'Pick a voice', () => setSheet('voice'), { dot: !form.voice, showLabel: true })}
@@ -321,7 +318,20 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
             )}
           </div>
 
-          {/* Settings, the cost, Make */}
+          {/* The cost and the settings in full, then Settings and Make */}
+          <div className="flex flex-wrap items-center gap-1.5 px-3 pb-2 pt-1">
+            <span className={cn('flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold', colors.panelBorder, colors.textMain)}>
+              <Sparkles className="h-3.5 w-3.5 shrink-0" style={{ color: colors.accent }} />
+              {cost}
+            </span>
+            {settingsParts.map((part) => (
+              <button key={part} type="button" onClick={() => setSheet('settings')}
+                className={cn('rounded-full px-2.5 py-1 text-xs font-medium', colors.textMain)}
+                style={{ background: `color-mix(in srgb, ${colors.accent} 14%, transparent)` }}>
+                {part}
+              </button>
+            ))}
+          </div>
           <div className="flex items-center gap-2 px-3 pb-3">
             {hasSettings && (
               <button type="button" onClick={() => setSheet('settings')}
@@ -329,12 +339,8 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
                 <Settings2 className="h-4 w-4" /> Settings
               </button>
             )}
-            <span className={cn('flex min-w-0 flex-1 items-center gap-1.5 rounded-full border px-3 py-2 text-xs', colors.panelBorder, colors.textMuted)}>
-              <Sparkles className="h-3.5 w-3.5 shrink-0" style={{ color: colors.accent }} />
-              <span className="truncate">{pill}</span>
-            </span>
             <button type="button" onClick={() => void make()} disabled={!setup || running || (price?.engine === 'openart' && price.affordable === false)}
-              className="flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
               style={accentStyle}>
               {running ? <Loader2 className="h-4 w-4 animate-spin" /> : <Music2 className="h-4 w-4" />}
               Make
@@ -457,7 +463,6 @@ const ROOM_ICON: Record<Room, ReactNode> = {
   voices: <Mic className="h-4 w-4" />,
 };
 
-const VIDEO_KIND: Record<SoundForm['videoKind'], string> = { sound: 'Music + effects', music: 'Music', sfx: 'Effects' };
 const VIDEO_KIND_LINE: Record<SoundForm['videoKind'], string> = {
   sound: 'Music and effects, timed to the picture.',
   music: 'Music only, scored to the picture.',

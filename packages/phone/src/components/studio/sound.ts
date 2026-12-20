@@ -185,3 +185,15 @@ export function soundJobsInQueue(jobs: Array<{ id?: unknown; status?: unknown; p
     .reverse()
     .sort((a, b) => (a.status === b.status ? 0 : a.status === 'running' ? -1 : 1));
 }
+
+const VIDEO_KIND_CHIP: Record<SoundForm['videoKind'], string> = { sound: 'Music + effects', music: 'Music', sfx: 'Effects' };
+
+/** The settings shown in full under the prompt box, one chip each. */
+export function settingsChips(room: SoundRoom | 'voices', form: SoundForm, lengthLabel: string | null, hasTakes: boolean): string[] {
+  return [
+    room === 'effects' ? (form.engine === 'openart' ? 'OpenArt' : 'ElevenLabs') : null,
+    room === 'video' ? VIDEO_KIND_CHIP[form.videoKind] : null,
+    lengthLabel,
+    hasTakes ? `${form.variants} take${form.variants === 1 ? '' : 's'}` : null,
+  ].filter((part): part is string => !!part);
+}
