@@ -3,21 +3,35 @@
 // accent so they read as ideas, not settings, and built to look swipeable:
 // the next tile peeks in, the far edge fades, and an arrow nudges the row on.
 
-import { useRef } from 'react';
-import { ChevronRight, ListMusic } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronRight, ListMusic, Play, Square } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import type { ThemeColors } from '../../lib/theme';
 
 const FADE = 'linear-gradient(to right, black 0, black calc(100% - 48px), transparent 100%)';
 
-export function StarterRail({ colors, ideas, picked, onPick }: {
+export function StarterRail({ colors, ideas, picked, onPick, samples = {} }: {
   colors: ThemeColors;
   ideas: string[];
   /** The idea in the prompt right now, if it came from here. */
   picked?: string;
   onPick: (idea: string) => void;
+  /** Audition: a short sample to hear, by idea, where one is made. */
+  samples?: Record<string, string>;
 }) {
   const rail = useRef<HTMLDivElement>(null);
+  const player = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState<string | null>(null);
+  useEffect(() => () => { player.current?.pause(); }, []);
+  const toggle = (idea: string) => {
+    if (playing === idea) { player.current?.pause(); setPlaying(null); return; }
+    player.current?.pause();
+    const a = new Audio(samples[idea]);
+    a.onended = () => setPlaying(null);
+    player.current = a;
+    setPlaying(idea);
+    void a.play().catch(() => setPlaying(null));
+  };
   const nudge = () => rail.current?.scrollBy({ left: rail.current.clientWidth * 0.7, behavior: 'smooth' });
   if (!ideas.length) return null;
   return (
@@ -31,8 +45,9 @@ export function StarterRail({ colors, ideas, picked, onPick }: {
           {ideas.map((idea) => {
             const on = picked === idea;
             return (
-              <button key={idea} type="button" onClick={() => onPick(idea)}
-                className={cn('flex w-[9.5rem] shrink-0 snap-start flex-col items-start gap-1.5 rounded-2xl border p-2.5 text-left transition-transform active:scale-[0.97]', colors.textMain)}
+              <div key={idea} className="relative shrink-0 snap-start">
+              <button type="button" onClick={() => onPick(idea)}
+                className={cn('flex w-[9.5rem] flex-col items-start gap-1.5 rounded-2xl border p-2.5 text-left transition-transform active:scale-[0.97]', colors.textMain)}
                 style={{
                   background: `color-mix(in srgb, ${colors.accent} ${on ? 28 : 14}%, transparent)`,
                   borderColor: `color-mix(in srgb, ${colors.accent} ${on ? 80 : 35}%, transparent)`,
@@ -42,6 +57,14 @@ export function StarterRail({ colors, ideas, picked, onPick }: {
                 </span>
                 <span className="line-clamp-2 text-xs font-medium leading-snug">{idea}</span>
               </button>
+              {samples[idea] && (
+                <button type="button" onClick={() => toggle(idea)} aria-label={playing === idea ? `Stop the sample of ${idea}` : `Hear a sample of ${idea}`}
+                  className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full shadow"
+                  style={{ background: colors.accent, color: 'var(--bytelight-on-accent)' }}>
+                  {playing === idea ? <Square className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                </button>
+              )}
+              </div>
             );
           })}
         </div>

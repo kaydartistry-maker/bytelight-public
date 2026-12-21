@@ -433,3 +433,36 @@ describe('Video Audio: Dub and Timing', () => {
     assert.deepEqual(settingsChips('video', form({ videoKind: 'sfx', timing: [{ time: '0:03', prompt: 'whoosh', label: '' }] }), null, true).slice(-1), ['1 timed moment']);
   });
 });
+
+describe('Audition', () => {
+  it('has six Effects and six Instrumental tiles, the twelve the house samples', async () => {
+    const { STARTERS } = await import('./sound');
+    assert.equal(STARTERS.effects.length, 6);
+    assert.equal(STARTERS.music.length, 6);
+    assert.ok(STARTERS.effects.includes('Footsteps on a wooden floor'));
+    assert.ok(STARTERS.music.includes('Bossa nova guitar, warm and slow'));
+  });
+
+  it('keys a tile the same way the house does', async () => {
+    const { auditionKey } = await import('./sound');
+    assert.equal(auditionKey('Rain on a tin roof, distant thunder'), 'rain-on-a-tin-roof-distant-thunder');
+    assert.equal(auditionKey('Electro-funk, horns, heavy groove'), 'electro-funk-horns-heavy-groove');
+    assert.ok(auditionKey('x'.repeat(90)).length <= 60);
+  });
+
+  it('gives play buttons to Effects and Instrumental tiles only, where a sample is made', async () => {
+    const { tileSamples, auditionKey } = await import('./sound');
+    const made = { [auditionKey('A door slamming in an empty hall')]: '/api/studio/sound/audition/a-door-slamming-in-an-empty-hall.mp3' };
+    assert.deepEqual(tileSamples('effects', ['A door slamming in an empty hall', 'Glass breaking on a tile floor'], made),
+      { 'A door slamming in an empty hall': '/api/studio/sound/audition/a-door-slamming-in-an-empty-hall.mp3' });
+    assert.deepEqual(tileSamples('song', ['A door slamming in an empty hall'], made), {});
+    assert.deepEqual(tileSamples('video', ['A door slamming in an empty hall'], made), {});
+  });
+
+  it('shows the quote with what she will have left, or what OpenArt said', async () => {
+    const { auditionLine } = await import('./sound');
+    assert.equal(auditionLine({ credits: 510, count: 12, balance: 7549, issues: [] }), "12 samples · 510 ✦, OpenArt's exact quote · you'll have 7,039 left");
+    assert.equal(auditionLine({ credits: 5, count: 1, balance: null, issues: [] }), "1 sample · 5 ✦, OpenArt's exact quote");
+    assert.match(auditionLine({ credits: 0, count: 12, balance: 7549, issues: ['bad length'] }), /OpenArt says: bad length/);
+  });
+});

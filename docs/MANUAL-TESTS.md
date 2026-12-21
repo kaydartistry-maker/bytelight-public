@@ -531,3 +531,12 @@ Rollback: return to the pre-merge commit. Sound files stay in the gallery folder
 - Music + effects: the Timing sheet says the music can't change at set moments there and points to the Music pill.
 - Music: Timing rows read "From"; the first is 0:00. A row less than 5 seconds after the one above is refused in plain words. Section names (Chorus and the rest) are optional.
 - Paid: Effects with two timed moments. The effects land near those times in the finished video.
+
+### Studio Sound Pass 3, Slice 5: Audition (after a restart, Kay's hands)
+
+- Sound's landing shows a "Hear the idea tiles" card over the workspace cards. Its line shows OpenArt's exact quote for 12 samples (510 credits today) and what you'll have left. Nothing is made yet.
+- Effects and Instrumental each show six idea tiles now: "Footsteps on a wooden floor" and "Bossa nova guitar, warm and slow" are new. No tile has a play button yet. Song tiles never get one.
+- Tap Make samples: it asks "Make 12 samples for 510 credits?". Not now closes it with nothing spent.
+- Paid: Yes, make 12. The card reads "Making samples 1 of 12" and counts up. When all twelve are made the card goes away. The samples don't show in Library or the Gallery.
+- Each Effects and Instrumental tile now has a small play button. It plays a short sample; tapping again stops it. Tapping the tile itself still fills the prompt.
+- Voices: open the voice picker. Chat voices with an ElevenLabs voice set, and Studio voices, have a play button that plays ElevenLabs' free preview. A voice with no preview shows no button. Hidden voices show none.

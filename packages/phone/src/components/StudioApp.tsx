@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { SpellbookPanel } from './studio/SpellbookPanel';
+import { AuditionCard } from './studio/AuditionCard';
 import { StudioLooksPanel } from './studio/StudioLooksPanel';
 import { SegmentedControl } from '../ui';
 import { GifApp } from './GifApp';
@@ -521,7 +522,9 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
         <StudioSoundPanel
           colors={colors}
           themeMode={themeMode}
-          topSlot={sectionTabs}
+          topSlot={(soundView === 'music' || soundView === 'effects')
+            ? <>{sectionTabs}<AuditionCard colors={colors} /></>
+            : sectionTabs}
           room={soundTab}
           start={soundStart}
           onStarted={() => setSoundKick((n) => n + 1)}

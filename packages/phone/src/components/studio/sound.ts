@@ -109,7 +109,7 @@ export const EXTRA_DEFAULTS = {
 
 /** A voice for Say it, Change it and Dialogue. Chat voices go by name
  *  (saint); Studio voices she designed go by studio:<id>. */
-export interface StudioVoice { id: string; name: string; ready: boolean; studio?: boolean; description?: string }
+export interface StudioVoice { id: string; name: string; ready: boolean; studio?: boolean; description?: string; preview?: string | null }
 
 /** Everything a room's controls hold. */
 export interface SoundForm {
@@ -316,6 +316,7 @@ export const STARTERS: Record<'song' | 'music' | 'effects' | 'video', string[]> 
     'Funky bass groove with tight drums',
     'Dreamy ambient synth pads',
     'Electro-funk, horns, heavy groove',
+    'Bossa nova guitar, warm and slow',
   ],
   effects: [
     'Rain on a tin roof, distant thunder',
@@ -323,6 +324,7 @@ export const STARTERS: Record<'song' | 'music' | 'effects' | 'video', string[]> 
     'A crowd cheering in an arena',
     'A quick whoosh for a transition',
     'Glass breaking on a tile floor',
+    'Footsteps on a wooden floor',
   ],
   video: [
     'Warm acoustic track that builds slowly',
@@ -594,4 +596,28 @@ export function timingSegments(rows: TimingRow[], kind: 'sound' | 'music' | 'sfx
     }
   }
   return { segments: out };
+}
+
+// ─── Pass 3: Audition ────────────────────────────────────────────────
+
+/** The key an idea tile's sample goes by; the house works it out the same way. */
+export function auditionKey(prompt: string): string {
+  return prompt.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+}
+
+/** The samples a room's tiles can play: only Effects and Instrumental have them. */
+export function tileSamples(room: string, ideas: string[], samples: Record<string, string>): Record<string, string> {
+  if (room !== 'effects' && room !== 'music') return {};
+  const out: Record<string, string> = {};
+  for (const idea of ideas) { const url = samples[auditionKey(idea)]; if (url) out[idea] = url; }
+  return out;
+}
+
+export interface AuditionQuote { credits: number; count: number; balance: number | null; issues: string[] }
+
+/** The Make samples card's price line, from OpenArt's own quote. */
+export function auditionLine(q: AuditionQuote): string {
+  if (q.issues.length) return `OpenArt says: ${q.issues.join('; ')}`;
+  const left = q.balance !== null ? ` · you'll have ${(q.balance - q.credits).toLocaleString()} left` : '';
+  return `${q.count} sample${q.count === 1 ? '' : 's'} · ${q.credits.toLocaleString()} ✦, OpenArt's exact quote${left}`;
 }

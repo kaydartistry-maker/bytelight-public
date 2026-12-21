@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
-  Clapperboard, Clock, Eye, EyeOff, FileText, FolderOpen, ListMusic, Loader2, Mic, Music2, Plus, Settings2, Sparkles, Upload, UserRound, Wand2, X,
+  Clapperboard, Clock, Eye, EyeOff, FileText, FolderOpen, ListMusic, Loader2, Mic, Music2, Play, Plus, Settings2, Sparkles, Square, Upload, UserRound, Wand2, X,
 } from 'lucide-react';
 import { apiFetch } from '../../bytelight';
 import { cn } from '../../lib/utils';
@@ -29,6 +29,7 @@ import { VideoThumb } from './VideoThumb';
 import {
   LENGTHS,
   STARTERS,
+  tileSamples,
   buildSoundSetup,
   pricePill,
   activeTool,
@@ -127,6 +128,10 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
   const [uploading, setUploading] = useState(false);
   const [recordingUrl, setRecordingUrl] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  /** Audition: the idea tiles' samples, and the voice preview playing now. */
+  const [samples, setSamples] = useState<Record<string, string>>({});
+  const previewPlayer = useRef<HTMLAudioElement | null>(null);
+  const [playingVoice, setPlayingVoice] = useState<string | null>(null);
   const accentStyle = { backgroundColor: colors.accent, color: ACCENT_TEXT_COLOR_BY_THEME[themeMode] };
   const set = (patch: Partial<SoundForm>) => setForm((f) => ({ ...f, ...patch }));
   const intro = ROOM_INTRO[room];
@@ -189,10 +194,27 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
   }, [start]);
 
   useEffect(() => { setNote(''); setError(''); setSheet(null); }, [room]);
+  useEffect(() => {
+    apiFetch('/api/studio/sound/audition')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { samples?: Record<string, string> } | null) => { if (d?.samples) setSamples(d.samples); })
+      .catch(() => {});
+    return () => { previewPlayer.current?.pause(); };
+  }, []);
+  const playPreview = (v: StudioVoice) => {
+    if (playingVoice === v.id) { previewPlayer.current?.pause(); setPlayingVoice(null); return; }
+    previewPlayer.current?.pause();
+    if (!v.preview) return;
+    const a = new Audio(v.preview);
+    a.onended = () => setPlayingVoice(null);
+    previewPlayer.current = a;
+    setPlayingVoice(v.id);
+    void a.play().catch(() => setPlayingVoice(null));
+  };
 
   const loadVoices = () => apiFetch('/api/studio/sound/voices')
     .then((r) => (r.ok ? r.json() : { voices: [] }))
-    .then((d: { voices?: StudioVoice[]; studioVoices?: Array<{ id: string; name: string; description?: string }>; hidden?: string[]; studioError?: string | null }) => {
+    .then((d: { voices?: StudioVoice[]; studioVoices?: Array<{ id: string; name: string; description?: string; preview?: string | null }>; hidden?: string[]; studioError?: string | null }) => {
       setVoices(d.voices ?? []);
       setStudioVoices((d.studioVoices ?? []).map((v) => ({ ...v, ready: true, studio: true })));
       setHiddenVoices(d.hidden ?? []);
@@ -470,6 +492,14 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
           </span>
         </span>
       </button>
+      {v.preview && action !== 'show' && (
+        <button type="button" onClick={() => playPreview(v)}
+          aria-label={playingVoice === v.id ? `Stop ${v.name}'s preview` : `Hear ${v.name}`}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
+          style={{ background: colors.accent, color: 'var(--bytelight-on-accent)' }}>
+          {playingVoice === v.id ? <Square className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+        </button>
+      )}
       {action && (
         <button type="button" onClick={() => void setHidden(v.id, action === 'hide')}
           aria-label={action === 'hide' ? `Hide ${v.name} from Studio` : `Show ${v.name} in Studio again`}
@@ -500,7 +530,7 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
 
         {/* The composer card */}
         <section className={cn('overflow-hidden rounded-3xl border shadow-lg backdrop-blur-md', colors.panelBg, colors.panelBorder)}>
-          <StarterRail colors={colors} ideas={starters} picked={form.prompt} onPick={(idea) => set({ prompt: idea })} />
+          <StarterRail colors={colors} ideas={starters} picked={form.prompt} onPick={(idea) => set({ prompt: idea })} samples={tileSamples(room, starters, samples)} />
 
           {/* Tool row: what's folded away, one tap each */}
           <div className="flex flex-wrap items-center gap-1 px-2 pt-2">
