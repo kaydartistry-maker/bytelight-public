@@ -153,9 +153,23 @@ export function parseSoundSetup(raw: unknown): SoundSetup | { error: string } {
   if (Number.isFinite(Number(r.duration)) && r.duration !== null && r.duration !== '') setup.duration = Number(r.duration);
   if (!elevenMusic && Number.isFinite(Number(r.variants)) && r.variants !== null && r.variants !== '') setup.variants = clamp(Math.round(Number(r.variants)), 1, 3);
   if (room === 'video') {
-    if (r.videoKind === 'sound' || r.videoKind === 'music' || r.videoKind === 'sfx') setup.videoKind = r.videoKind;
+    if (r.videoKind === 'sound' || r.videoKind === 'music' || r.videoKind === 'sfx' || r.videoKind === 'dub') setup.videoKind = r.videoKind;
     const src = text(r.sourceVideo);
     if (src) setup.sourceVideo = src;
+    if (setup.videoKind === 'dub') {
+      // Dub takes only the video, its languages and lip sync.
+      const known = new Set(DUB_LANGUAGES.map((l) => l.code));
+      const langs = Array.isArray(r.languages) ? [...new Set(r.languages.filter((x): x is string => typeof x === 'string' && known.has(x)))] : [];
+      const dub: SoundSetup = { room, engine: 'openart', videoKind: 'dub', ...(src ? { sourceVideo: src } : {}) };
+      if (langs.length) dub.languages = langs;
+      if (r.lipsync === false) dub.lipsync = false;
+      return dub;
+    }
+    if (setup.videoKind) {
+      const timing = cleanSegments(r.segments, setup.videoKind);
+      if (timing.error) return { error: timing.error };
+      if (timing.segments) setup.segments = timing.segments;
+    }
     const sfx = text(r.sfxPrompt);
     if (sfx && setup.videoKind === 'sound') setup.sfxPrompt = sfx.slice(0, MAX_PROMPT);
   }
@@ -320,7 +334,8 @@ export async function runOpenArtAudioTool(
   timeoutMs = 900_000,
 ): Promise<OpenArtResource[]> {
   const start = Date.now();
-  const runText = await deps.call('openart_run_audio_tool', { tool, params });
+  // Dub is one of OpenArt's video tools; the scoring tools are audio tools.
+  const runText = await deps.call(tool === 'dub-video' ? 'openart_run_video_tool' : 'openart_run_audio_tool', { tool, params });
   const run = parseFirstJson(runText) as { historyId?: string; status?: string; error?: string } | null;
   if (!run?.historyId || run.status === 'FAILED') {
     throw new ImageGenError(`OpenArt did not start the ${tool} run: ${run?.error || runText.slice(0, 300)}`);
@@ -380,6 +395,7 @@ export function soundLabel(setup: SoundSetup): string {
   };
   if (setup.room === 'dialogue' && setup.lines?.length) return setup.lines[0].text;
   if (LAB_ROOMS.includes(setup.room)) return named[setup.room];
+  if (setup.room === 'video' && setup.videoKind === 'dub') return `Dub: ${(setup.languages ?? []).map(dubLanguageName).join(', ') || 'no language yet'}`;
   return setup.prompt || setup.lyrics?.split('\n')[0] || named[setup.room];
 }
 
@@ -412,7 +428,63 @@ export const OPENART_VIDEO_TOOLS = {
   sound: 'video-to-sound',
   music: 'video-to-music',
   sfx: 'video-to-sfx',
+  dub: 'dub-video',
 } as const;
+
+/** Dub's languages, OpenArt's codes, the ones she uses first (her pick). */
+export const DUB_LANGUAGES: Array<{ code: string; name: string }> = [
+  { code: 'pt_br', name: 'Português (Brasil)' }, { code: 'en', name: 'English' }, { code: 'es', name: 'Español' },
+  { code: 'fr', name: 'Français' }, { code: 'it', name: 'Italiano' },
+  { code: 'pt', name: 'Português (Portugal)' }, { code: 'es_419', name: 'Español (Latinoamérica)' }, { code: 'de', name: 'Deutsch' },
+  { code: 'zh_cn', name: '中文 (简体)' }, { code: 'ja', name: '日本語' }, { code: 'ko', name: '한국어' }, { code: 'ru', name: 'Русский' },
+  { code: 'th', name: 'ไทย' }, { code: 'ar', name: 'العربية' }, { code: 'tr', name: 'Türkçe' }, { code: 'vi', name: 'Tiếng Việt' },
+  { code: 'id', name: 'Bahasa Indonesia' }, { code: 'hi', name: 'हिन्दी' }, { code: 'ta', name: 'தமிழ்' }, { code: 'gu', name: 'ગુજરાતી' },
+  { code: 'kn', name: 'ಕನ್ನಡ' }, { code: 'ml', name: 'മലയാളം' }, { code: 'pa_in', name: 'ਪੰਜਾਬੀ' }, { code: 'sd_in', name: 'سنڌي' },
+];
+
+export function dubLanguageName(code: string): string {
+  return DUB_LANGUAGES.find((l) => l.code === code)?.name ?? code;
+}
+
+/** OpenArt's limits on Timing rows. */
+const MAX_SEGMENTS = 30;
+const MAX_SEGMENT_WORDS = 200;
+const MUSIC_SECTION_LABELS = ['intro', 'verse', 'pre-chorus', 'chorus', 'bridge', 'break', 'silence', 'outro', 'none'];
+
+/** Timing rows checked to OpenArt's rules. Effects (Music + effects, and
+ *  Effects) run back to back from 0, each ending where the next starts;
+ *  Music changes from each start, the first at 0, each 5 seconds or more
+ *  after the one before. */
+export function cleanSegments(raw: unknown, kind: 'sound' | 'music' | 'sfx'): { segments?: NonNullable<SoundSetup['segments']>; error?: string } {
+  if (raw === undefined || raw === null) return {};
+  if (!Array.isArray(raw)) return { error: 'Timing came in a shape the house could not read.' };
+  if (!raw.length) return {};
+  if (raw.length > MAX_SEGMENTS) return { error: `Timing takes up to ${MAX_SEGMENTS} rows.` };
+  const rows: NonNullable<SoundSetup['segments']> = [];
+  let prevEnd = 0;
+  let prevStart = -Infinity;
+  for (const [i, r] of raw.entries()) {
+    const x = (r ?? {}) as { start?: unknown; end?: unknown; prompt?: unknown; label?: unknown };
+    const words = typeof x.prompt === 'string' ? x.prompt.trim() : '';
+    if (!words) return { error: `Timing row ${i + 1} needs its words.` };
+    if (words.length > MAX_SEGMENT_WORDS) return { error: `Timing row ${i + 1} is over ${MAX_SEGMENT_WORDS} characters.` };
+    if (kind === 'music') {
+      const start = i === 0 ? 0 : Number(x.start);
+      if (!Number.isFinite(start)) return { error: `Timing row ${i + 1} needs a time.` };
+      if (i > 0 && start < prevStart + 5) return { error: 'Music can change at most every 5 seconds: space the rows 5 seconds apart or more.' };
+      const row: { start: number; prompt: string; label?: string } = { start: Math.round(start * 10) / 10, prompt: words };
+      if (typeof x.label === 'string' && MUSIC_SECTION_LABELS.includes(x.label) && x.label !== 'none') row.label = x.label;
+      rows.push(row);
+      prevStart = start;
+    } else {
+      const end = Number(x.end);
+      if (!Number.isFinite(end) || end <= prevEnd) return { error: `Timing row ${i + 1} has to end after ${prevEnd} seconds.` };
+      rows.push({ start: prevEnd, end: Math.round(end * 10) / 10, prompt: words });
+      prevEnd = Math.round(end * 10) / 10;
+    }
+  }
+  return { segments: rows };
+}
 
 const VIDEO_CONTENT_TYPES: Record<string, string> = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime' };
 
@@ -483,9 +555,16 @@ async function sendGalleryVideo(filename: string, src: GalleryVideoSource): Prom
 
 /** The tool and params for a video room, given the uploaded video. */
 export function openartVideoCall(setup: SoundSetup, video: Record<string, unknown>): { tool: string; params: Record<string, unknown> } {
-  if (setup.room !== 'video' || !setup.videoKind) throw new ImageGenError('Choose Sound, Music or SFX for the video.');
+  if (setup.room !== 'video' || !setup.videoKind) throw new ImageGenError('Choose what to add to the video.');
   const tool = OPENART_VIDEO_TOOLS[setup.videoKind];
+  if (tool === 'dub-video') {
+    if (!setup.languages?.length) throw new ImageGenError('Pick at least one language to dub into.');
+    const dub: Record<string, unknown> = { video, targetLanguages: setup.languages };
+    if (setup.lipsync === false) dub.lipsync = false;
+    return { tool, params: dub };
+  }
   const params: Record<string, unknown> = { video, variants: setup.variants ?? 1 };
+  if (setup.segments?.length) params.segments = setup.segments;
   if (tool === 'video-to-sound') {
     if (setup.prompt) params.musicPrompt = setup.prompt;
     if (setup.sfxPrompt) params.sfxPrompt = setup.sfxPrompt;
@@ -537,6 +616,7 @@ export async function makeVideoSound(setup: SoundSetup): Promise<GenerateResult>
   if (!setup.sourceVideo) throw new ImageGenError('Pick a video from the Studio gallery first.');
   const { ref, folderId } = await uploadGalleryVideo(setup.sourceVideo);
   const { tool, params } = openartVideoCall(setup, ref);
+  if (tool === 'dub-video') return keepDubs({ ...setup, tool }, await runOpenArtAudioTool(tool, params), folderId, start);
   const full: SoundSetup = { ...setup, tool, variants: Number(params.variants) };
   const resources = await runOpenArtAudioTool(tool, params);
   const { videos, mixes, tracks, note } = pickVideoKeepers(resources);
@@ -561,6 +641,50 @@ export async function makeVideoSound(setup: SoundSetup): Promise<GenerateResult>
   };
 }
 
+/** Which language one dubbed file is in: named in what OpenArt says about
+ *  it, else by order when there is one file per language, else unknown. */
+export function dubLanguageFor(res: OpenArtResource, languages: string[], index: number, count: number): string | undefined {
+  if (languages.length === 1) return languages[0];
+  const words = `${res.name ?? ''} ${res.label ?? ''} ${res.role ?? ''} ${res.kind ?? ''} ${res.url ? (() => { try { return new URL(res.url!).pathname; } catch { return ''; } })() : ''}`.toLowerCase();
+  // Longest codes first, so pt_br is found before pt and es_419 before es.
+  const byLength = [...languages].sort((a, b) => b.length - a.length);
+  const named = byLength.find((code) => new RegExp(`(^|[^a-z])${code.replace('_', '[_-]')}([^a-z0-9]|$)`).test(words)
+    || words.includes(dubLanguageName(code).toLowerCase()));
+  if (named) return named;
+  return count === languages.length ? languages[index] : undefined;
+}
+
+/** Dub: one finished video per language, in the original's folder, named
+ *  with its language. Any sound OpenArt sends alongside goes in the drawer. */
+async function keepDubs(setup: SoundSetup, resources: OpenArtResource[], folderId: string | undefined, start: number): Promise<GenerateResult> {
+  const langs = setup.languages ?? [];
+  const run: SoundSetup = { ...setup, run: `run_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}` };
+  const videos = resources.filter((r) => resourceKind(r) === 'video');
+  const audio = resources.filter((r) => resourceKind(r) !== 'video');
+  const files: string[] = [];
+  for (const [i, res] of videos.entries()) {
+    const code = dubLanguageFor(res, langs, i, videos.length);
+    const name = code ? dubLanguageName(code) : `Dub ${i + 1}`;
+    files.push(await saveSoundFile(res, 'video', code ? { ...run, language: code } : run, `Dub · ${name}`, { folderId }));
+  }
+  for (const [i, res] of audio.entries()) {
+    const code = dubLanguageFor(res, langs, i, audio.length);
+    const name = code ? dubLanguageName(code) : `Sound ${i + 1}`;
+    await saveSoundFile(res, 'audio', run, `Dub · ${name} · sound`, { folderId, track: name });
+  }
+  if (!files.length) throw new ImageGenError('OpenArt finished the dub but sent back no video to keep.');
+  return {
+    filename: files[0],
+    path: join(GALLERY_DIR, files[0]),
+    backend: 'openart',
+    model: 'dub-video',
+    mediaType: 'video',
+    durationMs: Date.now() - start,
+    costUsd: 0,
+    ...(files.length > 1 ? { extraFiles: files.slice(1) } : {}),
+  };
+}
+
 /** Price for a video room: needs the video on OpenArt first (uploading is free). */
 export async function priceVideoSound(setup: SoundSetup): Promise<SoundPrice> {
   if (!setup.sourceVideo) throw new ImageGenError('Pick a video from the Studio gallery first.');
@@ -580,7 +704,8 @@ export function startSoundJob(setup: SoundSetup): string {
   }
   if (setup.room === 'video') {
     if (!setup.sourceVideo) throw new ImageGenError('Pick a video from the Studio gallery first.');
-    if (!setup.videoKind) throw new ImageGenError('Choose Sound, Music or SFX for the video.');
+    if (!setup.videoKind) throw new ImageGenError('Choose what to add to the video.');
+    if (setup.videoKind === 'dub' && !setup.languages?.length) throw new ImageGenError('Pick at least one language to dub into.');
     const tool = OPENART_VIDEO_TOOLS[setup.videoKind];
     return startStudioJob(
       { prompt: soundLabel(setup), backend: 'openart', openartModel: tool, sound: { ...setup, tool } },

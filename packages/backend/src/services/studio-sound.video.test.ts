@@ -52,7 +52,7 @@ describe('openartVideoCall', () => {
       { tool: 'video-to-sfx', params: { video, variants: 1 } });
   });
   it('needs a kind', () => {
-    assert.throws(() => openartVideoCall({ room: 'video', engine: 'openart' }, video), /Choose Sound, Music or SFX/);
+    assert.throws(() => openartVideoCall({ room: 'video', engine: 'openart' }, video), /Choose what to add to the video/);
   });
 });
 

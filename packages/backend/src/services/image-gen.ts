@@ -383,7 +383,7 @@ export interface SoundSetup {
   /** Takes asked for. */
   variants?: number;
   /** Add Sound to a Video: which kind of sound. */
-  videoKind?: 'sound' | 'music' | 'sfx';
+  videoKind?: 'sound' | 'music' | 'sfx' | 'dub';
   /** Add Sound to a Video: the gallery video it started from. */
   sourceVideo?: string;
   /** Add Sound to a Video, Sound kind: the effects words (prompt is the music words). */
@@ -424,6 +424,15 @@ export interface SoundSetup {
   stems?: 2 | 6;
   /** Voices, Dialogue: each line and whose voice says it. */
   lines?: Array<{ voice: string; text: string }>;
+  /** Video Audio, Dub: the languages she picked (OpenArt's codes). */
+  languages?: string[];
+  /** Video Audio, Dub: false turns lip sync off (on when unset). */
+  lipsync?: boolean;
+  /** A dubbed video's own language. */
+  language?: string;
+  /** Video Audio's Timing: effects placed back to back (start and end), or
+   *  music that changes from a time (start, and a section name). Seconds. */
+  segments?: Array<{ start: number; end?: number; prompt: string; label?: string }>;
 }
 
 /** ElevenLabs Music's composition plan: the song's sections, with their
