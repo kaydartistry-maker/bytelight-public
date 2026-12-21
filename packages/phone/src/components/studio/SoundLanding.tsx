@@ -1,7 +1,7 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Sound's workspace row: Music, Voices, Effects, Video, Lab and Library, one tap
 // each, always under the Visual | Sound switch. (Pass 2 had a landing page of
-// cards here; Kay wanted to land straight in a workspace instead.)
+// cards here; it now lands straight in a workspace instead.)
 
 import type { ReactNode } from 'react';
 import { Clapperboard, FlaskConical, Images, Mic, Music2, Sparkles } from 'lucide-react';

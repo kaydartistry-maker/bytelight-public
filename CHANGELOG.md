@@ -6,6 +6,22 @@ byte-light is a fork of [Resonant](https://github.com/codependentai/resonant), t
 
 ---
 
+## 2026-12-21 — Studio Sound, replies that don't get lost, mood rings, window clips, Doubles game rooms
+
+- **Studio Sound.** The Studio has a **Visual | Sound** switch. The Sound side opens straight into a row of workspaces:
+  - **Music**: songs and instrumentals on OpenArt, or **ElevenLabs Music** with a free, editable section preview before you pay.
+  - **Voices**: **Say it** (text to speech) and **Change it** (the voice changer) in your companions' chat voices, plus **Design** (a new voice from a description, or a remix of one you have; you hear three previews and save the one you like), **Dialogue** (several voices in one take) and **Hide** for Studio voices (hiding never deletes anything from your ElevenLabs account). Voices use the ElevenLabs key the house already keeps.
+  - **Effects**: sound effects on OpenArt or ElevenLabs (held to 0.5-30 seconds).
+  - **Video**: add music, effects or both to a video, **Dub** it into other languages, and set **Timing** for when sounds land. Separate tracks wait in a Tracks drawer.
+  - **Lab**: clean a voice, split a song into parts, speech to text, and timed lyrics with a captions file.
+  - **Library**: one gallery for both sides, with a sound player and a live waveform, hearts and a Favorites chip.
+  - Every tool has an info sheet. Costs show as an exact quote or a dashed estimate, and each take keeps what was really charged. **Audition** can make short samples for the idea tiles, and voices you can pick show ElevenLabs' free preview. The wand writes up sound prompts too.
+- **Replies that don't get lost** (warm Claude lane). A long tool call no longer gets the turn aborted as "hung", and a watchdog abort never reads as your stop. A turn that timed out stays owed, and its late reply lands in the thread it was asked in, even when it arrives in pieces. The owed list survives a restart, and a restart mid-turn doesn't repeat what you already saw. A line written after a turn's final reply arrives as a follow-up instead of vanishing. A message you send while a wake, bell or watcher turn is running waits its turn as a real message, not a side note.
+- **Fresher status.** A Command Center save (yours or a companion's) clears the companions' cached view of your status, so they see the change right away.
+- **Mood rings.** A companion's avatar ring wears the colour of their current mood, with a soft glow, in chat, the home strip, room tables and the Treehouse (their own colour when no mood is set).
+- **Window clips** (migrations 078 and 079). A companion's profile header can loop a short muted video clip (mp4 or webm, up to 25 MB) over their photo: set it in the Companions app. Four more clips can be set by time of day (morning, afternoon, evening, late night), with the any-time clip as the backup. The photo stays when there is no clip or reduced motion is on. Phone number fields are gone from the profile card. 066-077 stay reserved numbers in this edition.
+- **Doubles & Dice game rooms.** Each game gets its own room, shown as a rail right under the dice (like the Fleet Room), with a box to talk back. Rewards and scavenger-hunt photos land there, so the game stays out of your chat list.
+
 ## 2026-12-15 — Doubles & Dice, Portals, artifacts the companions can make, the Ear on YouTube
 
 - **Games, a smaller arcade.** The solo arcade games are gone (Ping, System Sweeper, Pulse Glide, Signal Landing, Core Defense, Firewall Breach, Passcode), along with their saved best scores in Setup Sync. The Fleet Room (Battleship) and the Card Room stay.
