@@ -26,7 +26,6 @@ npm workspaces, declared in the root `package.json`:
 | `packages/shared` | Types and helpers shared by the others | `packages/shared/dist` |
 | `packages/backend` | Express server, database, engines, tools | `packages/backend/dist` |
 | `packages/phone` | The React app. This is the main app you use | `packages/phone/dist` |
-| `packages/frontend` | The older Svelte app, served at `/classic` | `packages/frontend/build` |
 
 Also in the repo, outside the workspaces:
 
@@ -49,7 +48,7 @@ Root `package.json`:
 | `npm run build` | Builds shared, frontend, phone, then backend, in that order |
 | `npm start` | Starts the backend (`node dist/server.js` in `packages/backend`) |
 | `npm run dev` | Backend in watch mode (`tsx watch src/server.ts`) |
-| `npm run dev:frontend` / `npm run dev:phone` | Dev servers for the two front ends |
+| `npm run dev:phone` | Dev server for the phone app |
 | `npm run check` | Builds shared, then type-checks every workspace |
 | `npm test` | Runs every workspace's tests (`*.test.ts` under each `src/`, via `tsx --test`) |
 
@@ -90,7 +89,6 @@ shown in `examples/bytelight.yaml`:
 | `server.port` | `3002` | The app and its API. Env override: `PORT` |
 | `server.host` | `127.0.0.1` | This machine only. Env override: `HOST` |
 | `server.internal_port` | `3012` | Loopback-only door for the companions' tools (`packages/backend/src/internal-server.ts` binds `127.0.0.1`). Never point a tunnel or proxy at it. Env override: `INTERNAL_PORT` |
-| frontend dev server | `5173` | `packages/frontend/package.json` |
 | phone dev server | `5174` | `packages/phone/vite.config.ts` |
 
 Health check: `GET /api/health` answers `{"status":"ok", ...}` without a login
@@ -146,7 +144,6 @@ read straight from `skills/` by the backend.)
 `packages/backend/src/server.ts` serves the built front ends straight off disk:
 
 - `packages/phone/dist` at `/` (the React app; `/phone` redirects there for old links).
-- `packages/frontend/build` at `/classic` (the Svelte app).
 
 So `npm run build` in the live checkout **is a deploy** for the front end: the
 running house serves the new files as soon as they land. Never run a "test
@@ -174,10 +171,9 @@ file. **Check your own setup** for how your APK gets built.
 ## 8. Known landmines
 
 - **Restart scripts assume the name `bytelight`.** See section 2.
-- **`tag-stable.sh` doesn't look at the phone build.** It checks `packages/shared/dist`, `packages/backend/dist` and `packages/frontend/build`, not `packages/phone/dist`. Check the phone build yourself (see `rituals.md`).
 - **Front-end builds are live.** See section 6.
 - **New files hide from some status commands.** `git status -uno` doesn't show untracked files. A new route or component file can be missing from your diff. Use plain `git status`, and `git add -N <file>` to see a new file in `git diff`.
-- **Cross-site requests are refused.** `packages/backend/src/middleware/csrf.ts` runs on every `/api` request. App code should use the app's own fetch helper (`packages/phone/src/bytelight/api.ts`, `packages/frontend/src/lib/utils/api.ts`), not raw `fetch`. Code ported from another house may not.
+- **Cross-site requests are refused.** `packages/backend/src/middleware/csrf.ts` runs on every `/api` request. App code should use the app's own fetch helper (`packages/phone/src/bytelight/api.ts`), not raw `fetch`. Code ported from another house may not.
 - **Route mount order matters.** In `packages/backend/src/routes/api.ts`, public routes are mounted first, then the authenticated ones. A protected route mounted too early skips the login check.
 - **Websocket parity.** A new event the backend broadcasts needs a matching type in `packages/shared` and a handler in the front end. Search the event name across `packages/*/src` before trusting it.
 - **Docs can be stale.** `docs/ARCHITECTURE-MAP.md` and file headers describe intent at the time they were written. The running code wins.

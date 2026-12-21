@@ -315,20 +315,11 @@ const phonePaths = [
 ];
 const phoneBuildPath = phonePaths.find(p => existsSync(p));
 
-// Classic (Svelte) is retiring. It lives at /classic, its build base
-// (svelte.config.js), and nothing links to it.
-const frontendPaths = [
-  join(__dirname, '../../frontend/build'),         // From compiled dist/
-  join(__dirname, '../../../packages/frontend/build'), // From src/ via tsx
-];
-const frontendBuildPath = frontendPaths.find(p => existsSync(p));
-if (frontendBuildPath) {
-  console.log(`Serving classic at /classic from: ${frontendBuildPath}`);
-  app.use('/classic', express.static(frontendBuildPath));
-  app.get(['/classic', '/classic/*'], (_req, res) => {
-    res.sendFile(join(frontendBuildPath, 'index.html'));
-  });
-}
+// Classic (Svelte) retired on Dec 21, 2026. An old /classic bookmark lands on
+// the front door.
+app.get(['/classic', '/classic/*'], (_req, res) => {
+  res.redirect(302, '/');
+});
 
 if (phoneBuildPath) {
   console.log(`Serving the phone app at / from: ${phoneBuildPath}`);
@@ -348,11 +339,6 @@ if (phoneBuildPath) {
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api/') || req.path.startsWith('/ws')) return next();
     res.sendFile(join(phoneBuildPath, 'index.html'));
-  });
-} else if (frontendBuildPath) {
-  app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/api/') || req.path.startsWith('/ws')) return next();
-    res.redirect(302, '/classic/');
   });
 } else {
   console.log('No frontend build found — use Vite dev server on :5173');

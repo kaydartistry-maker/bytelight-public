@@ -10,7 +10,7 @@
 #   1. Working tree is clean (you tag what is committed, not what you meant).
 #   2. npm run check is green, right now, on this box.
 #   3. npm test is green, right now, on this box.
-#   4. Every build output (shared/dist, backend/dist, frontend/build) is
+#   4. Every build output (shared/dist, backend/dist, phone/dist) is
 #      newer than HEAD — a stale dist means what's *running* is not what
 #      you're tagging.
 #
@@ -53,7 +53,7 @@ npm test
 
 HEAD_TIME=$(git log -1 --format=%ct HEAD)
 STALE=()
-for OUT in packages/shared/dist packages/backend/dist packages/frontend/build; do
+for OUT in packages/shared/dist packages/backend/dist packages/phone/dist; do
   if [[ ! -d "$OUT" ]]; then
     STALE+=("$OUT (missing)")
     continue

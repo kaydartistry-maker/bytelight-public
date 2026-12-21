@@ -185,7 +185,7 @@ df -i .
 # 3. every build output newer than the commit (stale build = smoke tests old code)
 npm run build
 HEAD_TIME=$(git log -1 --format=%ct HEAD)
-for OUT in packages/shared/dist packages/backend/dist packages/frontend/build packages/phone/dist; do
+for OUT in packages/shared/dist packages/backend/dist packages/phone/dist; do
   NEWEST=$(find "$OUT" -type f -printf '%T@\n' 2>/dev/null | sort -n | tail -1 | cut -d. -f1)
   if [ -z "$NEWEST" ] || [ "$NEWEST" -lt "$HEAD_TIME" ]; then echo "STALE: $OUT"; else echo "fresh: $OUT"; fi
 done
@@ -242,7 +242,7 @@ Use the repo's own script. What `scripts/tag-stable.sh` really does, in order:
 2. Refuses if tracked files have uncommitted changes. (Untracked files only get a note.)
 3. Runs `npm run check`. Stops if it fails.
 4. Runs `npm test`. Stops if it fails.
-5. Refuses if `packages/shared/dist`, `packages/backend/dist` or `packages/frontend/build` is missing or older than HEAD. **It does not check `packages/phone/dist`**, so check that one yourself (section 4, step 3).
+5. Refuses if `packages/shared/dist`, `packages/backend/dist` or `packages/phone/dist` is missing or older than HEAD.
 6. Asks "Did the operator drive the smoke card by hand for this state? [y/N]" and refuses anything but `y`.
 7. Creates an annotated tag recording that check and test were green and the operator smoked it, then prints the push command.
 

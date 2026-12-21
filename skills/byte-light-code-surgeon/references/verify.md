@@ -17,7 +17,7 @@ because it will end up holding your own ports and paths.
    its own internal port and its own copy of the database. Nothing it does
    writes to the live database.
 2. **Never build into the folder the live house serves.** The live house
-   serves `packages/phone/dist` and `packages/frontend/build` straight off
+   serves `packages/phone/dist` straight off
    disk, so a build in the live checkout is a deploy. Run verify from the
    slice's **worktree** (see `rituals.md`), which has its own build folders.
 

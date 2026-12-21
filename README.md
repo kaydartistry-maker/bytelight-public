@@ -153,7 +153,7 @@ flowchart LR
 
 Every message — from any channel — flows through the same hooks, carries the same identity, and lands in the same memory. Switch the engine underneath and the companion stays *themselves*: same tools, same rules, same history. That's the core contract.
 
-**Stack:** React + TypeScript phone app (PWA; the older Svelte app stays at `/classic`) · Node/Express/WebSocket backend · SQLite (WAL) · engine lanes: Claude CLI (default), Claude's SDK lane, Codex, Gemini via the Antigravity CLI, and API-key providers · PM2 for production.
+**Stack:** React + TypeScript phone app (PWA) · Node/Express/WebSocket backend · SQLite (WAL) · engine lanes: Claude CLI (default), Claude's SDK lane, Codex, Gemini via the Antigravity CLI, and API-key providers · PM2 for production.
 
 ---
 

@@ -1,7 +1,0 @@
-// Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
-// Barrel: the exact public surface websocket.svelte.ts always exported.
-export { connect, disconnect, send } from './socket.svelte';
-export type { ToolEvent, ThinkingEvent } from './protocol';
-export { getNotificationPermission, requestNotificationPermission, isViewingAroundWindow, setPendingJump, getPendingJump, getConnectionState, getReconnectScheduled, getMessages, getThreads, getActiveThreadId, getRoutingThreadId, getPresence, getUnreadCounts, getStreamingState, getLastError, getPendingCount, clearError, getToolEvents, getLastTokenAt, getStreamingSegments, getVoiceModeEnabled, getTranscriptionStatus, getTranscriptionText, getTranscriptionError, getTranscriptionProsody, getTranscriptionRecordingId, getTranscriptionProsodyStatus, clearTranscription, getTtsPlaying, getTtsAudioQueue, dequeueTtsAudio, setTtsPlaying, getContextUsage, getCompactionNotice, getCanvases, getActiveCanvasId, getMemoryBlockVersion, getSelfKnowledgeVersion, setActiveCanvasId, isStreaming, getRateLimitInfo, getRewindResult, getCommandRegistry, getLastCommandResult, clearCommandResult } from './store.svelte';
-export { loadThread, loadOlderMessages, loadThreadAround, loadThreads } from './api';
-export { sendCanvasCreate, sendCanvasUpdate, sendCanvasUpdateTitle, sendCanvasUpdateTags, sendCanvasDelete, sendStopGeneration, sendMcpReconnect, sendMcpToggle, sendRewindFiles, sendCommand } from './actions';

@@ -6,6 +6,10 @@ byte-light is a fork of [Resonant](https://github.com/codependentai/resonant), t
 
 ---
 
+## 2026-12-21 (part two) — Classic retires
+
+- **Classic (the old Svelte app) is gone.** Every Classic page already lives in the React app, so `packages/frontend` and the Classic-only example themes are removed, Classic is out of the workspaces and the build, and an old `/classic` address now lands on the front door. This also clears the Dependabot alerts that came from Classic's old SvelteKit. `scripts/restart.sh --frontend` and `scripts/tag-stable.sh` now mean the phone app. If you run `npm run dev:all`, it now starts the backend and the phone app.
+
 ## 2026-12-21 — Studio Sound, replies that don't get lost, mood rings, window clips, Doubles game rooms
 
 - **Studio Sound.** The Studio has a **Visual | Sound** switch. The Sound side opens straight into a row of workspaces:

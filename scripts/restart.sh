@@ -5,7 +5,7 @@
 # Usage:
 #   ./scripts/restart.sh              # restart only
 #   ./scripts/restart.sh --build      # build all packages then restart
-#   ./scripts/restart.sh --frontend   # build frontend only then restart
+#   ./scripts/restart.sh --frontend   # build the phone app only then restart
 #   ./scripts/restart.sh --backend    # build backend only then restart
 
 set -e
@@ -31,10 +31,10 @@ done
 
 # Build phase (runs in foreground so errors are visible)
 if $do_build_frontend; then
-  echo "[$(date -Iseconds)] Building shared + frontend..." >> "$LOG"
+  echo "[$(date -Iseconds)] Building shared + phone app..." >> "$LOG"
   npm run build --workspace=packages/shared 2>&1 >> "$LOG" || true
-  npm run build --workspace=packages/frontend 2>&1 >> "$LOG"
-  echo "[$(date -Iseconds)] Frontend build complete" >> "$LOG"
+  npm run build --workspace=packages/phone 2>&1 >> "$LOG"
+  echo "[$(date -Iseconds)] Phone app build complete" >> "$LOG"
 fi
 
 if $do_build_backend; then
