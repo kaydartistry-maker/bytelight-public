@@ -388,7 +388,7 @@ export interface SoundSetup {
   sourceVideo?: string;
   /** Add Sound to a Video, Sound kind: the effects words (prompt is the music words). */
   sfxPrompt?: string;
-  /** Voices: whose voice (saint, tyson). */
+  /** Voices: whose voice (a companion's id). */
   voice?: string;
   /** Change it: the staged recording it started from. */
   recording?: string;

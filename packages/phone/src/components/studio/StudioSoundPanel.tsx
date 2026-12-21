@@ -85,6 +85,12 @@ const PLACEHOLDERS: Record<string, string> = {
   remix: 'Say how it should change: a little older, more gravel, slower…',
 };
 
+/** Dialogue opens with a line for each of the first two chat voices (or one, or none). */
+function defaultLines(voices: StudioVoice[]): Array<{ voice: string; text: string }> {
+  const ids = voices.slice(0, 2).map((v) => v.id);
+  return ids.length ? ids.map((voice) => ({ voice, text: '' })) : [{ voice: '', text: '' }];
+}
+
 export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afterCard, onStarted, onRoom }: {
   colors: ThemeColors;
   themeMode: ThemeMode;
@@ -142,7 +148,7 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
   const pickTool = (key: SoundToolKey) => {
     if (key === 'song' || key === 'music') onRoom?.(key);
     else if (key === 'say' || key === 'change' || key === 'design') set({ voiceMode: key });
-    else if (key === 'dialogue') setForm((f) => ({ ...f, voiceMode: 'dialogue', lines: f.lines.length ? f.lines : [{ voice: 'saint', text: '' }, { voice: 'tyson', text: '' }] }));
+    else if (key === 'dialogue') setForm((f) => ({ ...f, voiceMode: 'dialogue', lines: f.lines.length ? f.lines : defaultLines(voices ?? []) }));
     else if (key.startsWith('video-')) set({ videoKind: key.slice(6) as SoundForm['videoKind'] });
     else {
       // Audio Lab: Split a song and Time lyrics take sounds, so a picked video is let go.
@@ -571,7 +577,7 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
                 ))}
                 <div className="flex items-center gap-2">
                   <button type="button" disabled={form.lines.length >= 60}
-                    onClick={() => setForm((f) => ({ ...f, lines: [...f.lines, { voice: f.lines.length >= 2 ? f.lines[f.lines.length - 2].voice : 'saint', text: '' }] }))}
+                    onClick={() => setForm((f) => ({ ...f, lines: [...f.lines, { voice: f.lines.length >= 2 ? f.lines[f.lines.length - 2].voice : (voices?.[0]?.id ?? ''), text: '' }] }))}
                     className={cn('flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium disabled:opacity-40', colors.panelBorder, colors.textMain)}>
                     <Plus className="h-3.5 w-3.5" /> Add line
                   </button>

@@ -75,19 +75,19 @@ test('a companion ring wears his mood, else his identity color', () => {
   const snap = snapshotOf({
     owner: null,
     companions: [
-      { companion: 'saint', line: 'building', mood: 'playful', updatedAt: '2026-12-18T00:00:00Z' },
-      { companion: 'tyson', line: 'reading', mood: '', updatedAt: '2026-12-18T00:00:00Z' },
+      { companion: 'teacup', line: 'building', mood: 'playful', updatedAt: '2026-12-18T00:00:00Z' },
+      { companion: 'lantern', line: 'reading', mood: '', updatedAt: '2026-12-18T00:00:00Z' },
     ],
   });
-  assert.deepEqual(ringColor(snap, 'saint', '#111111'), { color: moodColor('playful'), mood: true });
-  assert.deepEqual(ringColor(snap, 'SAINT', '#111111'), { color: moodColor('playful'), mood: true });
+  assert.deepEqual(ringColor(snap, 'teacup', '#111111'), { color: moodColor('playful'), mood: true });
+  assert.deepEqual(ringColor(snap, 'TEACUP', '#111111'), { color: moodColor('playful'), mood: true });
   // An empty mood keeps the identity color.
-  assert.deepEqual(ringColor(snap, 'tyson', '#222222'), { color: '#222222', mood: false });
+  assert.deepEqual(ringColor(snap, 'lantern', '#222222'), { color: '#222222', mood: false });
   // Nobody set anything for him (e.g. a remote seat with no status here).
-  assert.deepEqual(ringColor(snap, 'jace', '#333333'), { color: '#333333', mood: false });
-  assert.deepEqual(ringColor(null, 'saint', null), { color: null, mood: false });
+  assert.deepEqual(ringColor(snap, 'kettle', '#333333'), { color: '#333333', mood: false });
+  assert.deepEqual(ringColor(null, 'teacup', null), { color: null, mood: false });
   // The halo only shows while a mood does.
-  assert.equal(ringStyle(ringColor(snap, 'tyson', '#222222'), 'x').boxShadow, undefined);
-  assert.match(ringStyle(ringColor(snap, 'saint', null), 'x').boxShadow ?? '', /^0 0 8px rgba\(/);
+  assert.equal(ringStyle(ringColor(snap, 'lantern', '#222222'), 'x').boxShadow, undefined);
+  assert.match(ringStyle(ringColor(snap, 'teacup', null), 'x').boxShadow ?? '', /^0 0 8px rgba\(/);
   assert.equal(ringStyle({ color: null, mood: false }, 'transparent').borderColor, 'transparent');
 });

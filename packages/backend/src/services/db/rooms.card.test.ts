@@ -57,35 +57,35 @@ describe('companion card', () => {
   });
 
   it('the window clip address saves and clears without touching the avatar (migration 078)', () => {
-    const before = listCompanions().find((c) => c.id === 'saint');
+    const before = listCompanions().find((c) => c.id === 'companion-a');
     assert.ok(before);
     assert.equal(before.window_url, null);
     const url = '/api/files/11111111-2222-4333-8444-555555555555';
-    const set = updateCompanionCard('saint', { window_url: url });
+    const set = updateCompanionCard('companion-a', { window_url: url });
     assert.equal(set?.window_url, url);
     assert.equal(set?.avatar, before.avatar, 'the avatar is never written by the window clip');
-    assert.equal(listCompanions().find((c) => c.id === 'saint')?.window_url, url);
-    assert.equal(updateCompanionCard('saint', { window_url: null })?.window_url, null);
-    assert.equal(listCompanions().find((c) => c.id === 'saint')?.avatar, before.avatar);
+    assert.equal(listCompanions().find((c) => c.id === 'companion-a')?.window_url, url);
+    assert.equal(updateCompanionCard('companion-a', { window_url: null })?.window_url, null);
+    assert.equal(listCompanions().find((c) => c.id === 'companion-a')?.avatar, before.avatar);
   });
 
   it('the time-of-day clips save and clear on their own, leaving window_url and the avatar alone (migration 079)', () => {
-    const before = listCompanions().find((c) => c.id === 'tyson');
+    const before = listCompanions().find((c) => c.id === 'companion-b');
     assert.ok(before);
     const backup = '/api/files/11111111-2222-4333-8444-555555555555';
-    updateCompanionCard('tyson', { window_url: backup });
+    updateCompanionCard('companion-b', { window_url: backup });
     for (const key of ['window_morning_url', 'window_afternoon_url', 'window_evening_url', 'window_latenight_url'] as const) {
       assert.equal(before[key], null);
       const url = '/api/files/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-      const set = updateCompanionCard('tyson', { [key]: url });
+      const set = updateCompanionCard('companion-b', { [key]: url });
       assert.equal(set?.[key], url);
       assert.equal(set?.window_url, backup, 'the backup clip stays put');
       assert.equal(set?.avatar, before.avatar, 'the avatar is never written');
-      assert.equal(listCompanions().find((c) => c.id === 'tyson')?.[key], url);
-      assert.equal(updateCompanionCard('tyson', { [key]: null })?.[key], null);
+      assert.equal(listCompanions().find((c) => c.id === 'companion-b')?.[key], url);
+      assert.equal(updateCompanionCard('companion-b', { [key]: null })?.[key], null);
     }
-    updateCompanionCard('tyson', { window_url: null });
-    assert.equal(listCompanions().find((c) => c.id === 'tyson')?.avatar, before.avatar);
+    updateCompanionCard('companion-b', { window_url: null });
+    assert.equal(listCompanions().find((c) => c.id === 'companion-b')?.avatar, before.avatar);
   });
 
   it('an unknown companion is null, not a crash', () => {

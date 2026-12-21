@@ -123,14 +123,14 @@ describe('making them', () => {
 describe('voice previews', () => {
   it('reads ElevenLabs\' own free preview per voice, https only', () => {
     const map = pickVoicePreviews({ voices: [
-      { voice_id: 'saint-id', preview_url: 'https://storage/saint.mp3' },
-      { voice_id: 'tyson-id', preview_url: null },
+      { voice_id: 'teacup-id', preview_url: 'https://storage/teacup.mp3' },
+      { voice_id: 'lantern-id', preview_url: null },
       { voice_id: 'x', preview_url: 'http://insecure' },
     ] });
-    assert.deepEqual([...map.entries()], [['saint-id', 'https://storage/saint.mp3']]);
-    setElevenDeps({ env: () => ({ ELEVENLABS_VOICE_ID_SAINT: 'saint-id', ELEVENLABS_VOICE_ID_TYSON: 'tyson-id' }) });
-    assert.equal(previewFor('saint', map), 'https://storage/saint.mp3');
-    assert.equal(previewFor('tyson', map), null);
-    assert.equal(previewFor('kay', map), null);
+    assert.deepEqual([...map.entries()], [['teacup-id', 'https://storage/teacup.mp3']]);
+    setElevenDeps({ env: () => ({ ELEVENLABS_VOICE_ID_TEACUP: 'teacup-id', ELEVENLABS_VOICE_ID_LANTERN: 'lantern-id' }) });
+    assert.equal(previewFor('teacup', map), 'https://storage/teacup.mp3');
+    assert.equal(previewFor('lantern', map), null);
+    assert.equal(previewFor('kettle', map), null);
   });
 });

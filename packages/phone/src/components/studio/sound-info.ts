@@ -96,7 +96,7 @@ export const TOOL_INFO: Record<InfoKey, ToolInfo> = {
     when: 'A voice note, an intro, a line for a video.',
     give: 'Up to 5,000 characters, and a voice. A voice needs its chat voice ID set up first.',
     get: 'One mp3.',
-    settings: ['Voice: the chat voices, like Saint and Tyson.'],
+    settings: ['Voice: the chat voices, one for each companion with an ElevenLabs voice.'],
     pays: 'ElevenLabs credits, from the house key.',
     price: `${ELEVEN_ESTIMATE} About 1 credit per character.`,
   },
@@ -192,7 +192,7 @@ export const TOOL_INFO: Record<InfoKey, ToolInfo> = {
   },
   design: {
     name: 'Design', provider: 'ElevenLabs',
-    does: 'Makes a new voice from your description, or remixes one you already have, Saint and Tyson included. You hear three previews and save the one you like.',
+    does: 'Makes a new voice from your description, or remixes one you already have, your companions\' voices included. You hear three previews and save the one you like.',
     when: 'A character, a narrator, or a twist on a voice you love. A remix is always saved as a new voice; the one it started from never changes.',
     give: 'A description of 20 to 1,000 characters for a new voice, or a voice and the change you want for a remix.',
     get: 'Three short previews to play. Save keeps one, under the name you give it, in your Studio voices group.',

@@ -142,7 +142,7 @@ test('what we are told is playful and never tells us to be cruel or leave', () =
 });
 
 test('an older game that stored her chat is not a room, and the dice screen shows no rail for it', () => {
-  const s = startSession({ partner: 'saint', threadId: 'thread-1' });
+  const s = startSession({ partner: 'teacup', threadId: 'thread-1' });
   assert.equal(s.threadId, 'thread-1', 'old-style games keep posting where they stored');
   assert.equal(isGameRoom('thread-1'), false);
   assert.equal(shownRoom(), null);
@@ -150,7 +150,7 @@ test('an older game that stored her chat is not a room, and the dice screen show
 });
 
 test('a new game gets its own archived room, and the room holds the whole conversation', () => {
-  const s = startSession({ partner: 'both' });
+  const s = startSession({ partner: 'all' });
   assert.notEqual(s.threadId, 'thread-1');
   const thread = getThread(s.threadId);
   assert.ok(thread, 'the room is a real thread');

@@ -10,7 +10,7 @@
 // The table is the house's own: 1-13 are the rewards it writes in, 14-20 are
 // the dice's rules. Swap only counts with a human friend.
 import crypto from 'crypto';
-import { createMessage, createThread, getDb, getMessages, getThread } from './db.js';
+import { createMessage, createThread, getDb, getMessages, getThread, requireThreadRoster } from './db.js';
 import { listCompanions } from './db/rooms.js';
 import { getConfig, setConfig } from './db/config.js';
 
@@ -349,7 +349,7 @@ function openGameRoom(sessionId: string, at: Date): string {
   const now = at.toISOString();
   createThread({
     id, name: roomName(at), type: 'named', createdAt: now, sessionType: 'v2',
-    companionIds: listCompanions().map((c) => c.id),
+    companionIds: requireThreadRoster(listCompanions().map((c) => c.id)),
   });
   const db = getDb();
   db.prepare('UPDATE threads SET archived_at = ? WHERE id = ?').run(now, id);

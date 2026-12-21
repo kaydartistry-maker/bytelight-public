@@ -27,7 +27,7 @@ import type { GalleryMeta } from './image-gen.js';
 
 afterEach(() => { setElevenDeps(null); setSoundDeps(null); });
 
-const ENV = { ELEVENLABS_VOICE_ID_SAINT: 'saint-id', ELEVENLABS_VOICE_ID_TYSON: 'tyson-id', ELEVENLABS_VOICE_ID: 'default-id' };
+const ENV = { ELEVENLABS_VOICE_ID_TEACUP: 'teacup-id', ELEVENLABS_VOICE_ID_LANTERN: 'lantern-id', ELEVENLABS_VOICE_ID: 'default-id' };
 
 function capture() {
   const stored: Array<{ ending: string; prefix: string; bytes: string; meta: GalleryMeta }> = [];
@@ -36,20 +36,20 @@ function capture() {
 }
 
 describe('voices', () => {
-  it('Saint and Tyson come first, then anyone else with a chat voice ID', () => {
-    setElevenDeps({ env: () => ({ ...ENV, ELEVENLABS_VOICE_ID_KAY: 'kay-id' }) });
+  it('the house companions come first, then anyone else with a chat voice ID', () => {
+    setElevenDeps({ companions: () => ['teacup', 'lantern'], env: () => ({ ...ENV, ELEVENLABS_VOICE_ID_KETTLE: 'kettle-id' }) });
     assert.deepEqual(listStudioVoices(), [
-      { id: 'saint', name: 'Saint', ready: true },
-      { id: 'tyson', name: 'Tyson', ready: true },
-      { id: 'kay', name: 'Kay', ready: true },
+      { id: 'teacup', name: 'Teacup', ready: true },
+      { id: 'lantern', name: 'Lantern', ready: true },
+      { id: 'kettle', name: 'Kettle', ready: true },
     ]);
   });
 
   it('a missing voice shows as not set up, and never borrows the default voice', () => {
-    setElevenDeps({ env: () => ({ ELEVENLABS_VOICE_ID_SAINT: 'saint-id', ELEVENLABS_VOICE_ID: 'default-id' }) });
-    assert.deepEqual(listStudioVoices().map((v) => [v.id, v.ready]), [['saint', true], ['tyson', false]]);
-    assert.equal(chatVoiceId('saint'), 'saint-id');
-    assert.throws(() => chatVoiceId('tyson'), /Tyson's voice is not set up yet/);
+    setElevenDeps({ companions: () => ['teacup', 'lantern'], env: () => ({ ELEVENLABS_VOICE_ID_TEACUP: 'teacup-id', ELEVENLABS_VOICE_ID: 'default-id' }) });
+    assert.deepEqual(listStudioVoices().map((v) => [v.id, v.ready]), [['teacup', true], ['lantern', false]]);
+    assert.equal(chatVoiceId('teacup'), 'teacup-id');
+    assert.throws(() => chatVoiceId('lantern'), /Lantern's voice is not set up yet/);
   });
 });
 
@@ -111,24 +111,24 @@ describe('makeSay', () => {
         return new Response('mp3-bytes', { status: 200 });
       }) as typeof fetch,
     });
-    const result = await makeSay({ room: 'say', engine: 'elevenlabs', prompt: 'hey gorgeous', voice: 'tyson' });
-    assert.deepEqual(sent, { url: 'https://api.elevenlabs.io/v1/text-to-speech/tyson-id', body: { text: 'hey gorgeous', model_id: SAY_MODEL }, key: 'secret-key' });
+    const result = await makeSay({ room: 'say', engine: 'elevenlabs', prompt: 'hey gorgeous', voice: 'lantern' });
+    assert.deepEqual(sent, { url: 'https://api.elevenlabs.io/v1/text-to-speech/lantern-id', body: { text: 'hey gorgeous', model_id: SAY_MODEL }, key: 'secret-key' });
     assert.equal(SAY_MODEL, 'eleven_v4');
     assert.equal(result.filename, 'snd_1.mp3');
     assert.equal(result.backend, 'elevenlabs');
     assert.equal(stored[0].bytes, 'mp3-bytes');
-    assert.deepEqual(stored[0].meta.sound, { room: 'say', engine: 'elevenlabs', prompt: 'hey gorgeous', voice: 'tyson', tool: 'eleven_v4', part: 'audio' });
+    assert.deepEqual(stored[0].meta.sound, { room: 'say', engine: 'elevenlabs', prompt: 'hey gorgeous', voice: 'lantern', tool: 'eleven_v4', part: 'audio' });
   });
 
   it('refuses plainly: no key, no voice, too long, or ElevenLabs says no', async () => {
     setElevenDeps({ key: () => undefined, env: () => ENV });
-    await assert.rejects(makeSay({ room: 'say', engine: 'elevenlabs', prompt: 'x', voice: 'saint' }), /ElevenLabs key is not set/);
+    await assert.rejects(makeSay({ room: 'say', engine: 'elevenlabs', prompt: 'x', voice: 'teacup' }), /ElevenLabs key is not set/);
     setElevenDeps({ key: () => 'k', env: () => ({}) });
-    await assert.rejects(makeSay({ room: 'say', engine: 'elevenlabs', prompt: 'x', voice: 'saint' }), /Saint's voice is not set up yet/);
+    await assert.rejects(makeSay({ room: 'say', engine: 'elevenlabs', prompt: 'x', voice: 'teacup' }), /Teacup's voice is not set up yet/);
     setElevenDeps({ key: () => 'k', env: () => ENV });
-    await assert.rejects(makeSay({ room: 'say', engine: 'elevenlabs', prompt: 'x'.repeat(5001), voice: 'saint' }), /5001 characters/);
+    await assert.rejects(makeSay({ room: 'say', engine: 'elevenlabs', prompt: 'x'.repeat(5001), voice: 'teacup' }), /5001 characters/);
     setElevenDeps({ key: () => 'k', env: () => ENV, fetch: (async () => Response.json({ detail: { message: 'quota exceeded' } }, { status: 401 })) as typeof fetch });
-    await assert.rejects(makeSay({ room: 'say', engine: 'elevenlabs', prompt: 'x', voice: 'saint' }), /ElevenLabs speech failed \(401\): quota exceeded/);
+    await assert.rejects(makeSay({ room: 'say', engine: 'elevenlabs', prompt: 'x', voice: 'teacup' }), /ElevenLabs speech failed \(401\): quota exceeded/);
   });
 });
 
@@ -148,8 +148,8 @@ describe('makeChange', () => {
         return new Response('changed', { status: 200 });
       }) as typeof fetch,
     });
-    const result = await makeChange({ room: 'change', engine: 'elevenlabs', recording: 'r1-memo.m4a', voice: 'saint' });
-    assert.deepEqual(urls, ['https://api.elevenlabs.io/v1/models', 'https://api.elevenlabs.io/v1/speech-to-speech/saint-id']);
+    const result = await makeChange({ room: 'change', engine: 'elevenlabs', recording: 'r1-memo.m4a', voice: 'teacup' });
+    assert.deepEqual(urls, ['https://api.elevenlabs.io/v1/models', 'https://api.elevenlabs.io/v1/speech-to-speech/teacup-id']);
     assert.equal(model, 'eleven_voice_changer_v2');
     assert.equal(result.mediaType, 'audio');
     assert.equal(stored[0].meta.sound?.recording, 'r1-memo.m4a');
@@ -219,8 +219,8 @@ describe('ElevenLabs settings that came out of hiding', () => {
         return new Response('changed');
       }) as typeof fetch,
     });
-    await makeChange({ room: 'change', engine: 'elevenlabs', recording: 'r1.m4a', voice: 'saint', changeMode: 'singing', pitch: -3, denoise: true });
-    await makeChange({ room: 'change', engine: 'elevenlabs', recording: 'r1.m4a', voice: 'saint' });
+    await makeChange({ room: 'change', engine: 'elevenlabs', recording: 'r1.m4a', voice: 'teacup', changeMode: 'singing', pitch: -3, denoise: true });
+    await makeChange({ room: 'change', engine: 'elevenlabs', recording: 'r1.m4a', voice: 'teacup' });
     assert.deepEqual([forms[0].get('voice_changer_mode'), forms[0].get('pitch_shift_semitones'), forms[0].get('remove_background_noise')], ['singing', '-3', 'true']);
     assert.deepEqual([forms[1].get('voice_changer_mode'), forms[1].get('pitch_shift_semitones'), forms[1].get('remove_background_noise')], [null, null, null]);
   });

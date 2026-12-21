@@ -7,8 +7,8 @@
  * the one the chat voice uses), with no sign-in of its own. Leaves voice.ts and
  * the chat voices alone.
  *
- * Voices are the chat's own: ELEVENLABS_VOICE_ID_SAINT, _TYSON (and any other
- * ELEVENLABS_VOICE_ID_<NAME>), read here directly so there is never a quiet
+ * Voices are the chat's own: ELEVENLABS_VOICE_ID_<NAME> for each companion
+ * (and any other ELEVENLABS_VOICE_ID_<NAME>), read here directly so there is never a quiet
  * fall back to the default voice. A voice with no ID says "Set up voice".
  *
  * The voice changer's model is read from ElevenLabs' own model list, not
@@ -21,6 +21,7 @@ import { basename, extname, join } from 'path';
 import { getSecret } from './secrets.js';
 import { GALLERY_DIR, ImageGenError, STUDIO_UPLOADS_DIR, type GenerateResult, type MusicPlan, type SoundSetup } from './image-gen.js';
 import { soundStore } from './studio-sound.js';
+import { listCompanions } from './db/rooms.js';
 
 const API = 'https://api.elevenlabs.io/v1';
 
@@ -52,6 +53,8 @@ interface ElevenDeps {
   fetch: typeof fetch;
   readRecording: (name: string) => Promise<{ bytes: Buffer; filename: string }>;
   now: () => number;
+  /** The house's companions, by id, in roster order. */
+  companions: () => string[];
 }
 
 async function readStagedRecording(name: string): Promise<{ bytes: Buffer; filename: string }> {
@@ -70,6 +73,9 @@ const realDeps: ElevenDeps = {
   fetch: (...args) => fetch(...args),
   readRecording: readStagedRecording,
   now: () => Date.now(),
+  companions: () => {
+    try { return listCompanions().map((c) => c.id.toLowerCase()); } catch { return []; }
+  },
 };
 let deps: ElevenDeps = realDeps;
 
@@ -114,14 +120,14 @@ async function refused(resp: Response, what: string): Promise<never> {
 // ─── Voices ──────────────────────────────────────────────────────────
 
 export interface StudioVoice {
-  /** Lower-case name, as the chat uses it (saint, tyson). */
+  /** Lower-case name, as the chat uses it (a companion's id). */
   id: string;
   name: string;
   /** False when the chat has no voice ID for them: the chip says "Set up voice". */
   ready: boolean;
 }
 
-/** The chat's voices, Saint and Tyson first, then anyone else with an ID. */
+/** The chat's voices: the house's companions first, then anyone else with an ID. */
 export function listStudioVoices(): StudioVoice[] {
   const env = deps.env();
   const named = new Map<string, string>();
@@ -130,9 +136,10 @@ export function listStudioVoices(): StudioVoice[] {
     if (m && v && v.trim()) named.set(m[1].toLowerCase(), v.trim());
   }
   const title = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
-  const voices: StudioVoice[] = ['saint', 'tyson'].map((id) => ({ id, name: title(id), ready: named.has(id) }));
+  const roster = [...new Set(deps.companions())].filter((id) => /^\w+$/.test(id));
+  const voices: StudioVoice[] = roster.map((id) => ({ id, name: title(id), ready: named.has(id) }));
   for (const id of [...named.keys()].sort()) {
-    if (id !== 'saint' && id !== 'tyson') voices.push({ id, name: title(id), ready: true });
+    if (!roster.includes(id)) voices.push({ id, name: title(id), ready: true });
   }
   return voices;
 }

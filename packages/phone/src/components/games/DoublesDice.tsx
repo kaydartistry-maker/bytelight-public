@@ -8,7 +8,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Camera, Check, Dices, Loader2, Maximize2, MessageCircle, Minimize2, Pause, Play } from 'lucide-react';
 import { apiFetch, markRead } from '../../bytelight';
-import { useHouseRoster } from '../../lib/house';
 import { getOwnSendIcon } from '../../lib/sendIcons';
 import { RailConversation, type RailMessage } from './GameRail';
 import { cn } from '../../lib/utils';
@@ -111,7 +110,6 @@ export function DoublesDice({ colors, accent, accentText, onExit }: { colors: Th
 
   // The room, the Fleet Room's way: poll while it's open (quicker while we're
   // answering), read it as she reads it, and keep the newest line in view.
-  const { companions } = useHouseRoster();
   const room = state?.room ?? null;
   const [say, setSay] = useState('');
   const [railExpanded, setRailExpanded] = useState(false);

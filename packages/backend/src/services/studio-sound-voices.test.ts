@@ -25,7 +25,7 @@ import type { GalleryMeta } from './image-gen.js';
 
 afterEach(() => { setElevenDeps(null); setSoundDeps(null); });
 
-const ENV = { ELEVENLABS_VOICE_ID_SAINT: 'saint-id', ELEVENLABS_VOICE_ID_TYSON: 'tyson-id' };
+const ENV = { ELEVENLABS_VOICE_ID_TEACUP: 'teacup-id', ELEVENLABS_VOICE_ID_LANTERN: 'lantern-id' };
 
 function fakeEleven(body: BodyInit, headers: Record<string, string> = {}) {
   const calls: Array<{ url: string; method: string; body: unknown }> = [];
@@ -54,7 +54,7 @@ describe('Studio voices', () => {
   it('a Studio voice goes by studio:<id>; chat voices by name', () => {
     setElevenDeps({ env: () => ENV });
     assert.equal(chatVoiceId('studio:AbC123xyz9'), 'AbC123xyz9');
-    assert.equal(chatVoiceId('saint'), 'saint-id');
+    assert.equal(chatVoiceId('teacup'), 'teacup-id');
     assert.throws(() => chatVoiceId('studio:../x'), /not one the house knows/);
   });
 
@@ -71,7 +71,7 @@ describe('Studio voices', () => {
   });
 
   it('keeps hidden voices as Studio ids only, once each', () => {
-    assert.deepEqual(cleanHiddenVoices(['studio:abcd1234', 'studio:abcd1234', 'saint', 42, 'studio:../x']), ['studio:abcd1234']);
+    assert.deepEqual(cleanHiddenVoices(['studio:abcd1234', 'studio:abcd1234', 'teacup', 42, 'studio:../x']), ['studio:abcd1234']);
     assert.deepEqual(cleanHiddenVoices('nope'), []);
   });
 
@@ -116,25 +116,25 @@ describe('Design and Remix', () => {
     assert.equal(calls.length, 0);
   });
 
-  it('remixes any voice, Saint included, by its own id', async () => {
+  it('remixes any voice, Teacup included, by its own id', async () => {
     const calls = fakeEleven(PREVIEWS);
-    await remixPreviews('saint', 'a little older, more gravel');
-    assert.equal(calls[0].url, 'https://api.elevenlabs.io/v1/text-to-voice/saint-id/remix');
+    await remixPreviews('teacup', 'a little older, more gravel');
+    assert.equal(calls[0].url, 'https://api.elevenlabs.io/v1/text-to-voice/teacup-id/remix');
     assert.equal((calls[0].body as { model_id: string }).model_id, DESIGN_MODEL);
   });
 
   it('saves a preview as a new Studio voice, marked with the Studio label', async () => {
     const calls = fakeEleven(JSON.stringify({ voice_id: 'newVoice123' }));
-    const v = await saveDesignedVoice({ name: ' Gravel Saint ', description: 'a little older, more gravel', generatedId: 'gen2', remixOf: 'Saint' });
+    const v = await saveDesignedVoice({ name: ' Gravel Teacup ', description: 'a little older, more gravel', generatedId: 'gen2', remixOf: 'Teacup' });
     assert.equal(calls[0].url, 'https://api.elevenlabs.io/v1/text-to-voice');
     assert.equal(calls[0].method, 'POST');
     assert.deepEqual(calls[0].body, {
-      voice_name: 'Gravel Saint',
-      voice_description: 'Remix of Saint: a little older, more gravel',
+      voice_name: 'Gravel Teacup',
+      voice_description: 'Remix of Teacup: a little older, more gravel',
       generated_voice_id: 'gen2',
       labels: { [STUDIO_LABEL]: 'yes' },
     });
-    assert.deepEqual(v, { id: 'studio:newVoice123', name: 'Gravel Saint', description: 'Remix of Saint: a little older, more gravel' });
+    assert.deepEqual(v, { id: 'studio:newVoice123', name: 'Gravel Teacup', description: 'Remix of Teacup: a little older, more gravel' });
   });
 
   it('keeps a saved description within ElevenLabs\' 20 to 1,000 characters', () => {
@@ -146,13 +146,13 @@ describe('Design and Remix', () => {
 describe('Dialogue', () => {
   it('cleans its lines and keeps Studio voice ids as they are', () => {
     const setup = parseSoundSetup({ room: 'dialogue', engine: 'openart', lines: [
-      { voice: 'SAINT', text: ' [laughs] You again? ' },
+      { voice: 'TEACUP', text: ' [laughs] You again? ' },
       { voice: 'studio:AbC123xyz9', text: 'Me again.' },
-      { voice: 'tyson', text: '   ' },
+      { voice: 'lantern', text: '   ' },
       'junk',
     ] });
     assert.deepEqual(setup, { room: 'dialogue', engine: 'elevenlabs', lines: [
-      { voice: 'saint', text: '[laughs] You again?' },
+      { voice: 'teacup', text: '[laughs] You again?' },
       { voice: 'studio:AbC123xyz9', text: 'Me again.' },
     ] });
   });
@@ -160,13 +160,13 @@ describe('Dialogue', () => {
   it('refuses a take ElevenLabs would refuse, before it queues', () => {
     setElevenDeps({ env: () => ENV });
     assert.throws(() => checkDialogue([]), /at least one line/);
-    assert.throws(() => checkDialogue([{ voice: 'saint', text: 'x'.repeat(2001) }]), /2001 characters/);
-    assert.throws(() => checkDialogue([{ voice: 'kay', text: 'hi' }]), /Kay's voice is not set up yet/);
+    assert.throws(() => checkDialogue([{ voice: 'teacup', text: 'x'.repeat(2001) }]), /2001 characters/);
+    assert.throws(() => checkDialogue([{ voice: 'kettle', text: 'hi' }]), /Kettle's voice is not set up yet/);
     assert.throws(() => startSoundJob({ room: 'dialogue', engine: 'elevenlabs' }), /at least one line/);
   });
 
   it('estimates by its characters and goes by its first line in the queue', () => {
-    const setup = { room: 'dialogue' as const, engine: 'elevenlabs' as const, lines: [{ voice: 'saint', text: 'Hey.' }, { voice: 'tyson', text: 'Hello.' }] };
+    const setup = { room: 'dialogue' as const, engine: 'elevenlabs' as const, lines: [{ voice: 'teacup', text: 'Hey.' }, { voice: 'lantern', text: 'Hello.' }] };
     assert.deepEqual(estimateEleven(setup), { engine: 'elevenlabs', estimate: true, credits: 10, basis: '10 characters of dialogue' });
     assert.equal(soundLabel(setup), 'Hey.');
   });
@@ -175,9 +175,9 @@ describe('Dialogue', () => {
     const stored: GalleryMeta[] = [];
     setSoundDeps({ store: async (_e, _p, _b, meta) => { stored.push(meta); return 'snd_1.mp3'; } });
     const calls = fakeEleven('dialogue-audio', { 'character-cost': '40' });
-    const out = await makeDialogue({ room: 'dialogue', engine: 'elevenlabs', lines: [{ voice: 'saint', text: 'Hey.' }, { voice: 'studio:AbC123xyz9', text: 'Hi!' }] });
+    const out = await makeDialogue({ room: 'dialogue', engine: 'elevenlabs', lines: [{ voice: 'teacup', text: 'Hey.' }, { voice: 'studio:AbC123xyz9', text: 'Hi!' }] });
     assert.equal(calls[0].url, 'https://api.elevenlabs.io/v1/text-to-dialogue');
-    assert.deepEqual(calls[0].body, { inputs: [{ text: 'Hey.', voice_id: 'saint-id' }, { text: 'Hi!', voice_id: 'AbC123xyz9' }], model_id: DIALOGUE_MODEL });
+    assert.deepEqual(calls[0].body, { inputs: [{ text: 'Hey.', voice_id: 'teacup-id' }, { text: 'Hi!', voice_id: 'AbC123xyz9' }], model_id: DIALOGUE_MODEL });
     assert.equal(stored[0].sound?.charged, 40);
     assert.equal(out.filename, 'snd_1.mp3');
   });

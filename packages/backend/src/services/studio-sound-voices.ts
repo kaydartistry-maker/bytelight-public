@@ -3,7 +3,7 @@
  * Studio Sound, Voices beyond Say it and Change it:
  *
  *  - Design: describe a voice, hear three previews, save the one she likes.
- *  - Remix: start from any voice (Saint and Tyson too) and describe a change;
+ *  - Remix: start from any voice (a companion's too) and describe a change;
  *    saving always makes a new voice, the one it started from never changes.
  *  - Dialogue: several voices, one line each, in one take.
  *

@@ -29,7 +29,7 @@ function fakeFetch(bodies: Record<string, { bytes: string; type: string }>): typ
 
 describe('parseSoundSetup', () => {
   it('keeps what each room needs and drops what it does not', () => {
-    const song = parseSoundSetup({ room: 'song', prompt: '  synth pop  ', lyrics: '[Verse]\nhey', duration: '90', variants: 7, voice: 'saint' });
+    const song = parseSoundSetup({ room: 'song', prompt: '  synth pop  ', lyrics: '[Verse]\nhey', duration: '90', variants: 7, voice: 'teacup' });
     assert.deepEqual(song, { room: 'song', engine: 'openart', prompt: 'synth pop', lyrics: '[Verse]\nhey', duration: 90, variants: 3 });
     const music = parseSoundSetup({ room: 'music', prompt: 'lofi', lyrics: 'not for music' });
     assert.equal((music as SoundSetup).lyrics, undefined);
@@ -173,7 +173,7 @@ describe('the settings that came out of hiding', () => {
   it('parses only the settings that belong to the room', () => {
     const fx = parseSoundSetup({ room: 'effects', engine: 'elevenlabs', prompt: 'rain', loop: true, influence: 1.7, format: 'wav' }) as SoundSetup;
     assert.deepEqual([fx.loop, fx.influence, fx.format], [true, 1, undefined]);
-    const ch = parseSoundSetup({ room: 'change', engine: 'elevenlabs', recording: 'r1', voice: 'saint', changeMode: 'singing', pitch: -40, denoise: true, loop: true }) as SoundSetup;
+    const ch = parseSoundSetup({ room: 'change', engine: 'elevenlabs', recording: 'r1', voice: 'teacup', changeMode: 'singing', pitch: -40, denoise: true, loop: true }) as SoundSetup;
     assert.deepEqual([ch.changeMode, ch.pitch, ch.denoise, ch.loop], ['singing', -24, true, undefined]);
     const vid = parseSoundSetup({ room: 'video', videoKind: 'sfx', sourceVideo: 'v.mp4', keepSpeech: false, format: 'm4a' }) as SoundSetup;
     assert.deepEqual([vid.keepSpeech, vid.format], [undefined, 'm4a']);

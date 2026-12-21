@@ -37,9 +37,9 @@ describe('buildSoundSetup', () => {
 
   it('Voices needs a voice, then a line (Say it) or a recording (Change it)', () => {
     assert.equal(buildSoundSetup('voices', form({ prompt: 'hi' })), null);
-    assert.deepEqual(buildSoundSetup('voices', form({ prompt: 'hi', voice: 'saint' })), { room: 'say', engine: 'elevenlabs', prompt: 'hi', voice: 'saint' });
-    assert.equal(buildSoundSetup('voices', form({ voice: 'tyson', voiceMode: 'change' })), null);
-    assert.deepEqual(buildSoundSetup('voices', form({ voice: 'tyson', voiceMode: 'change', recording: 'r1.m4a' })), { room: 'change', engine: 'elevenlabs', recording: 'r1.m4a', voice: 'tyson' });
+    assert.deepEqual(buildSoundSetup('voices', form({ prompt: 'hi', voice: 'teacup' })), { room: 'say', engine: 'elevenlabs', prompt: 'hi', voice: 'teacup' });
+    assert.equal(buildSoundSetup('voices', form({ voice: 'lantern', voiceMode: 'change' })), null);
+    assert.deepEqual(buildSoundSetup('voices', form({ voice: 'lantern', voiceMode: 'change', recording: 'r1.m4a' })), { room: 'change', engine: 'elevenlabs', recording: 'r1.m4a', voice: 'lantern' });
   });
 });
 
@@ -186,7 +186,7 @@ describe('the settings that came out of hiding', () => {
     assert.equal(fx?.loop, true);
     assert.equal(fx?.influence, 0.7);
     assert.equal(fx?.format, undefined);
-    const ch = buildSoundSetup('voices', form({ voiceMode: 'change', voice: 'saint', recording: 'r1', changeMode: 'singing', pitch: 40, denoise: true }));
+    const ch = buildSoundSetup('voices', form({ voiceMode: 'change', voice: 'teacup', recording: 'r1', changeMode: 'singing', pitch: 40, denoise: true }));
     assert.deepEqual([ch?.changeMode, ch?.pitch, ch?.denoise], ['singing', 24, true]);
     const vid = buildSoundSetup('video', form({ sourceVideo: 'v.mp4', videoKind: 'music', keepSpeech: false, format: 'm4a' }));
     assert.deepEqual([vid?.keepSpeech, vid?.format], [false, 'm4a']);
@@ -343,15 +343,15 @@ describe('Voices: Design, Dialogue and Studio voices', () => {
   });
 
   it('Design makes previews, not a take, so it has no Make setup', () => {
-    assert.equal(buildSoundSetup('voices', form({ voiceMode: 'design', prompt: 'A warm low voice with a slight rasp', voice: 'saint' })), null);
+    assert.equal(buildSoundSetup('voices', form({ voiceMode: 'design', prompt: 'A warm low voice with a slight rasp', voice: 'teacup' })), null);
   });
 
   it('Dialogue sends the lines that have a voice and words, trimmed', () => {
     const setup = buildSoundSetup('voices', form({ voiceMode: 'dialogue', lines: [
-      { voice: 'saint', text: ' Hey. ' }, { voice: 'studio:AbC123xyz9', text: 'Hi!' }, { voice: 'tyson', text: '  ' },
+      { voice: 'teacup', text: ' Hey. ' }, { voice: 'studio:AbC123xyz9', text: 'Hi!' }, { voice: 'lantern', text: '  ' },
     ] }));
-    assert.deepEqual(setup, { room: 'dialogue', engine: 'elevenlabs', lines: [{ voice: 'saint', text: 'Hey.' }, { voice: 'studio:AbC123xyz9', text: 'Hi!' }] });
-    assert.equal(buildSoundSetup('voices', form({ voiceMode: 'dialogue', lines: [{ voice: 'saint', text: '' }] })), null);
+    assert.deepEqual(setup, { room: 'dialogue', engine: 'elevenlabs', lines: [{ voice: 'teacup', text: 'Hey.' }, { voice: 'studio:AbC123xyz9', text: 'Hi!' }] });
+    assert.equal(buildSoundSetup('voices', form({ voiceMode: 'dialogue', lines: [{ voice: 'teacup', text: '' }] })), null);
     assert.equal(soundTabFor({ room: 'dialogue', engine: 'elevenlabs' }), 'voices');
   });
 
@@ -360,10 +360,10 @@ describe('Voices: Design, Dialogue and Studio voices', () => {
   });
 
   it('groups the chat voices, the Studio voices she shows, and the ones she hid', () => {
-    const chat = [{ id: 'saint', name: 'Saint', ready: true }];
+    const chat = [{ id: 'teacup', name: 'Teacup', ready: true }];
     const studio = [{ id: 'studio:a1b2c3d4', name: 'Velvet', ready: true, studio: true }, { id: 'studio:e5f6g7h8', name: 'Abel', ready: true, studio: true }];
     const g = voiceGroups(chat, studio, ['studio:e5f6g7h8']);
-    assert.deepEqual(g.chat.map((v) => v.id), ['saint']);
+    assert.deepEqual(g.chat.map((v) => v.id), ['teacup']);
     assert.deepEqual(g.studio.map((v) => v.name), ['Velvet']);
     assert.deepEqual(g.hidden.map((v) => v.name), ['Abel']);
   });

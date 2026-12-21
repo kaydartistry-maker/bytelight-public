@@ -437,7 +437,7 @@ Rollback: return app code to the pre-slice commit; entries live in the remote Mi
 
 Rollback: return to the pre-merge commit. The two new tables stay in the database and are ignored; do not delete the database to roll back code.
 
-### Studio Sound side (after a restart, Kay's hands; each Make spends credits)
+### Studio Sound side (after a restart; each Make spends credits)
 
 - Studio shows a Visual | Sound switch at the top. Visual's bar is the same as before: Create, Looks, Spellbook, GIF Lab, Cutout, Gallery. Close Studio and open it again. It comes back on the side you left it on.
 - **Song:** type a description. The price shows under Make. Move the length and the takes and the price changes. Make it. It shows in the queue, then the tray says "sound ready", then it appears in Gallery as a sound tile.
@@ -446,14 +446,14 @@ Rollback: return to the pre-merge commit. The two new tables stay in the databas
 - **Effects:** with the switch on OpenArt, OpenArt's price shows. With it on ElevenLabs, the line says "About N credits (estimate…)" with your ElevenLabs balance.
 - **Video:** pick a video, choose Sound, Music or SFX, and the price shows. Make it. The scored video lands in the source video's folder and shows under both Visual and Sound. The combined sound shows under Sound. The separate music and effects tracks are not kept.
 - **Add sound:** open a video in Gallery and tap Add sound. Sound → Video opens with that video picked.
-- **Voices, Say it:** Saint and Tyson come first. A voice with no chat voice ID says "Set up voice" and can't be picked. Type a line, check the estimate, make it, and it plays in Gallery.
+- **Voices, Say it:** the house's companions come first. A voice with no chat voice ID says "Set up voice" and can't be picked. Type a line, check the estimate, make it, and it plays in Gallery.
 - **Voices, Change it:** upload a recording, play it in the small player, check the estimate, make it.
 - **Gallery chips:** Visual, Sound and All cut the same list, and the folder menu works on every side.
 - After the first OpenArt Sound run, the backend log has a `[studio-sound] ... returned N file(s)` line. Check that it matches what landed in Gallery.
 
 Rollback: return to the pre-merge commit. Sound files stay in the gallery folder and simply stop showing; nothing in the database changes.
 
-### Studio Sound composer cards (after a restart, Kay's hands)
+### Studio Sound composer cards (after a restart)
 
 - Each Sound room opens with an icon and a line on what it makes, then one card: idea chips across the top, small icons, the prompt box, then Settings, a cost pill and Make.
 - Tap an idea chip. It fills the prompt and the pill shows the price after a moment.
@@ -461,10 +461,10 @@ Rollback: return to the pre-merge commit. Sound files stay in the gallery folder
 - Song: tap Lyrics. A sheet slides up; type a verse, tap Done, and a dot shows on the Lyrics icon.
 - Tap Settings. A sheet slides up with length and takes (plus Engine on Effects, Add on Video). Change them and the pill's price changes.
 - Video: tap Pick a video. A grid of your videos slides up; tap one and it shows above the prompt.
-- Voices: Say it and Change it sit in the icon row. Pick a voice opens Saint, Tyson and the rest; one without a chat voice ID says Set up voice.
+- Voices: Say it and Change it sit in the icon row. Pick a voice opens your companions and the rest; one without a chat voice ID says Set up voice.
 - Under the card: "Your sounds will play here" until there is one. Make something; the queue shows it, then the take plays in the card on its own. Recent sounds holds the newest 30, and Gallery opens the Sound gallery.
 
-### Studio Sound polish, round two (after a restart, Kay's hands)
+### Studio Sound polish, round two (after a restart)
 
 - On Sound, all six tabs (Song, Music, Effects, Video, Voices, Gallery) show at once as icons with names, no sideways scroll.
 - The ideas sit under an "Ideas · swipe" label as accent-tinted tiles. The next tile peeks in, the right edge fades, and the arrow moves the row along. Tap one: it fills the prompt and that tile glows.
@@ -472,14 +472,14 @@ Rollback: return to the pre-merge commit. Sound files stay in the gallery folder
 - Video thumbnails (Gallery, both Recent rails, the Sound video picker and its chip) show an accent tile with a pulsing clapperboard while loading, then the first frame fades in. No grey box or white play glyph.
 - Under the prompt box, the cost and each setting (engine, length, takes, what Video adds) show in full on chips that wrap; tapping a setting chip opens Settings. Settings and Make sit on the row below.
 
-### Studio Sound Pass 1: costs and models (after a restart, Kay's hands; each run below is paid)
+### Studio Sound Pass 1: costs and models (after a restart; each run below is paid)
 
 - Song, Music or OpenArt Effects: the cost chip carries a solid "Quote" tag. Voices or ElevenLabs Effects: a dashed "Estimate" tag.
 - Say it, one short line: it plays in the chat voice on Eleven v4, and under the take the player shows "… credits charged".
 - Change it, a short recording: it comes back in the chosen voice (the voice changer is picked from ElevenLabs' model list, which needs Models read on the house key).
 - ElevenLabs Effects, a few seconds: it plays, and the take shows its real charge. If ElevenLabs refuses the v3 effects model, Studio shows ElevenLabs' own error.
 
-### Studio Sound Pass 2: workspaces (after a restart, Kay's hands)
+### Studio Sound Pass 2: workspaces (after a restart)
 
 - Tap Sound: it opens straight into Music, with a row of five under the switch (Music, Voices, Effects, Video, Library) and no page of cards in between. Tap Visual, then Sound again: it comes back to the workspace you were in.
 - In Music, Song and Instrumental pills sit above the composer. Switch between them. Every workspace in the row is one tap away.
@@ -491,7 +491,7 @@ Rollback: return to the pre-merge commit. Sound files stay in the gallery folder
 - Library: open a creation, tap the heart; its tile shows a heart. The Favorites chip shows only hearted ones, on Visual, Sound or All. Hearts show on every device.
 - Reuse setup or Use prompt on a sound in Library opens the right workspace with the settings filled.
 
-### Studio Sound Pass 3, Slice 1: ElevenLabs Music (after a restart, Kay's hands)
+### Studio Sound Pass 3, Slice 1: ElevenLabs Music (after a restart)
 
 - Music: OpenArt and ElevenLabs show as two cards over Song and Instrumental. Pick ElevenLabs: Takes, Lyrics and File type go away, and the cost chip shows a dashed "Estimate". Compare opens OpenArt and ElevenLabs side by side for the pill you're on.
 - Free: type a few words and tap "Preview sections (free)". A list of sections shows under the prompt, each with its name and length. Song shows each section's lines; Instrumental shows none. Edit a section's style words or lines. The total and the estimate follow the plan. Clear puts it back to words only.
@@ -499,7 +499,7 @@ Rollback: return to the pre-merge commit. Sound files stay in the gallery folder
 - Paid: Make a Song from an edited preview. The sections follow your edits, and the take shows its real charge.
 - Pick OpenArt again: Takes, Lyrics and File type come back, with the solid "Quote" chip.
 
-### Studio Sound Pass 3, Slice 2: Audio Lab (after a restart, Kay's hands)
+### Studio Sound Pass 3, Slice 2: Audio Lab (after a restart)
 
 - Tap Sound: Audio Lab shows as a wide card above Library. Open it: four pills, Clean a voice, Split a song, Speech to text and Time lyrics, each with an info button.
 - Pick from Library opens your sounds and videos. On Split a song and Time lyrics it shows sounds only, and a picked video is let go when you switch to them. Upload works too.
@@ -510,19 +510,19 @@ Rollback: return to the pre-merge commit. Sound files stay in the gallery folder
 - Paid: Time lyrics on a short song with its words pasted, one line per caption. The Timed lyrics drawer shows the words; Captions (SRT) downloads a file whose times match the singing in a video editor.
 - An upload used for Speech to text or Time lyrics shows up in Library as "Your upload · its name", with the words on it.
 
-### Studio Sound Pass 3, Slice 3: Voices (after a restart, Kay's hands)
+### Studio Sound Pass 3, Slice 3: Voices (after a restart)
 
 - Voices shows four pills: Say it, Change it, Design, Dialogue, each with an info button.
 - Design, New voice: type under 20 characters and Make 3 previews stays off. Type a fuller description: the line under it says ElevenLabs charges for the previews and gives no price first.
 - Paid: Make 3 previews. Three players show; playing them is free. Tap Save on one, name it, Keep it: a note says it's in your Studio voices.
 - Open the voice picker (Say it): the chat voices, then a Studio voices group with the new voice. In ElevenLabs' own Voices page, the new voice is there too.
-- Design, Remix a voice: pick Saint, type "a little older, more gravel". Paid: the previews sound like Saint, changed. Save one: it lands as a new Studio voice; Saint in the chat sounds exactly as before.
+- Design, Remix a voice: pick a companion, type "a little older, more gravel". Paid: the previews sound like that companion, changed. Save one: it lands as a new Studio voice; the companion in the chat sounds exactly as before.
 - Hide a Studio voice in the picker: it moves under Hidden, with a line saying it's still in your ElevenLabs account. Show brings it back. Check ElevenLabs' Voices page: nothing was deleted. There is no Delete anywhere in Sound.
-- Dialogue opens with a Saint line and a Tyson line. Change a line's voice with its chip (a Studio voice works too), add a line, remove one. The counter turns accent past 2,000 and Make turns off.
+- Dialogue opens with a line for each of the first two chat voices. Change a line's voice with its chip (a Studio voice works too), add a line, remove one. The counter turns accent past 2,000 and Make turns off.
 - Paid: a short Dialogue with [laughs] in a line. One take plays every line in its own voice, with its real charge.
 - Paid: Say it with a Studio voice picked: it speaks in that voice.
 
-### Studio Sound Pass 3, Slice 4: Video Audio, Dub and Timing (after a restart, Kay's hands)
+### Studio Sound Pass 3, Slice 4: Video Audio, Dub and Timing (after a restart)
 
 - Video Audio shows four pills: Music + effects, Music, Effects and Dub, each with an info button.
 - Dub: pick a video. No language is ticked. Português (Brasil), English, Español, Français and Italiano show first; "All 24 languages" shows the rest. Tick two: the cost chip shows OpenArt's solid "Quote" for both, and chips say "2 languages". Lip sync is on; turning it off adds a "No lip sync" chip. There are no takes, file type or words for Dub.
@@ -532,7 +532,7 @@ Rollback: return to the pre-merge commit. Sound files stay in the gallery folder
 - Music: Timing rows read "From"; the first is 0:00. A row less than 5 seconds after the one above is refused in plain words. Section names (Chorus and the rest) are optional.
 - Paid: Effects with two timed moments. The effects land near those times in the finished video.
 
-### Studio Sound Pass 3, Slice 5: Audition (after a restart, Kay's hands)
+### Studio Sound Pass 3, Slice 5: Audition (after a restart)
 
 - Sound's landing shows a "Hear the idea tiles" card over the workspace cards. Its line shows OpenArt's exact quote for 12 samples (510 credits today) and what you'll have left. Nothing is made yet.
 - Effects and Instrumental each show six idea tiles now: "Footsteps on a wooden floor" and "Bossa nova guitar, warm and slow" are new. No tile has a play button yet. Song tiles never get one.

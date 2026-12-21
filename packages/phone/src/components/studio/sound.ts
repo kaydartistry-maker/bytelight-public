@@ -108,7 +108,7 @@ export const EXTRA_DEFAULTS = {
 };
 
 /** A voice for Say it, Change it and Dialogue. Chat voices go by name
- *  (saint); Studio voices she designed go by studio:<id>. */
+ *  (a companion's id); Studio voices she designed go by studio:<id>. */
 export interface StudioVoice { id: string; name: string; ready: boolean; studio?: boolean; description?: string; preview?: string | null }
 
 /** Everything a room's controls hold. */
@@ -531,7 +531,7 @@ export function toggleHidden(hidden: string[], id: string, hide: boolean): strin
 
 // ─── Pass 3: Dub and Timing ──────────────────────────────────────────
 
-/** Dub's languages, OpenArt's codes, hers first (her pick), all 24. */
+/** Dub's languages, OpenArt's codes, a few common ones first, all 24. */
 export const DUB_LANGUAGES: Array<{ code: string; name: string }> = [
   { code: 'pt_br', name: 'Português (Brasil)' }, { code: 'en', name: 'English' }, { code: 'es', name: 'Español' },
   { code: 'fr', name: 'Français' }, { code: 'it', name: 'Italiano' },
