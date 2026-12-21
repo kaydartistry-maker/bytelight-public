@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AnimatePresence } from 'motion/react';
 import {
-  Clapperboard, Eye, EyeOff, FileText, FolderOpen, ListMusic, Loader2, Mic, Music2, Plus, Settings2, Sparkles, Upload, UserRound, Wand2, X,
+  Clapperboard, Clock, Eye, EyeOff, FileText, FolderOpen, ListMusic, Loader2, Mic, Music2, Plus, Settings2, Sparkles, Upload, UserRound, Wand2, X,
 } from 'lucide-react';
 import { apiFetch } from '../../bytelight';
 import { cn } from '../../lib/utils';
@@ -40,6 +40,11 @@ import {
   WORKSPACE_TOOLS,
   LAB_TOOLS,
   DIALOGUE_MAX_CHARS,
+  DUB_LANGUAGES,
+  DUB_TOP,
+  formatTime,
+  timingSegments,
+  type TimingRow,
   dialogueChars,
   toggleHidden,
   voiceGroups,
@@ -57,7 +62,7 @@ import {
 
 interface LibraryFile { filename: string; url: string; prompt: string | null; mediaType: 'audio' | 'video' }
 type Room = Exclude<SoundRoomTab, 'gallery'>;
-type Sheet = 'settings' | 'lyrics' | 'voice' | 'video' | 'source' | 'info' | 'compare' | null;
+type Sheet = 'settings' | 'lyrics' | 'voice' | 'video' | 'source' | 'timing' | 'info' | 'compare' | null;
 
 const ROOM_INTRO: Record<Room, { title: string; line: string }> = {
   song: { title: 'Song', line: 'A full song with vocals. Bring your own lyrics or let it write them.' },
@@ -114,6 +119,7 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
   const [voiceFor, setVoiceFor] = useState<number | null>(null);
   const [previews, setPreviews] = useState<{ list: Array<{ id: string; audio: string; seconds: number | null }>; charged?: number; remix: string } | null>(null);
   const [designing, setDesigning] = useState(false);
+  const [showAllLanguages, setShowAllLanguages] = useState(false);
   const [saveFor, setSaveFor] = useState<string | null>(null);
   const [saveName, setSaveName] = useState('');
   const [saving, setSaving] = useState(false);
@@ -161,6 +167,9 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
           variants: s.variants ?? 1,
           engine: s.engine ?? 'openart',
           videoKind: s.videoKind ?? 'sound',
+          languages: s.languages ?? [],
+          lipsync: s.lipsync !== false,
+          timing: (s.segments ?? []).map((g) => ({ time: formatTime(s.videoKind === 'music' ? g.start : g.end ?? g.start), prompt: g.prompt, label: g.label ?? '' })),
           sourceVideo: s.sourceVideo ?? '',
           voiceMode: s.room === 'change' ? 'change' : s.room === 'dialogue' ? 'dialogue' : 'say',
           lines: s.lines ?? [],
@@ -400,13 +409,16 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
   const changing = room === 'voices' && form.voiceMode === 'change';
   const lab = room === 'lab';
   const soundsOnly = lab && (form.labTool === 'split' || form.labTool === 'align');
-  const starters = room === 'voices' || room === 'lab' ? [] : STARTERS[room];
+  const dubbing = room === 'video' && form.videoKind === 'dub';
+  const timingKind = room === 'video' && form.videoKind !== 'dub' ? form.videoKind : null;
+  const timing = timingKind ? timingSegments(form.timing, timingKind) : {};
+  const starters = room === 'voices' || room === 'lab' || dubbing ? [] : STARTERS[room];
   const lengthTool = room === 'effects' ? (form.engine === 'openart' ? 'text-to-sfx' : 'eleven-sfx') : elevenMusic ? (form.plan ? null : 'eleven-music') : room === 'song' ? 'text-to-song' : room === 'music' ? 'text-to-music' : null;
   const len = lengthTool ? LENGTHS[lengthTool] : null;
   const lengthValue = form.duration ?? len?.fallback ?? 0;
   const autoLength = room === 'effects' && form.engine === 'elevenlabs' && form.duration === null;
-  const hasTakes = (musicRoom && !elevenMusic) || room === 'video' || (room === 'effects' && form.engine === 'openart');
-  const hasFormat = (room === 'music' && !elevenMusic) || room === 'video' || (room === 'effects' && form.engine === 'openart');
+  const hasTakes = (musicRoom && !elevenMusic) || (room === 'video' && !dubbing) || (room === 'effects' && form.engine === 'openart');
+  const hasFormat = (room === 'music' && !elevenMusic) || (room === 'video' && !dubbing) || (room === 'effects' && form.engine === 'openart');
   const hasSettings = !!len || hasTakes || room === 'effects' || changing || (lab && form.labTool === 'split');
   const allVoices = [...(voices ?? []), ...studioVoices];
   const voiceName = (id: string) => allVoices.find((v) => v.id === id)?.name ?? (id.startsWith('studio:') ? 'Studio voice' : id ? id.charAt(0).toUpperCase() + id.slice(1) : 'Pick a voice');
@@ -421,7 +433,7 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
   const pickedSource = library?.find((v) => v.filename === form.source);
   const labFiles = library?.filter((i) => !soundsOnly || i.mediaType === 'audio') ?? null;
   const settingsParts = settingsChips(room, form, len ? (autoLength ? 'Auto length' : formatLength(lengthValue)) : null, hasTakes);
-  const needs = NEEDS[room === 'voices' ? (remixing ? 'remix' : form.voiceMode) : lab ? form.labTool : room];
+  const needs = NEEDS[room === 'voices' ? (remixing ? 'remix' : form.voiceMode) : lab ? form.labTool : dubbing ? 'dub' : room];
   const kind = setup && !pricing ? priceKind(price) : null;
   const cost = !setup ? 'Price shows here'
     : pricing ? 'Pricing…'
@@ -498,7 +510,8 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
             {elevenMusic && tool('plan', <ListMusic className="h-4 w-4" />, form.plan ? 'Preview again' : 'Preview sections (free)', () => void previewPlan(), { busy: planning, disabled: !form.prompt.trim(), showLabel: true })}
             {lab && tool('source', <FolderOpen className="h-4 w-4" />, pickedSource ? 'Change file' : 'Pick from Library', () => setSheet('source'), { dot: !form.source && !form.recording, showLabel: true })}
             {lab && tool('upload', <Upload className="h-4 w-4" />, form.recording ? 'Upload another' : 'Upload', () => fileRef.current?.click(), { busy: uploading, showLabel: true })}
-            {room !== 'voices' && !lab && tool('wand', <Wand2 className="h-4 w-4" />, 'Improve the prompt', () => void enhance(), { busy: enhancing, disabled: !form.prompt.trim() })}
+            {timingKind && tool('timing', <Clock className="h-4 w-4" />, timing.segments?.length ? `Timing (${timing.segments.length})` : 'Timing', () => setSheet('timing'), { dot: !!timing.error, showLabel: true })}
+            {room !== 'voices' && !lab && !dubbing && tool('wand', <Wand2 className="h-4 w-4" />, 'Improve the prompt', () => void enhance(), { busy: enhancing, disabled: !form.prompt.trim() })}
           </div>
 
           {/* The words, or the recording */}
@@ -641,10 +654,40 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
                     <button type="button" onClick={() => set({ sourceVideo: '' })} className={cn('rounded-full p-1', colors.textMuted)} aria-label="Clear the video"><X className="h-3.5 w-3.5" /></button>
                   </div>
                 )}
+                {dubbing ? (
+                  <div className="space-y-3 py-1">
+                    <div>
+                      <p className={cn('mb-1.5 text-[11px] font-semibold uppercase tracking-wide', colors.textMuted)}>Dub into</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {(showAllLanguages ? DUB_LANGUAGES : DUB_LANGUAGES.slice(0, DUB_TOP)).map((l) => {
+                          const on = form.languages.includes(l.code);
+                          return (
+                            <button key={l.code} type="button" aria-pressed={on}
+                              onClick={() => set({ languages: on ? form.languages.filter((c) => c !== l.code) : [...form.languages, l.code] })}
+                              className={cn('rounded-full border px-3 py-1.5 text-xs font-medium', on ? '' : cn(colors.panelBorder, colors.textMain))}
+                              style={on ? { background: colors.accent, borderColor: colors.accent, color: 'var(--bytelight-on-accent)' } : undefined}>
+                              {l.name}
+                            </button>
+                          );
+                        })}
+                        <button type="button" onClick={() => setShowAllLanguages((o) => !o)} className={cn('rounded-full px-3 py-1.5 text-xs underline', colors.textMuted)}>
+                          {showAllLanguages ? 'Fewer languages' : `All ${DUB_LANGUAGES.length} languages`}
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <p className={cn('mb-1.5 text-[11px] font-semibold uppercase tracking-wide', colors.textMuted)}>Lip sync</p>
+                      <SegmentedControl options={[{ value: 'on', label: 'On' }, { value: 'off', label: 'Off' }]}
+                        value={form.lipsync ? 'on' : 'off'} onChange={(v) => set({ lipsync: v === 'on' })} colors={colors} />
+                    </div>
+                    <p className={cn('text-[11px]', colors.textMuted)}>Captions and on-screen text stay as they are. Each language comes back as its own video, beside the original.</p>
+                  </div>
+                ) : (
                 <textarea value={form.prompt} onChange={(e) => set({ prompt: e.target.value })} rows={5}
                   placeholder={PLACEHOLDERS[room === 'voices' ? 'say' : room]}
                   className={cn('w-full resize-none bg-transparent px-1 py-1 text-[15px] leading-relaxed placeholder:opacity-50 focus:outline-none', colors.textMain)}
                   style={ring} />
+                )}
                 {room === 'voices' && <p className={cn('text-right text-[11px]', colors.textMuted)}>{form.prompt.length} / 5000</p>}
                 {elevenMusic && form.plan && (
                   <MusicPlanEditor colors={colors} plan={form.plan} withLines={room === 'song'}
@@ -705,7 +748,7 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
         <p className={cn('-mt-2 px-1 text-[11px]', colors.textMuted)}>
           {designingVoice
             ? (designReady ? 'ElevenLabs charges for making the previews and gives no price first. Playing them is free.' : needs)
-            : !setup ? needs : priceError ? priceError : price ? priceLine(price) : ''}
+            : timing.error ? `Timing: ${timing.error}` : !setup ? needs : priceError ? priceError : price ? priceLine(price) : ''}
         </p>
         {note && <p className={cn('px-1 text-xs', colors.textMain)}>{note}</p>}
         {error && <p className={cn('px-1 text-sm font-semibold', colors.textMain)}>{error}</p>}
@@ -768,7 +811,7 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
                 </SheetRow>
               </>
             )}
-            {room === 'video' && form.videoKind !== 'sfx' && (
+            {room === 'video' && form.videoKind !== 'sfx' && !dubbing && (
               <SheetRow colors={colors} label="The video's own speech">
                 <SegmentedControl options={[{ value: 'keep', label: 'Keep it' }, { value: 'drop', label: 'Drop it' }]}
                   value={form.keepSpeech ? 'keep' : 'drop'} onChange={(v) => set({ keepSpeech: v === 'keep' })} colors={colors} />
@@ -840,6 +883,58 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
           </SoundSheet>
         )}
 
+        {sheet === 'timing' && timingKind && (
+          <SoundSheet colors={colors} title="Timing"
+            hint={timingKind === 'music'
+              ? 'Each row changes the music from its time. The first starts at 0:00; space the rest 5 seconds apart or more.'
+              : 'Each row places effects until its time, starting where the row above ends.'}
+            onClose={() => setSheet(null)}>
+            {timingKind === 'sound' && (
+              <p className={cn('mb-3 text-[11px]', colors.textMuted)}>In Music + effects these rows place the effects only; the music can't change at set moments here. For music that changes, use the Music pill.</p>
+            )}
+            <div className="space-y-2">
+              {form.timing.map((row, i) => {
+                const editRow = (patch: Partial<TimingRow>) => setForm((f) => ({ ...f, timing: f.timing.map((r, j) => (j === i ? { ...r, ...patch } : r)) }));
+                return (
+                  <div key={i} className={cn('space-y-1.5 rounded-2xl border p-2', colors.panelBorder)}>
+                    <div className="flex items-center gap-2">
+                      <span className={cn('text-xs', colors.textMuted)}>{timingKind === 'music' ? 'From' : 'Until'}</span>
+                      {timingKind === 'music' && i === 0
+                        ? <span className={cn('text-xs font-semibold', colors.textMain)}>0:00</span>
+                        : <input value={row.time} onChange={(e) => editRow({ time: e.target.value })} inputMode="decimal" placeholder="0:05" aria-label={`Row ${i + 1} time`}
+                            className={cn('w-16 rounded-lg border bg-transparent px-2 py-1 text-xs focus:outline-none focus:ring-2', colors.panelBorder, colors.textMain)} style={ring} />}
+                      {timingKind === 'music' && (
+                        <select value={row.label} onChange={(e) => editRow({ label: e.target.value })} aria-label={`Row ${i + 1} section`}
+                          className={cn('rounded-lg border bg-transparent px-1.5 py-1 text-xs', colors.panelBorder, colors.textMain)}>
+                          <option value="">Section</option>
+                          {['intro', 'verse', 'pre-chorus', 'chorus', 'bridge', 'break', 'silence', 'outro'].map((l) => <option key={l} value={l}>{l.charAt(0).toUpperCase() + l.slice(1)}</option>)}
+                        </select>
+                      )}
+                      <span className="flex-1" />
+                      <button type="button" aria-label={`Remove row ${i + 1}`} className={cn('rounded-full p-1', colors.textMuted)}
+                        onClick={() => setForm((f) => ({ ...f, timing: f.timing.filter((_, j) => j !== i) }))}>
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <input value={row.prompt} onChange={(e) => editRow({ prompt: e.target.value })} maxLength={200}
+                      placeholder={timingKind === 'music' ? 'calm piano' : 'footsteps on gravel'} aria-label={`Row ${i + 1} words`}
+                      className={cn('w-full rounded-lg border bg-transparent px-2 py-1.5 text-sm focus:outline-none focus:ring-2', colors.panelBorder, colors.textMain)} style={ring} />
+                  </div>
+                );
+              })}
+              <button type="button" disabled={form.timing.length >= 30}
+                onClick={() => setForm((f) => ({ ...f, timing: [...f.timing, { time: '', prompt: '', label: '' }] }))}
+                className={cn('flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium disabled:opacity-40', colors.panelBorder, colors.textMain)}>
+                <Plus className="h-3.5 w-3.5" /> Add a moment
+              </button>
+              {timing.error && <p className={cn('text-xs font-semibold', colors.textMain)}>{timing.error}</p>}
+              {form.timing.length > 0 && (
+                <button type="button" onClick={() => set({ timing: [] })} className={cn('text-[11px] underline', colors.textMuted)}>Clear the timing</button>
+              )}
+            </div>
+          </SoundSheet>
+        )}
+
         {sheet === 'source' && (
           <SoundSheet colors={colors} title="Pick from Library" hint={soundsOnly ? 'Your sounds, newest first.' : 'Your sounds and videos, newest first.'} onClose={() => setSheet(null)}>
             {labFiles === null ? (
@@ -892,6 +987,7 @@ export function StudioSoundPanel({ colors, themeMode, topSlot, room, start, afte
 }
 
 const VIDEO_KIND_LINE: Record<SoundForm['videoKind'], string> = {
+  dub: 'Translates what is said into the languages you pick, with lip sync. Up to 3 minutes.',
   sound: 'Music and effects, timed to the picture.',
   music: 'Music only, scored to the picture.',
   sfx: 'Effects only (footsteps, impacts, ambience), mixed onto its own sound.',
@@ -902,6 +998,7 @@ const EMPTY_FORM: SoundForm = {
   videoKind: 'sound', sourceVideo: '', voiceMode: 'say', voice: '',
   recording: '', recordingName: '', recordingSeconds: null, ...EXTRA_DEFAULTS, plan: null,
   labTool: 'clean', source: '', stems: 2, designMode: 'new', lines: [],
+  languages: [], lipsync: true, timing: [],
 };
 
 const LAB_LINE: Record<LabTool, string> = {
@@ -916,6 +1013,7 @@ const NEEDS: Record<string, string> = {
   music: 'Describe the music, or tap an idea above, to see the price.',
   effects: 'Describe the sound, or tap an idea above, to see the price.',
   video: 'Pick a video with the film icon to see the price.',
+  dub: 'Pick a video and at least one language to see the price.',
   say: 'Pick a voice with the person icon and type the line to see the estimate.',
   change: 'Pick a voice and upload a recording to see the estimate.',
   design: 'Describe the voice in at least 20 characters to make previews.',

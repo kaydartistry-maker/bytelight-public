@@ -33,7 +33,7 @@ export interface SoundSetup {
   lyrics?: string;
   duration?: number;
   variants?: number;
-  videoKind?: 'sound' | 'music' | 'sfx';
+  videoKind?: 'sound' | 'music' | 'sfx' | 'dub';
   sourceVideo?: string;
   sfxPrompt?: string;
   voice?: string;
@@ -67,7 +67,19 @@ export interface SoundSetup {
   stems?: 2 | 6;
   /** Voices, Dialogue: each line and whose voice says it. */
   lines?: DialogueLine[];
+  /** Video Audio, Dub: the languages picked (OpenArt's codes). */
+  languages?: string[];
+  /** Video Audio, Dub: false turns lip sync off. */
+  lipsync?: boolean;
+  /** A dubbed video's own language. */
+  language?: string;
+  /** Video Audio's Timing, as OpenArt takes it. Seconds. */
+  segments?: Array<{ start: number; end?: number; prompt: string; label?: string }>;
 }
+
+/** One row of the Timing drawer, as she types it: a time like 0:05, the
+ *  words, and for Music an optional section name. */
+export interface TimingRow { time: string; prompt: string; label: string }
 
 /** ElevenLabs Music's section plan, as the house sends it. */
 export interface MusicPlan {
@@ -108,7 +120,12 @@ export interface SoundForm {
   duration: number | null;
   variants: number;
   engine: 'openart' | 'elevenlabs';
-  videoKind: 'sound' | 'music' | 'sfx';
+  videoKind: 'sound' | 'music' | 'sfx' | 'dub';
+  /** Dub: languages ticked, none to start; lip sync on unless turned off. */
+  languages: string[];
+  lipsync: boolean;
+  /** Timing rows for the scoring pills. */
+  timing: TimingRow[];
   sourceVideo: string;
   voiceMode: 'say' | 'change' | 'design' | 'dialogue';
   /** Design: a new voice, or a remix of the picked voice. */
@@ -182,7 +199,14 @@ export function buildSoundSetup(room: Exclude<SoundRoomTab, 'gallery'>, f: Sound
     }
     case 'video': {
       if (!f.sourceVideo) return null;
+      if (f.videoKind === 'dub') {
+        if (!f.languages.length) return null;
+        return { room, engine: 'openart', videoKind: 'dub', sourceVideo: f.sourceVideo, languages: [...f.languages], ...(f.lipsync ? {} : { lipsync: false }) };
+      }
+      const timing = timingSegments(f.timing, f.videoKind);
+      if (timing.error) return null;
       const setup: SoundSetup = { room, engine: 'openart', videoKind: f.videoKind, sourceVideo: f.sourceVideo, variants };
+      if (timing.segments?.length) setup.segments = timing.segments;
       if (prompt) setup.prompt = prompt;
       if (f.videoKind === 'sound' && f.sfxPrompt.trim()) setup.sfxPrompt = f.sfxPrompt.trim();
       if (f.videoKind !== 'sfx' && !f.keepSpeech) setup.keepSpeech = false;
@@ -322,7 +346,7 @@ export function soundJobsInQueue(jobs: Array<{ id?: unknown; status?: unknown; p
 
 /** The settings shown in full under the prompt box, one chip each. */
 export function settingsChips(room: SoundRoom | 'voices' | 'lab', form: SoundForm, lengthLabel: string | null, hasTakes: boolean): string[] {
-  const openartFormat = (room === 'music' && form.engine === 'openart') || room === 'video' || (room === 'effects' && form.engine === 'openart');
+  const openartFormat = (room === 'music' && form.engine === 'openart') || (room === 'video' && form.videoKind !== 'dub') || (room === 'effects' && form.engine === 'openart');
   const elevenEffects = room === 'effects' && form.engine === 'elevenlabs';
   const changing = room === 'voices' && form.voiceMode === 'change';
   return [
@@ -334,7 +358,10 @@ export function settingsChips(room: SoundRoom | 'voices' | 'lab', form: SoundFor
     changing && form.changeMode === 'singing' ? 'Singing' : null,
     changing && form.pitch ? `Pitch ${form.pitch > 0 ? '+' : ''}${form.pitch}` : null,
     changing && form.denoise ? 'Noise removed' : null,
-    room === 'video' && form.videoKind !== 'sfx' && !form.keepSpeech ? 'No speech' : null,
+    room === 'video' && form.videoKind !== 'sfx' && form.videoKind !== 'dub' && !form.keepSpeech ? 'No speech' : null,
+    room === 'video' && form.videoKind === 'dub' && form.languages.length ? `${form.languages.length} language${form.languages.length === 1 ? '' : 's'}` : null,
+    room === 'video' && form.videoKind === 'dub' && !form.lipsync ? 'No lip sync' : null,
+    room === 'video' && form.videoKind !== 'dub' && filledRows(form.timing).length ? `${filledRows(form.timing).length} timed moment${filledRows(form.timing).length === 1 ? '' : 's'}` : null,
     room === 'lab' && form.labTool === 'split' ? `${form.stems} parts` : null,
   ].filter((part): part is string => !!part);
 }
@@ -376,14 +403,14 @@ export function roomForWorkspace(view: SoundWorkspace, current: SoundRoomTab): S
   return view;
 }
 
-export type SoundToolKey = 'song' | 'music' | 'effects' | 'say' | 'change' | 'design' | 'dialogue' | 'video-sound' | 'video-music' | 'video-sfx' | LabTool;
+export type SoundToolKey = 'song' | 'music' | 'effects' | 'say' | 'change' | 'design' | 'dialogue' | 'video-sound' | 'video-music' | 'video-sfx' | 'video-dub' | LabTool;
 
 /** The tool pills across the top of each workspace. */
 export const WORKSPACE_TOOLS: Record<Exclude<SoundWorkspace, 'library'>, Array<{ key: SoundToolKey; label: string }>> = {
   music: [{ key: 'song', label: 'Song' }, { key: 'music', label: 'Instrumental' }],
   voices: [{ key: 'say', label: 'Say it' }, { key: 'change', label: 'Change it' }, { key: 'design', label: 'Design' }, { key: 'dialogue', label: 'Dialogue' }],
   effects: [{ key: 'effects', label: 'Sound effect' }],
-  video: [{ key: 'video-sound', label: 'Music + effects' }, { key: 'video-music', label: 'Music' }, { key: 'video-sfx', label: 'Effects' }],
+  video: [{ key: 'video-sound', label: 'Music + effects' }, { key: 'video-music', label: 'Music' }, { key: 'video-sfx', label: 'Effects' }, { key: 'video-dub', label: 'Dub' }],
   lab: [{ key: 'clean', label: 'Clean a voice' }, { key: 'split', label: 'Split a song' }, { key: 'transcribe', label: 'Speech to text' }, { key: 'align', label: 'Time lyrics' }],
 };
 
@@ -498,4 +525,73 @@ export function voiceGroups(chat: StudioVoice[], studio: StudioVoice[], hidden: 
 export function toggleHidden(hidden: string[], id: string, hide: boolean): string[] {
   const rest = hidden.filter((h) => h !== id);
   return hide ? [...rest, id] : rest;
+}
+
+// ─── Pass 3: Dub and Timing ──────────────────────────────────────────
+
+/** Dub's languages, OpenArt's codes, hers first (her pick), all 24. */
+export const DUB_LANGUAGES: Array<{ code: string; name: string }> = [
+  { code: 'pt_br', name: 'Português (Brasil)' }, { code: 'en', name: 'English' }, { code: 'es', name: 'Español' },
+  { code: 'fr', name: 'Français' }, { code: 'it', name: 'Italiano' },
+  { code: 'pt', name: 'Português (Portugal)' }, { code: 'es_419', name: 'Español (Latinoamérica)' }, { code: 'de', name: 'Deutsch' },
+  { code: 'zh_cn', name: '中文 (简体)' }, { code: 'ja', name: '日本語' }, { code: 'ko', name: '한국어' }, { code: 'ru', name: 'Русский' },
+  { code: 'th', name: 'ไทย' }, { code: 'ar', name: 'العربية' }, { code: 'tr', name: 'Türkçe' }, { code: 'vi', name: 'Tiếng Việt' },
+  { code: 'id', name: 'Bahasa Indonesia' }, { code: 'hi', name: 'हिन्दी' }, { code: 'ta', name: 'தமிழ்' }, { code: 'gu', name: 'ગુજરાતી' },
+  { code: 'kn', name: 'ಕನ್ನಡ' }, { code: 'ml', name: 'മലയാളം' }, { code: 'pa_in', name: 'ਪੰਜਾਬੀ' }, { code: 'sd_in', name: 'سنڌي' },
+];
+/** How many of DUB_LANGUAGES show first, above the rest. */
+export const DUB_TOP = 5;
+
+/** A typed time in seconds: 5, 0:05, 1:02.5. Null when it isn't one. */
+export function parseTime(text: string): number | null {
+  const t = text.trim();
+  if (!t) return null;
+  const m = t.match(/^(?:(\d+):)?(\d+(?:\.\d+)?)$/);
+  if (!m) return null;
+  const secs = (m[1] ? Number(m[1]) * 60 : 0) + Number(m[2]);
+  if (m[1] && Number(m[2]) >= 60) return null;
+  return Number.isFinite(secs) ? secs : null;
+}
+
+/** m:ss for a time in seconds, for filling the next row. */
+export function formatTime(secs: number): string {
+  const m = Math.floor(secs / 60);
+  const s = Math.round((secs - m * 60) * 10) / 10;
+  return `${m}:${s < 10 ? '0' : ''}${s}`;
+}
+
+function filledRows(rows: TimingRow[]): TimingRow[] {
+  return rows.filter((r) => r.prompt.trim() || r.time.trim());
+}
+
+/** Timing rows as OpenArt's segments, with the same rules the house checks:
+ *  effects run back to back from 0 (each row says until when); music
+ *  changes from each row's time, the first at 0, rows 5 seconds apart or
+ *  more. An error says which row to fix. */
+export function timingSegments(rows: TimingRow[], kind: 'sound' | 'music' | 'sfx'): { segments?: NonNullable<SoundSetup['segments']>; error?: string } {
+  const filled = filledRows(rows);
+  if (!filled.length) return {};
+  if (filled.length > 30) return { error: 'Timing takes up to 30 rows.' };
+  const out: NonNullable<SoundSetup['segments']> = [];
+  let prevEnd = 0;
+  let prevStart = -Infinity;
+  for (const [i, r] of filled.entries()) {
+    const words = r.prompt.trim();
+    if (!words) return { error: `Row ${i + 1} needs its words.` };
+    if (words.length > 200) return { error: `Row ${i + 1} is over 200 characters.` };
+    if (kind === 'music') {
+      const start = i === 0 ? 0 : parseTime(r.time);
+      if (start === null) return { error: `Row ${i + 1} needs a time, like 0:10.` };
+      if (i > 0 && start < prevStart + 5) return { error: `Row ${i + 1} has to start 5 seconds or more after row ${i}.` };
+      out.push({ start, prompt: words, ...(r.label && r.label !== 'none' ? { label: r.label } : {}) });
+      prevStart = start;
+    } else {
+      const end = parseTime(r.time);
+      if (end === null) return { error: `Row ${i + 1} needs a time, like 0:05.` };
+      if (end <= prevEnd) return { error: `Row ${i + 1} has to end after ${formatTime(prevEnd)}.` };
+      out.push({ start: prevEnd, end, prompt: words });
+      prevEnd = end;
+    }
+  }
+  return { segments: out };
 }

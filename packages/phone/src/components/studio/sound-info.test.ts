@@ -49,3 +49,9 @@ test('Design and Dialogue have their own sheets', () => {
   }
   assert.match(TOOL_INFO.design.settings.join(' '), /stays in your ElevenLabs account/);
 });
+
+test('Dub has its own sheet, priced by OpenArt', () => {
+  assert.equal(infoKeyFor('video-dub', 'openart'), 'video-dub');
+  assert.equal(TOOL_INFO['video-dub'].provider, 'OpenArt');
+  assert.match(TOOL_INFO['video-dub'].give, /None is picked for you/);
+});

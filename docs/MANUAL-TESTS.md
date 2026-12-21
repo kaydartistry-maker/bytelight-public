@@ -521,3 +521,13 @@ Rollback: return to the pre-merge commit. Sound files stay in the gallery folder
 - Dialogue opens with a Saint line and a Tyson line. Change a line's voice with its chip (a Studio voice works too), add a line, remove one. The counter turns accent past 2,000 and Make turns off.
 - Paid: a short Dialogue with [laughs] in a line. One take plays every line in its own voice, with its real charge.
 - Paid: Say it with a Studio voice picked: it speaks in that voice.
+
+### Studio Sound Pass 3, Slice 4: Video Audio, Dub and Timing (after a restart, Kay's hands)
+
+- Video Audio shows four pills: Music + effects, Music, Effects and Dub, each with an info button.
+- Dub: pick a video. No language is ticked. Português (Brasil), English, Español, Français and Italiano show first; "All 24 languages" shows the rest. Tick two: the cost chip shows OpenArt's solid "Quote" for both, and chips say "2 languages". Lip sync is on; turning it off adds a "No lip sync" chip. There are no takes, file type or words for Dub.
+- Paid: Dub a short clip with speech into one language. One video comes back, in the original's folder, named "Dub · " and the language.
+- Effects or Music + effects: tap Timing. Add a moment "until 0:03, whoosh", then "until 0:08, a door slams". The Timing button shows (2) and a "2 timed moments" chip shows; the price updates. Put a time earlier than the row above: the line under Make says which row to fix, and Make turns off.
+- Music + effects: the Timing sheet says the music can't change at set moments there and points to the Music pill.
+- Music: Timing rows read "From"; the first is 0:00. A row less than 5 seconds after the one above is refused in plain words. Section names (Chorus and the rest) are optional.
+- Paid: Effects with two timed moments. The effects land near those times in the finished video.

@@ -1,12 +1,12 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { activeTool, buildSoundSetup, EXTRA_DEFAULTS, roomForWorkspace, SOUND_WORKSPACES, WORKSPACE_TOOLS, workspaceFor, gallerySides, loadStudioSide, priceKind, priceLine, saveStudioSide, settingsChips, soundTabFor, takeCaption, tracksFor, dialogueChars, toggleHidden, voiceGroups, latestSoundResult, lyricsToSrt, speakerLines, wordsCopyText, stylesToText, textToStyles, linesToText, textToLines, sectionLength, type SoundForm, type SoundSetup } from './sound';
+import { activeTool, buildSoundSetup, EXTRA_DEFAULTS, roomForWorkspace, SOUND_WORKSPACES, WORKSPACE_TOOLS, workspaceFor, gallerySides, loadStudioSide, priceKind, priceLine, saveStudioSide, settingsChips, soundTabFor, takeCaption, tracksFor, DUB_LANGUAGES, DUB_TOP, formatTime, parseTime, timingSegments, dialogueChars, toggleHidden, voiceGroups, latestSoundResult, lyricsToSrt, speakerLines, wordsCopyText, stylesToText, textToStyles, linesToText, textToLines, sectionLength, type SoundForm, type SoundSetup } from './sound';
 
 const form = (patch: Partial<SoundForm> = {}): SoundForm => ({
   prompt: '', lyrics: '', sfxPrompt: '', duration: null, variants: 1, engine: 'openart',
   videoKind: 'sound', sourceVideo: '', voiceMode: 'say', voice: '',
-  recording: '', recordingName: '', recordingSeconds: null, ...EXTRA_DEFAULTS, plan: null, labTool: 'clean', source: '', stems: 2, designMode: 'new', lines: [], ...patch,
+  recording: '', recordingName: '', recordingSeconds: null, ...EXTRA_DEFAULTS, plan: null, labTool: 'clean', source: '', stems: 2, designMode: 'new', lines: [], languages: [], lipsync: true, timing: [], ...patch,
 });
 
 describe('buildSoundSetup', () => {
@@ -372,5 +372,64 @@ describe('Voices: Design, Dialogue and Studio voices', () => {
     assert.deepEqual(toggleHidden(['studio:a'], 'studio:b', true), ['studio:a', 'studio:b']);
     assert.deepEqual(toggleHidden(['studio:a', 'studio:b'], 'studio:a', false), ['studio:b']);
     assert.deepEqual(toggleHidden(['studio:a'], 'studio:a', true), ['studio:a']);
+  });
+});
+
+describe('Video Audio: Dub and Timing', () => {
+  it('Video Audio has a Dub pill', () => {
+    assert.deepEqual(WORKSPACE_TOOLS.video.map((t) => t.label), ['Music + effects', 'Music', 'Effects', 'Dub']);
+    assert.equal(activeTool('video', form({ videoKind: 'dub' })), 'video-dub');
+  });
+
+  it('her five languages show first, of all 24', () => {
+    assert.equal(DUB_LANGUAGES.length, 24);
+    assert.deepEqual(DUB_LANGUAGES.slice(0, DUB_TOP).map((l) => l.name), ['Português (Brasil)', 'English', 'Español', 'Français', 'Italiano']);
+  });
+
+  it('Dub needs a video and at least one language; none is picked for her', () => {
+    assert.equal(buildSoundSetup('video', form({ videoKind: 'dub', sourceVideo: 'v.mp4' })), null);
+    assert.deepEqual(buildSoundSetup('video', form({ videoKind: 'dub', sourceVideo: 'v.mp4', languages: ['pt_br', 'fr'], variants: 3, format: 'wav', prompt: 'x' })),
+      { room: 'video', engine: 'openart', videoKind: 'dub', sourceVideo: 'v.mp4', languages: ['pt_br', 'fr'] });
+    assert.deepEqual(buildSoundSetup('video', form({ videoKind: 'dub', sourceVideo: 'v.mp4', languages: ['en'], lipsync: false }))?.lipsync, false);
+  });
+
+  it('Dub shows its languages and lip sync as chips, and no file type', () => {
+    assert.deepEqual(settingsChips('video', form({ videoKind: 'dub', languages: ['en', 'es'], lipsync: false, format: 'wav' }), null, false), ['2 languages', 'No lip sync']);
+  });
+
+  it('reads typed times', () => {
+    assert.equal(parseTime('5'), 5);
+    assert.equal(parseTime('0:05'), 5);
+    assert.equal(parseTime('1:02.5'), 62.5);
+    assert.equal(parseTime('1:75'), null);
+    assert.equal(parseTime('soon'), null);
+    assert.equal(formatTime(62.5), '1:02.5');
+    assert.equal(formatTime(10), '0:10');
+  });
+
+  it('effects rows run back to back: each starts where the last ended', () => {
+    assert.deepEqual(timingSegments([{ time: '0:04', prompt: 'footsteps', label: '' }, { time: '9', prompt: 'door slam', label: '' }], 'sfx'), {
+      segments: [{ start: 0, end: 4, prompt: 'footsteps' }, { start: 4, end: 9, prompt: 'door slam' }],
+    });
+    assert.equal(timingSegments([{ time: '4', prompt: 'a', label: '' }, { time: '3', prompt: 'b', label: '' }], 'sound').error, 'Row 2 has to end after 0:04.');
+  });
+
+  it('music rows change from their time, the first at 0:00, 5 seconds apart or more', () => {
+    assert.deepEqual(timingSegments([{ time: '', prompt: 'calm', label: 'intro' }, { time: '0:10', prompt: 'big', label: 'chorus' }], 'music'), {
+      segments: [{ start: 0, prompt: 'calm', label: 'intro' }, { start: 10, prompt: 'big', label: 'chorus' }],
+    });
+    assert.equal(timingSegments([{ time: '', prompt: 'a', label: '' }, { time: '3', prompt: 'b', label: '' }], 'music').error, 'Row 2 has to start 5 seconds or more after row 1.');
+  });
+
+  it('empty rows are left out; a row with a time needs words', () => {
+    assert.deepEqual(timingSegments([{ time: '', prompt: '', label: '' }], 'sfx'), {});
+    assert.equal(timingSegments([{ time: '0:03', prompt: '', label: '' }], 'sfx').error, 'Row 1 needs its words.');
+  });
+
+  it('Timing goes out with the scoring pills, and holds Make back while a row is wrong', () => {
+    const good = buildSoundSetup('video', form({ videoKind: 'sfx', sourceVideo: 'v.mp4', timing: [{ time: '0:03', prompt: 'whoosh', label: '' }] }));
+    assert.deepEqual(good?.segments, [{ start: 0, end: 3, prompt: 'whoosh' }]);
+    assert.equal(buildSoundSetup('video', form({ videoKind: 'sfx', sourceVideo: 'v.mp4', timing: [{ time: 'x', prompt: 'whoosh', label: '' }] })), null);
+    assert.deepEqual(settingsChips('video', form({ videoKind: 'sfx', timing: [{ time: '0:03', prompt: 'whoosh', label: '' }] }), null, true).slice(-1), ['1 timed moment']);
   });
 });
