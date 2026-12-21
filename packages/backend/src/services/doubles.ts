@@ -225,7 +225,7 @@ export function roundPrompt(opts: { partner: Partner; friend: string | null; rou
 function howFor(face: number, label: string): string {
   const mech = mechanicOf(label);
   if (mech === 'loot') return `${label}: present the keepsake named below, which is now in her loot bag, and offer her a real treat too if you like (a snack, a ten-minute break, a song you pick).`;
-  if (mech === 'hunt') return `${label}: she has to find and photograph the five things listed below. Cheer her on; her photos will come into the chat one by one.`;
+  if (mech === 'hunt') return `${label}: she has to find and photograph the five things listed below. Cheer her on; her photos will come into the game room one by one.`;
   if (/^Your face \d+$/.test(label)) {
     return `${label}: this face is still blank on her table. Invent a reward on the spot in the spirit of the game, deliver it now, and tell her she can fill the face in (Edit your table).`;
   }
@@ -487,6 +487,6 @@ export function useToken(id: string, face: unknown): { face: number; name: strin
 export function tokenPrompt(reward: { face: number; name: string; loot: { name: string; inscription: string } | null; hunt: string[] | null }): string {
   const lines = [`[Doubles & Dice: token cashed in] ${SPIRIT}`, `She cashed in a saved-for-later token for ${reward.face} (${reward.name}). Deliver it now:`, `- ${how(reward.face, reward.name)}`];
   if (reward.loot) lines.push(`Her keepsake: "${reward.loot.name}", inscribed: "${reward.loot.inscription}"`);
-  if (reward.hunt) lines.push(`Her five things to find (she'll send photos in the chat): ${reward.hunt.join('; ')}.`);
+  if (reward.hunt) lines.push(`Her five things to find (she'll send photos in the game room): ${reward.hunt.join('; ')}.`);
   return lines.join('\n');
 }
