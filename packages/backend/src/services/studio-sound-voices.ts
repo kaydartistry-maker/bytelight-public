@@ -52,8 +52,32 @@ export function pickStudioVoices(raw: unknown): DesignedVoice[] {
 }
 
 export async function listDesignedVoices(): Promise<DesignedVoice[]> {
+  return (await readAccountVoices()).studio;
+}
+
+/** ElevenLabs' own free preview of each voice in her account, by voice id.
+ *  Only https addresses; a voice without one has none. */
+export function pickVoicePreviews(raw: unknown): Map<string, string> {
+  const out = new Map<string, string>();
+  const list = (raw && typeof raw === 'object' ? (raw as { voices?: unknown }).voices : null);
+  if (!Array.isArray(list)) return out;
+  for (const v of list) {
+    const x = (v ?? {}) as { voice_id?: unknown; preview_url?: unknown };
+    if (typeof x.voice_id === 'string' && typeof x.preview_url === 'string' && /^https:\/\//.test(x.preview_url)) out.set(x.voice_id, x.preview_url);
+  }
+  return out;
+}
+
+/** One read of her ElevenLabs voices: the Studio ones, and every free preview. */
+export async function readAccountVoices(): Promise<{ studio: DesignedVoice[]; previews: Map<string, string> }> {
   const resp = await elevenRequest('/voices', { method: 'GET', signal: AbortSignal.timeout(30_000) }, 'voice list');
-  return pickStudioVoices(await resp.json().catch(() => ({})));
+  const raw = await resp.json().catch(() => ({}));
+  return { studio: pickStudioVoices(raw), previews: pickVoicePreviews(raw) };
+}
+
+/** A voice's free preview, from its studio: id or a chat voice's name. */
+export function previewFor(voice: string, previews: Map<string, string>): string | null {
+  try { return previews.get(chatVoiceId(voice)) ?? null; } catch { return null; }
 }
 
 /** Hidden Studio voices, by their studio: id, as kept in house config. */

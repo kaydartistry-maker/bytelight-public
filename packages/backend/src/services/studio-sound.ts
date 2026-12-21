@@ -97,6 +97,11 @@ export function setSoundDeps(next: Partial<SoundDeps> | null): void {
   deps = next ? { ...realDeps, ...next } : realDeps;
 }
 
+/** The house's OpenArt seams, for Audition's samples (tests make them fake). */
+export function soundDeps(): SoundDeps {
+  return deps;
+}
+
 /** The gallery writer the ElevenLabs rooms share with the OpenArt ones. */
 export function soundStore(): SoundDeps['store'] {
   return deps.store;

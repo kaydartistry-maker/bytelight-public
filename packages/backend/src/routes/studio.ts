@@ -48,7 +48,8 @@ import { sendPictureFile } from '../services/image-thumbs.js';
 import { OPENART_TEXT_TOOLS, openartTextCall, parseSoundSetup, priceOpenArtSound, priceVideoSound, startSoundJob } from '../services/studio-sound.js';
 import { estimateEleven, listStudioVoices, planElevenMusic } from '../services/studio-sound-elevenlabs.js';
 import { LAB_ROOMS } from '../services/studio-sound-lab.js';
-import { cleanHiddenVoices, designPreviews, listDesignedVoices, remixPreviews, saveDesignedVoice, voiceDisplayName, type DesignedVoice } from '../services/studio-sound-voices.js';
+import { cleanHiddenVoices, designPreviews, listDesignedVoices, previewFor, readAccountVoices, remixPreviews, saveDesignedVoice, voiceDisplayName, type DesignedVoice } from '../services/studio-sound-voices.js';
+import { auditionRun, auditionState, quoteAudition, samplePath, startAudition } from '../services/studio-sound-audition.js';
 import type { VoiceService } from '../services/voice.js';
 
 const router = Router();
@@ -673,11 +674,14 @@ function getHiddenVoices(): string[] {
 
 router.get('/studio/sound/voices', async (_req, res) => {
   let studio: DesignedVoice[] = [];
+  let previews = new Map<string, string>();
   let studioError: string | null = null;
-  try { studio = await listDesignedVoices(); } catch (error) {
+  try { ({ studio, previews } = await readAccountVoices()); } catch (error) {
     studioError = error instanceof Error ? error.message : 'Could not read the Studio voices';
   }
-  res.json({ voices: listStudioVoices(), studioVoices: studio, hidden: getHiddenVoices(), studioError });
+  // Audition: each voice carries ElevenLabs' own free preview where it has one.
+  const chat = listStudioVoices().map((v) => ({ ...v, preview: v.ready ? previewFor(v.id, previews) : null }));
+  res.json({ voices: chat, studioVoices: studio.map((v) => ({ ...v, preview: previewFor(v.id, previews) })), hidden: getHiddenVoices(), studioError });
 });
 
 // Hide only takes a Studio voice off Studio's list. It never deletes a voice
@@ -721,6 +725,41 @@ router.post('/studio/sound/voices/save', async (req, res) => {
     res.status(502).json({ error: error instanceof Error ? error.message : 'Could not save the voice' });
   }
 });
+// Audition: twelve short samples, made once on her tap. The quote is
+// OpenArt's own free check; Make refuses unless she confirmed that same
+// quote, so a price that moved asks her again.
+router.get('/studio/sound/audition', (_req, res) => {
+  res.json({ ...auditionState(), run: auditionRun() });
+});
+
+router.get('/studio/sound/audition/:file', (req, res) => {
+  const key = basename(req.params.file).replace(/\.mp3$/, '');
+  const path = samplePath(key);
+  if (!path || !existsSync(path)) { res.status(404).end(); return; }
+  res.type('audio/mpeg').sendFile(path);
+});
+
+router.post('/studio/sound/audition/quote', async (_req, res) => {
+  try { res.json(await quoteAudition()); } catch (error) {
+    if (error instanceof ImageGenError) { res.status(400).json({ error: error.message }); return; }
+    res.status(502).json({ error: error instanceof Error ? error.message : 'Could not read the price' });
+  }
+});
+
+router.post('/studio/sound/audition/make', async (req, res) => {
+  const body = (req.body ?? {}) as { confirm?: unknown; credits?: unknown };
+  if (body.confirm !== true || typeof body.credits !== 'number') { res.status(400).json({ error: 'Confirm the price first.' }); return; }
+  try {
+    const quote = await quoteAudition();
+    if (quote.issues.length) { res.status(400).json({ error: `OpenArt says: ${quote.issues.join('; ')}` }); return; }
+    if (quote.credits !== body.credits) { res.status(409).json({ error: 'OpenArt\'s price changed. Check the new price and confirm again.', quote }); return; }
+    res.json({ run: startAudition() });
+  } catch (error) {
+    if (error instanceof ImageGenError) { res.status(400).json({ error: error.message }); return; }
+    res.status(502).json({ error: error instanceof Error ? error.message : 'Could not start the samples' });
+  }
+});
+
 
 // Change it: her recording, staged where Studio stages one-off pictures.
 router.post('/studio/sound/recording', upload.single('file'), async (req, res) => {
