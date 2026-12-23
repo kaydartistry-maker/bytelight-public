@@ -91,3 +91,20 @@ test('a backup never writes over an earlier one', async () => {
 });
 
 function dirname2(p) { return join(p, '..'); }
+
+test('the house\'s own older backups are not copied into a new one', async () => {
+  const h = house();
+  const dest = join(mkdtempSync(join(tmpdir(), 'bytelight-backup-')), 'b');
+  try {
+    mkdirSync(join(h.root, 'data', 'backups'), { recursive: true });
+    writeFileSync(join(h.root, 'data', 'backups', 'old-snapshot.bin'), 'x'.repeat(1000));
+    await backup({ root: h.root, dest, secretsKey: h.key, log: quiet });
+    const { spawnSync } = await import('node:child_process');
+    const listing = spawnSync('tar', ['-tzf', join(dest, 'data-files.tgz')], { encoding: 'utf8' }).stdout;
+    assert.ok(listing.includes('data/files/a.png'), listing);
+    assert.ok(!listing.includes('data/backups'), listing);
+  } finally {
+    h.done();
+    rmSync(dest, { recursive: true, force: true });
+  }
+});

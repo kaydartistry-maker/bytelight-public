@@ -75,9 +75,18 @@ function listDatabases(dataDir) {
   return readdirSync(dataDir).filter((f) => f.endsWith('.db') && statSync(join(dataDir, f)).isFile()).sort();
 }
 
-function tar(args, cwd) {
+/** Folders inside data/ a backup leaves out: the house's own older backups
+ *  (on this box they are gigabytes, and a backup of the backups doubles the
+ *  disk with every run). */
+export const SKIPPED_DATA_DIRS = ['data/backups'];
+
+/** GNU tar exits 1 when a file changed while it was being read. On a running
+ *  house that is normal (lane logs, the outbox), so a create allows it; any
+ *  other failure, and any failure on extract, still stops the backup. */
+function tar(args, cwd, { allowChanged = false } = {}) {
   const r = spawnSync('tar', args, { cwd, encoding: 'utf8' });
-  if (r.status !== 0) throw new Error(`tar ${args[0]} failed: ${(r.stderr || '').trim()}`);
+  if (r.status === 0 || (allowChanged && r.status === 1)) return;
+  throw new Error(`tar ${args[0]} failed: ${(r.stderr || '').trim()}`);
 }
 
 /**
@@ -105,7 +114,13 @@ export async function backup({ root = REPO, dest, secretsKey = secretsKeyPath(),
   }
 
   // 2. The rest of data/ (databases and their -wal/-shm left out: step 1 has them).
-  tar(['-czf', join(dest, 'data-files.tgz'), '--exclude=data/*.db', '--exclude=data/*.db-wal', '--exclude=data/*.db-shm', '--exclude=data/*.db-journal', 'data'], root);
+  tar([
+    '-czf', join(dest, 'data-files.tgz'),
+    '--warning=no-file-changed',
+    '--exclude=data/*.db', '--exclude=data/*.db-wal', '--exclude=data/*.db-shm', '--exclude=data/*.db-journal',
+    ...SKIPPED_DATA_DIRS.map((d) => `--exclude=${d}`),
+    'data',
+  ], root, { allowChanged: true });
   log('  data-files.tgz: the rest of data/');
 
   // 3. Settings, house files, and the key the saved keys are sealed under.
