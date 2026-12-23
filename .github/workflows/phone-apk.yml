@@ -1,0 +1,104 @@
+# Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
+# Builds the phone's Android shell (Capacitor, thin-shell mode) on demand.
+#
+# Run it from the Actions tab → "Phone APK" → Run workflow, then download the
+# APK from the run's artifacts. Nothing runs on push.
+#
+# Settings it reads (repo Settings → Secrets and variables → Actions):
+#   PHONE_SERVER_URL      variable  the https address the shell opens, e.g. https://example.com/
+#   ANDROID_KEYSTORE_B64  secret    base64 of the house's release keystore (.jks)
+#   ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD   secrets
+#   GOOGLE_SERVICES_JSON  secret    the whole google-services.json from Firebase (push to the app)
+# With the keystore secrets set the build is a signed release that installs over
+# the last one; without them it is a debug build, and each new debug build must
+# be installed fresh (uninstall first), because every runner signs with a new key.
+name: Phone APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PHONE_SERVER_URL: ${{ vars.PHONE_SERVER_URL }}
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: The shell needs an https address
+        run: |
+          case "$PHONE_SERVER_URL" in
+            https://*) ;;
+            *) echo "::error::Set the PHONE_SERVER_URL variable to the https address of the phone app (the mic and location refuse plain http)."; exit 1 ;;
+          esac
+          printf '%s\n' "$PHONE_SERVER_URL" > packages/phone/server-url.local
+
+      - name: Install and build the phone
+        run: |
+          # onnxruntime-node (the house's local embedder, not the phone) tries to
+          # fetch a CUDA build at install; that download now 404s, and the APK
+          # never needs it.
+          npm ci --no-audit --no-fund --onnxruntime-node-install-cuda=skip
+          npm run build --workspace=packages/shared
+          npm run build --workspace=packages/phone
+
+      - name: Sync the native project
+        working-directory: packages/phone
+        run: npx cap sync android
+
+      - name: Firebase config for push (when set)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > packages/phone/android/app/google-services.json
+            echo "google-services.json written: the app can register for push."
+          else
+            echo "GOOGLE_SERVICES_JSON not set: building without push to the app."
+          fi
+
+      - name: Release keystore (outside the repo tree)
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          dir="$HOME/.bytelight-android"
+          mkdir -p "$dir"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$dir/release.jks"
+          {
+            echo "storeFile=$dir/release.jks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > "$dir/keystore.properties"
+
+      - name: Build
+        working-directory: packages/phone/android
+        run: |
+          chmod +x gradlew
+          if [ "$HAS_KEYSTORE" = "true" ]; then ./gradlew --no-daemon assembleRelease; else ./gradlew --no-daemon assembleDebug; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bytelight-phone-apk
+          path: packages/phone/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          retention-days: 14

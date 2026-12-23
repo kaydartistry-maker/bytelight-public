@@ -27,7 +27,6 @@ public class MainActivity extends BridgeActivity {
         // super.onCreate(). Register the app-local bridge first or Android
         // will compile it but the WebView will never be able to call it.
         registerPlugin(PocketVoicePlugin.class);
-        registerPlugin(SpotifyRemotePlugin.class);
         BytelightCrashReporter.install(this);
         super.onCreate(savedInstanceState);
         guardRenderProcess();

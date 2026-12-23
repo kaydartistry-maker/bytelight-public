@@ -6,6 +6,11 @@ byte-light is a fork of [Resonant](https://github.com/codependentai/resonant), t
 
 ---
 
+## 2026-12-23 (part two) — the Android app builds from your own GitHub
+
+- **Phone APK button.** `.github/workflows/phone-apk.yml` is in: fork the house, set `PHONE_SERVER_URL` (and, if you like, a signing key and Firebase), then Actions → **Phone APK** → Run workflow, and install the APK from the run's artifacts. See `docs/ANDROID-APP.md`.
+- **The app no longer carries Spotify's kit.** The native Spotify wake and the song-drop push are out of this edition's Android app (its build pointed at a Spotify file that was never in the repo, so it couldn't build). The Spotify screens in the app are unchanged; the wake button simply doesn't show in the app. Push notifications go through the push plugin's own service again.
+
 ## 2026-12-23 — GPT-5.6 Sol and Terra retire, tar holes closed, two message fixes
 
 - **GPT-5.6 Sol and Terra are retired** (OpenAI shuts them down today). They're gone from every model picker, with named successors: Sol → GPT-6.2 Sol, Terra → GPT-6.1 Terra. A saved pick on either one (a thread, a lane, a helper, the Studio) now runs on its successor and says so loudly in the log, so nothing goes cold. Saved values are never rewritten for you: pick a new model when you like. GPT-5.6 Luna stays.

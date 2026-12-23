@@ -14,6 +14,6 @@ ext {
     androidxEspressoCoreVersion = '3.6.1'
     cordovaAndroidVersion = '10.1.1'
     // The push plugin's own default; named here so the app and the plugin
-    // resolve one firebase-messaging (the Needle).
+    // resolve one firebase-messaging.
     firebaseMessagingVersion = '25.0.1'
 }
