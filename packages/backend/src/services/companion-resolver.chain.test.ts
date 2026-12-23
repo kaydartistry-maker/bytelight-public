@@ -101,3 +101,20 @@ test('config fallback names no matched row', () => {
   assert.equal(r.source, 'system');
   assert.equal(r.matchedCompanionId, undefined);
 });
+
+test('a saved Codex pick OpenAI retired runs on its successor; Luna and the own-key API stay put', () => {
+  const lookup = table([
+    { id: 'companion-a', scope: 'thread', thread: 'sol', model: 'gpt-5.6-sol', provider: 'codex-cli' },
+    { id: 'companion-a', scope: 'thread', thread: 'terra', model: 'gpt-5.6-terra', provider: 'openai-codex' },
+    { id: 'companion-a', scope: 'thread', thread: 'luna', model: 'gpt-5.6-luna', provider: 'codex-cli' },
+    { id: 'companion-a', scope: 'thread', thread: 'byok', model: 'gpt-5.6-sol', provider: 'openai' },
+  ]);
+  const model = (thread: string) => resolveFromChain(COMPANION_A, 'interactive', thread, lookup, fallback).model;
+  assert.equal(model('sol'), 'gpt-6.2-sol');
+  assert.equal(model('terra'), 'gpt-6.1-terra');
+  assert.equal(model('luna'), 'gpt-5.6-luna');
+  assert.equal(model('byok'), 'gpt-5.6-sol', 'the OpenAI API is not retiring 5.6');
+  // The house config fallback gets the same treatment.
+  const codexHouse = () => ({ provider: 'codex-cli' as ProviderId, model: 'gpt-5.6-sol' });
+  assert.equal(resolveFromChain(BRAIN, 'autonomous', null, table([]), codexHouse).model, 'gpt-6.2-sol');
+});

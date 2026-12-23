@@ -7,15 +7,15 @@ export const CODEX_MODELS = [
   // GPT-6.2 needs Codex CLI >= 0.172.0.
   { id: 'gpt-6.2-astra', name: 'GPT-6.2 Astra', desc: 'Most Capable' },
   { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', desc: 'Latest Workhorse' },
+  { id: 'gpt-6.1-terra', name: 'GPT-6.1 Terra', desc: 'Strong' },
   { id: 'gpt-6.1-sol', name: 'GPT-6.1 Sol', desc: 'Workhorse' },
   // Needs Codex CLI >= 0.153.0; older clients are not even told it exists.
   { id: 'gpt-6-astra', name: 'GPT-6 Astra', desc: 'Most Capable' },
   { id: 'gpt-6-sol', name: 'GPT-6 Sol', desc: 'Workhorse' },
   { id: 'gpt-6-luna', name: 'GPT-6 Luna', desc: 'Fast' },
-  { id: 'gpt-5.6-sol', name: 'GPT-5.6 Sol', desc: 'New Frontier' },
-  { id: 'gpt-5.6-terra', name: 'GPT-5.6 Terra', desc: 'New Strong' },
   { id: 'gpt-5.6-luna', name: 'GPT-5.6 Luna', desc: 'New Fast' },
-  // 5.5, 5.4 and 5.4 Mini were retired for ChatGPT-account Codex (2026-11-17).
+  // 5.5, 5.4 and 5.4 Mini were retired for ChatGPT-account Codex (2026-11-17);
+  // 5.6 Sol and Terra leave 2026-12-23 (successors: 6.2 Sol, 6.1 Terra).
 ];
 
 // Hand-typed, and it must match ANTIGRAVITY_MODELS in the backend's

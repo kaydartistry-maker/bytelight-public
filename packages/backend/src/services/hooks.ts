@@ -15,6 +15,7 @@ import type {
 } from '@anthropic-ai/claude-agent-sdk';
 import { createMessage, updateThreadActivity, getMessages, getConfig, setConfig, getActiveTriggers, getCanvas } from './db.js';
 import { logToolUse } from './audit.js';
+import { recapSpeaker } from './recap-speaker.js';
 import { saveFile, saveFileFromBase64, saveFileInternal, getContentTypeFromMime } from './files.js';
 import { getBytelightConfig } from '../config.js';
 import { fetchLifeStatus, fetchMoodHistory } from './life.js';
@@ -1324,7 +1325,7 @@ function buildSessionEnd(ctx: HookContext): HookCallback {
       // Richer digest of recent exchanges for cross-thread continuity
       const digest = recentMsgs
         .map(m => {
-          const role = m.role === 'companion' ? 'Companion' : identity.user_name;
+          const role = recapSpeaker(m, identity.user_name);
           const fullText = extractText(m.content);
           const text = fullText.substring(0, 150).replace(/\n/g, ' ').trim();
           return `${role}: ${text}${fullText.length > 150 ? '...' : ''}`;

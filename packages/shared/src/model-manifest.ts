@@ -24,14 +24,16 @@
  *     CodexRuntime dispatch, not the Claude SDK.
  *
  * Codex catalog source of truth:
- *   The 10 Codex entries below mirror pi-ai's Codex provider list
- *   (`openaiCodexProvider().getModels()`) at pi-ai 1.8.0. If pi-ai is
+ *   The Codex entries below mirror pi-ai's Codex provider list
+ *   (`openaiCodexProvider().getModels()`) at pi-ai 1.8.0, minus
+ *   RETIRED_CODEX_IDS. If pi-ai is
  *   upgraded and adds/removes/renames Codex models, the drift test fails
  *   loudly — sync the entries here before merging.
  *
  * What is intentionally still NOT here:
- *   - Codex-specific legacy aliases in `LEGACY_BARE_ID_ALIASES` (gpt-5*,
- *     o3, etc.) — only added if/when pi-ai renames Codex ids.
+ *   - Codex-specific legacy aliases in `LEGACY_BARE_ID_ALIASES` beyond the
+ *     retired GPT-5.6 Sol / Terra — only added if/when pi-ai renames or
+ *     OpenAI retires Codex ids.
  *   - OpenRouter / Ollama / OpenAI BYOK rows — discovery-based, not
  *     mirrored here.
  *   - `MODEL_MIN_CC` map kept (Claude-only) because byte-light's
@@ -319,10 +321,9 @@ export const MODELS: readonly ModelEntry[] = [
   codexEntry('gpt-6-astra', 'GPT-6 Astra', ['interactive', 'autonomous']),
   codexEntry('gpt-6-sol', 'GPT-6 Sol', ['interactive', 'autonomous']),
   codexEntry('gpt-6-luna', 'GPT-6 Luna', ['interactive', 'autonomous']),
-  // GPT-5.6 Sol and Terra leave Codex on 2026-12-23 (OpenAI's notice); drop
-  // them here and in the codex-cli rows below once they're gone.
-  codexEntry('gpt-5.6-sol', 'GPT-5.6 Sol', ['interactive', 'autonomous']),
-  codexEntry('gpt-5.6-terra', 'GPT-5.6 Terra', ['interactive', 'autonomous']),
+  // GPT-5.6 Sol and Terra leave ChatGPT and Codex on 2026-12-23 (OpenAI's
+  // notice): they're in RETIRED_CODEX_IDS now, and CODEX_SUCCESSORS runs a
+  // saved pick on its successor. Luna isn't retiring.
   codexEntry('gpt-5.6-luna', 'GPT-5.6 Luna', ['interactive', 'autonomous']),
   // Codex-CLI (warm daemon, H2) — same Codex model ids as the openai-codex
   // door, dispatched through the warm daemon on the operator's ChatGPT login.
@@ -335,8 +336,6 @@ export const MODELS: readonly ModelEntry[] = [
   // above) by convention. No drift test governs these rows — when the
   // openai-codex list changes to match a pi-ai upgrade, mirror the same
   // add/remove here by hand.
-  codexCliEntry('gpt-5.6-sol', 'GPT-5.6 Sol (Codex CLI)', ['interactive', 'autonomous']),
-  codexCliEntry('gpt-5.6-terra', 'GPT-5.6 Terra (Codex CLI)', ['interactive', 'autonomous']),
   codexCliEntry('gpt-5.6-luna', 'GPT-5.6 Luna (Codex CLI)', ['interactive', 'autonomous']),
   // The GPT-6 family on the warm daemon. Like the codexEntry rows, these
   // ride the ChatGPT account, never an OpenAI API/BYOK entitlement.
@@ -365,9 +364,44 @@ export const MODELS: readonly ModelEntry[] = [
  * registers them: left out of MODELS on purpose, and the drift test skips
  * them. When pi-ai drops one, delete it here too. (pi-ai 1.8.0 dropped the
  * last four, gpt-5.3-codex-spark / 5.4 / 5.4-mini / 5.5, retired here
- * 2026-11-17, so the list is empty until OpenAI retires another.)
+ * 2026-11-17.) GPT-5.6 Sol and Terra leave ChatGPT and Codex on 2026-12-23.
  */
-export const RETIRED_CODEX_IDS: readonly string[] = [];
+export const RETIRED_CODEX_IDS: readonly string[] = ['gpt-5.6-sol', 'gpt-5.6-terra'];
+
+/**
+ * The successor OpenAI named for each retired Codex id. A saved pick that
+ * still holds an old id (a companion setting, the Archivist, image gen)
+ * runs on its successor with a loud warning instead of failing. The saved
+ * value itself is never rewritten: change it in the app to clear the warning.
+ *
+ * Codex lane only (openai-codex, codex-cli, the helpers' 'codex'). The own-key
+ * OpenAI API ('openai') isn't retiring these ids, so it never goes through here.
+ */
+export const CODEX_SUCCESSORS: Readonly<Record<string, string>> = {
+  'gpt-5.6-sol': 'gpt-6.2-sol',
+  'gpt-5.6-terra': 'gpt-6.1-terra',
+};
+
+/**
+ * The Codex model to actually run for a saved pick. Returns the pick itself
+ * unless it's retired, in which case it logs a loud warning naming both ids
+ * and where the pick came from, and returns the successor.
+ */
+export function codexModelForRun(model: string, where: string): string {
+  const next = CODEX_SUCCESSORS[model];
+  if (!next) return model;
+  console.warn(
+    `[model-sweep] WARNING ${where}: saved Codex model "${model}" is retired ` +
+    `(OpenAI, 2026-12-23). Running "${next}" instead. Change the saved pick ` +
+    `in the app to clear this warning.`,
+  );
+  return next;
+}
+
+/** True for the providers that ride the ChatGPT/Codex sign-in. */
+export function isCodexLaneProvider(provider: string): boolean {
+  return provider === 'openai-codex' || provider === 'codex-cli' || provider === 'codex';
+}
 
 /**
  * Map of model id → minimum Claude Code version. Derived from `MODELS`.
@@ -472,7 +506,9 @@ export function parseModelRef(canonical: string): ModelRef | null {
  * settings keep resolving instead of falling through to the Claude fallback.
  */
 const LEGACY_BARE_ID_ALIASES: Record<string, string> = {
-  // Reserved for future id renames. Currently empty.
+  // Retired 2026-12-23: a bare id used to land on its openai-codex row.
+  'gpt-5.6-sol': 'openai-codex/gpt-6.2-sol',
+  'gpt-5.6-terra': 'openai-codex/gpt-6.1-terra',
 };
 
 /**

@@ -19,6 +19,7 @@
  * still switch it off.
  */
 
+import { codexModelForRun } from '@bytelight/shared';
 import { spawn } from 'child_process';
 import { promises as fs } from 'fs';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'fs';
@@ -1015,7 +1016,7 @@ async function generateViaCodex(input: GenerateInput): Promise<GenerateResult> {
   // ChatGPT account" (5.5 confirmed dead on this box 2026-11-17). gpt-6.1-sol is
   // what Studio's live setting runs, verified with `codex exec -i` that day.
   // The config key exists so the next retirement is a settings edit, not a deploy.
-  const codexModel = input.codexModel || getConfig('image_gen.codex_model') || 'gpt-6.1-sol';
+  const codexModel = codexModelForRun(input.codexModel || getConfig('image_gen.codex_model') || 'gpt-6.1-sol', 'image gen');
 
   const args = [
     'exec',

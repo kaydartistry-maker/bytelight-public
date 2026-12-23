@@ -6,6 +6,13 @@ byte-light is a fork of [Resonant](https://github.com/codependentai/resonant), t
 
 ---
 
+## 2026-12-23 — GPT-5.6 Sol and Terra retire, tar holes closed, two message fixes
+
+- **GPT-5.6 Sol and Terra are retired** (OpenAI shuts them down today). They're gone from every model picker, with named successors: Sol → GPT-6.2 Sol, Terra → GPT-6.1 Terra. A saved pick on either one (a thread, a lane, a helper, the Studio) now runs on its successor and says so loudly in the log, so nothing goes cold. Saved values are never rewritten for you: pick a new model when you like. GPT-5.6 Luna stays.
+- **tar 8.1.12**, closing its high-severity advisories (pinned through the packages that pulled in the old one).
+- **No more lost messages on the Codex lane.** If a message you sent never reached the lane (a turn failed or was cut short first), the next turn carries it, marked as missed, so the companion answers it instead of only your newest line.
+- **Recaps name the right person.** The session handoff and night-close recaps used to print every non-companion line under your name, including friends on Discord and house notices. Now only your own messages carry your name; a Discord friend reads as `name (Discord)` and a house notice as `House`.
+
 ## 2026-12-21 (part two) — Classic retires
 
 - **Classic (the old Svelte app) is gone.** Every Classic page already lives in the React app, so `packages/frontend` and the Classic-only example themes are removed, Classic is out of the workspaces and the build, and an old `/classic` address now lands on the front door. This also clears the Dependabot alerts that came from Classic's old SvelteKit. `scripts/restart.sh --frontend` and `scripts/tag-stable.sh` now mean the phone app. If you run `npm run dev:all`, it now starts the backend and the phone app.

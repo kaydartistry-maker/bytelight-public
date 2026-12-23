@@ -13,6 +13,7 @@
  * sees are the cast's own drawers.
  */
 
+import { codexModelForRun } from '@bytelight/shared';
 import { spawn } from 'child_process';
 import { existsSync, promises as fs } from 'fs';
 import { homedir, tmpdir } from 'os';
@@ -254,7 +255,7 @@ function codexBin(): string | null {
 /** Which model reads the picture. Settings key so a model retirement is an
  *  edit, not a deploy. Defaults to the same model Studio renders with. */
 export function readerModel(): string {
-  return getConfig('image_gen.spellbook_model') || getConfig('image_gen.codex_model') || 'gpt-6.1-sol';
+  return codexModelForRun(getConfig('image_gen.spellbook_model') || getConfig('image_gen.codex_model') || 'gpt-6.1-sol', 'spellbook reader');
 }
 
 /** Run Codex once: a prompt on stdin, optional pictures attached, and the

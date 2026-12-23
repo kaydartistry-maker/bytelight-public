@@ -60,6 +60,7 @@ import { holdCodex, resetStampToMs, passCodexBrake, CODEX_DEFAULT_HOLD_MS } from
 import type { TurnAudience } from '../turn-audience.js';
 import { laneTagFor } from '../heartbeat/constants.js';
 import { selectOtherLaneReplies, nextOtherLaneMark, renderOtherLaneBlock, speakerName } from '../heartbeat/other-lane-net.js';
+import { renderHerMissedBlock, selectHerMissed } from './her-missed-net.js';
 
 const SOCKET_PATH = BYTELIGHT_CODEX_SOCKET;
 // BYTE-LIGHT ADAPTATION (was the fork's identity-prefixed temp dir name — upstream codex-daemon.ts:26):
@@ -1407,8 +1408,18 @@ export class InteractiveCodexRuntime implements AgentRuntime {
         );
     const otherLaneLead = otherLaneBlock ? `${otherLaneBlock}\n` : '';
 
+    // The missed-messages net (her-missed-net.ts): what the operator said
+    // since this lane last answered them that never reached the thread, because a turn
+    // failed first. Same exclusions as the other-lane net.
+    const herMissedLead = (guestAudience || intentionalRecycle)
+      ? ''
+      : renderHerMissedBlock(
+          selectHerMissed(input.messages, laneTagFor(this.id, this.options.laneKey)),
+          (() => { try { return getBytelightConfig().identity.user_name?.trim() || 'The operator'; } catch { return 'The operator'; } })(),
+        );
+
     const inputBlocks: Array<{ type: string; [key: string]: unknown }> = [
-      { type: 'text', text: orientationBlock + otherLaneLead + userContent + guestBanner, text_elements: [] },
+      { type: 'text', text: orientationBlock + otherLaneLead + herMissedLead + userContent + guestBanner, text_elements: [] },
     ];
     if (intentionalRecycle) {
       const historyContext = buildCodexRecoveryHistory(

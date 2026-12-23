@@ -18,9 +18,13 @@ import assert from 'node:assert/strict';
 import {
   MODELS,
   RETIRED_CODEX_IDS,
+  CODEX_SUCCESSORS,
+  codexModelForRun,
+  isCodexLaneProvider,
   OPENAI_FEATURED_MODELS,
   providerToRuntime,
   parseModelRef,
+  normalizeModelRef,
   unwrapModelRefForClaudeSdk,
   type ModelEntry,
   type ProviderId,
@@ -38,8 +42,6 @@ const EXPECTED_CODEX_IDS = [
   'gpt-6-astra',
   'gpt-6-sol',
   'gpt-6-luna',
-  'gpt-5.6-sol',
-  'gpt-5.6-terra',
   'gpt-5.6-luna',
 ] as const;
 
@@ -261,5 +263,46 @@ describe('model-manifest — safety belt still rejects Codex from Claude SDK bou
     const claudeRef = parseModelRef('claude/claude-sonnet-4-6');
     assert.ok(claudeRef);
     assert.equal(unwrapModelRefForClaudeSdk(claudeRef), 'claude-sonnet-4-6');
+  });
+});
+
+describe('model-manifest — GPT-5.6 Sol / Terra retirement (2026-12-23)', () => {
+  test('every retired Codex id has a successor that is on the shelf', () => {
+    for (const dead of ['gpt-5.6-sol', 'gpt-5.6-terra']) {
+      assert.ok(RETIRED_CODEX_IDS.includes(dead), `${dead} should be retired`);
+      const next = CODEX_SUCCESSORS[dead];
+      assert.ok(next, `${dead} needs a successor`);
+      assert.ok(MODELS.some((m) => m.provider === 'openai-codex' && m.id === next), `${next} must be a live Codex row`);
+      assert.ok(MODELS.some((m) => m.provider === 'codex-cli' && m.id === next), `${next} must be a live Codex CLI row`);
+    }
+  });
+
+  test('codexModelForRun swaps the retired picks and leaves the rest', () => {
+    const warn = console.warn;
+    const said: string[] = [];
+    console.warn = (msg: string) => { said.push(msg); };
+    try {
+      assert.equal(codexModelForRun('gpt-5.6-sol', 'test'), 'gpt-6.2-sol');
+      assert.equal(codexModelForRun('gpt-5.6-terra', 'test'), 'gpt-6.1-terra');
+      assert.equal(codexModelForRun('gpt-5.6-luna', 'test'), 'gpt-5.6-luna');
+      assert.equal(codexModelForRun('gpt-6.1-sol', 'test'), 'gpt-6.1-sol');
+    } finally {
+      console.warn = warn;
+    }
+    assert.equal(said.length, 2, 'one loud warning per swap, none otherwise');
+    assert.match(said[0], /gpt-5\.6-sol.*gpt-6\.2-sol/);
+  });
+
+  test('a bare retired id still lands on the Codex lane, on its successor', () => {
+    assert.equal(normalizeModelRef('gpt-5.6-sol').canonical, 'openai-codex/gpt-6.2-sol');
+    assert.equal(normalizeModelRef('gpt-5.6-terra').canonical, 'openai-codex/gpt-6.1-terra');
+  });
+
+  test('the own-key OpenAI API is not a Codex lane, and keeps its 5.6 labels', () => {
+    assert.equal(isCodexLaneProvider('openai'), false);
+    assert.ok(isCodexLaneProvider('codex-cli') && isCodexLaneProvider('openai-codex') && isCodexLaneProvider('codex'));
+    for (const id of ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna']) {
+      assert.ok(Object.prototype.hasOwnProperty.call(OPENAI_FEATURED_MODELS, id), `${id} stays featured on the API`);
+    }
   });
 });

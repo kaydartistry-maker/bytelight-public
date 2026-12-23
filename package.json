@@ -27,6 +27,7 @@
     "typescript": "^5.9.3"
   },
   "overrides": {
+    "tar": "^8.1.12",
     "undici": "^6.24.0",
     "cookie": "^0.7.0",
     "react": "19.2.7",

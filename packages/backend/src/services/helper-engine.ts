@@ -15,6 +15,7 @@
  *   <id>     any configured API provider through the router (openrouter, groq,
  *            xai, openai, ollama, anthropic)
  */
+import { codexModelForRun } from '@bytelight/shared';
 import { resolveCompanionConfig } from './companion-resolver.js';
 import { getLocalBrainId } from './local-brain.js';
 
@@ -64,7 +65,11 @@ export function resolveHelperEngine(
   house: () => { provider: string; model: string } = houseEngine,
 ): HelperEngine {
   const p = overrideProvider?.trim();
-  if (p) return { provider: p, model: overrideModel?.trim() || overrideModelDefault(p), source: 'override' };
+  if (p) {
+    const model = overrideModel?.trim() || overrideModelDefault(p);
+    // A saved Codex pick OpenAI has retired runs on its successor, loudly.
+    return { provider: p, model: p === 'codex' ? codexModelForRun(model, 'helper override') : model, source: 'override' };
+  }
   const h = house();
   return { ...helperEngineForHouse(h.provider, h.model), source: 'house' };
 }

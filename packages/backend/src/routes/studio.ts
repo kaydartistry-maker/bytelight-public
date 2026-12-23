@@ -2,6 +2,7 @@
 // Studio routes — the authed data surface behind the Studio app.
 // Covers: image-gen settings, reference drawers, and gallery.
 
+import { codexModelForRun } from '@bytelight/shared';
 import { Router } from 'express';
 import multer from 'multer';
 import { basename, join } from 'path';
@@ -895,7 +896,7 @@ router.post('/studio/enhance', async (req, res) => {
       return;
     }
 
-    const model = codexModel || getDbConfig('image_gen.enhance_model') || 'gpt-6-luna';
+    const model = codexModelForRun(codexModel || getDbConfig('image_gen.enhance_model') || 'gpt-6-luna', 'studio enhance');
     if (soundRoom !== undefined && !isSoundEnhanceRoom(soundRoom)) {
       res.status(400).json({ error: 'The wand works in Song, Music, Effects and Video.' });
       return;

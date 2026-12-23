@@ -255,16 +255,14 @@ describe('buildCodexCatalogEntries — Codex catalog exposure', () => {
   const entries = buildCodexCatalogEntries();
   const ids = entries.map((m) => m.id).sort();
 
-  test('returns the Codex catalog (10 live entries at pi-ai 1.8.0)', () => {
-    assert.equal(entries.length, 10, `expected 10 Codex catalog rows, got ${entries.length}`);
+  test('returns the Codex catalog (8 live entries at pi-ai 1.8.0, minus the retired 5.6 Sol / Terra)', () => {
+    assert.equal(entries.length, 8, `expected 8 Codex catalog rows, got ${entries.length}`);
   });
 
   test('contains every expected Codex model id', () => {
     // Sorted (ids is `.sort()`ed above) — mirrors pi-ai 1.8.0's Codex provider list.
     assert.deepEqual(ids, [
       'gpt-5.6-luna',
-      'gpt-5.6-sol',
-      'gpt-5.6-terra',
       'gpt-6-astra',
       'gpt-6-luna',
       'gpt-6-sol',

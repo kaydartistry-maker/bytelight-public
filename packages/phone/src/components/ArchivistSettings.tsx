@@ -11,7 +11,7 @@ import { modelHint } from './archivist-status';
 // spends, so the placeholder model is listed alongside rather than buried.
 const PROVIDERS = [
   { id: 'sdk', label: 'Claude — your Claude plan login', model: 'haiku' },
-  { id: 'codex', label: 'Codex — ChatGPT subscription', model: 'gpt-5.6-sol' },
+  { id: 'codex', label: 'Codex — ChatGPT subscription', model: 'gpt-6.2-sol' },
   { id: 'antigravity', label: 'Gemini — Antigravity sign-in', model: 'gemini-4-neon-high' },
   { id: 'anthropic', label: 'Anthropic — API key, metered', model: 'claude-haiku-4-5-20251001' },
   { id: 'groq', label: 'Groq — API key, metered', model: 'llama-3.3-70b-versatile' },

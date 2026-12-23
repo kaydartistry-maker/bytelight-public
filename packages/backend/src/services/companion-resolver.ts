@@ -21,7 +21,9 @@
  */
 
 import {
+  codexModelForRun,
   coerceEffortForProvider,
+  isCodexLaneProvider,
   normalizeModelRef,
   type ProviderId,
   type ThinkingEffort,
@@ -128,6 +130,15 @@ type RowLookup = (key: {
 }) => CompanionSettingsRow | null | undefined;
 
 /**
+ * A saved Codex pick that OpenAI has retired (GPT-5.6 Sol / Terra, 2026-12-23)
+ * runs on its successor with a loud warning instead of failing the turn. Other
+ * providers, the own-key OpenAI API included, pass through untouched.
+ */
+function liveModel(provider: string, model: string, where: string): string {
+  return isCodexLaneProvider(provider) ? codexModelForRun(model, where) : model;
+}
+
+/**
  * Pure resolution over a lookup chain. Scope beats id: every id is tried at
  * thread scope before any id at companion scope, so a thread override set
  * for the whole brain (the chat pill's "Both") still wins over one boy's
@@ -158,7 +169,7 @@ export function resolveFromChain(
       if (row) {
         return {
           provider: row.provider_id as ProviderId,
-          model: row.model_id,
+          model: liveModel(row.provider_id, row.model_id, `${scope} setting for ${id} (${tier})`),
           effort: coerceEffortForProvider(row.provider_id as ProviderId, row.thinking_effort ?? 'auto'),
           source: scope,
           matchedCompanionId: id,
@@ -173,7 +184,7 @@ export function resolveFromChain(
   const fb = fallback(tier);
   return {
     provider: fb.provider,
-    model: fb.model,
+    model: liveModel(fb.provider, fb.model, `house config (${tier})`),
     effort: coerceEffortForProvider(fb.provider, 'auto'),
     source: 'system',
   };
