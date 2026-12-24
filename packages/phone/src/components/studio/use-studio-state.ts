@@ -6,6 +6,7 @@ import { DRAW_CANVAS_BACKGROUND_BY_THEME, ANTIGRAVITY_DEFAULT_MODEL, OPENART_MOD
 import { galleryItemToImage } from './gallery-utils';
 import { saveHref } from '../../lib/download';
 import { createSingleFlight } from '../../lib/single-flight';
+import { nextJobPollDelay } from './job-poll';
 import type { ViewMode, Backend, AspectRatioValue, DrawTool, GeneratedImage, StudioFolder, RefDrawer, UseStudioStateParams } from './types';
 import { MAX_ONE_OFF_REFS, oneOffUploadError, parseOneOffRef, type OneOffRef } from './one-off-refs';
 import { openartKey, parseOpenArtKey } from './openart';
@@ -170,6 +171,8 @@ export function useStudioState({
     let alive = true;
     let timer: number | undefined;
     const check = async () => {
+      let ok = false;
+      let activeCount = 0;
       try {
         const r = await apiFetch('/api/studio/jobs');
         if (!r.ok || !alive) return;
@@ -220,15 +223,15 @@ export function useStudioState({
         // Preview lands on the newest finished image — on remount the sweep
         // recovers several at once and the oldest must not win the last write.
         if (completedNew.length > 0) setCurrentImage(completedNew[0]);
-
-        // Continue polling if there are active jobs
-        if (active.length > 0) {
-          timer = window.setTimeout(check, 500);
-        } else {
-          // Slower poll when idle to catch new jobs
-          timer = window.setTimeout(check, 2000);
-        }
-      } catch { /* the global tray will retry too */ }
+        ok = true;
+        activeCount = active.length;
+      } catch { /* asked again below, just slower */ }
+      finally {
+        // Always ask again while Studio is open: quick while a job runs,
+        // slower when idle, slowest after a failed ask (it used to stop here
+        // for good, and the spinner stuck until Studio was reopened).
+        if (alive) timer = window.setTimeout(check, nextJobPollDelay({ ok, activeCount }));
+      }
     };
     void check();
     return () => { alive = false; if (timer) window.clearTimeout(timer); };
