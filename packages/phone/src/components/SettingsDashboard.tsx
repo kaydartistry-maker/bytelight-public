@@ -59,7 +59,7 @@ import { ClosetCard } from "./ClosetCard";
 import { makeLogo } from "../lib/nameplate";
 import { MovingWallpaperRow } from "./MovingWallpaperRow";
 import { SettingsGroup } from "./SettingsGroup";
-import { apiFetch } from "../bytelight";
+import { apiFetch, getProfiles, loadProfiles, saveProfiles, useProfiles } from "../bytelight";
 import { subscribeWebPush, unsubscribeWebPush, sendTestPush, webPushSupported } from "../bytelight/push";
 
 // Determine if a hex color is near-white (needs black foreground for contrast)
@@ -100,6 +100,35 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
+  // The owner's face has one home: the speaker profile 'user' (what every chat and
+  // room draws, and what their own contact card edits). The old Settings copy
+  // (appSettings.userAvatar) is only read when no profile photo exists.
+  const profiles = useProfiles();
+  const myFace = profiles?.user?.image || appSettings.userAvatar;
+  const [faceError, setFaceError] = useState<string | null>(null);
+  const saveMyFace = async (dataUrl: string | null) => {
+    setFaceError(null);
+    try {
+      let image: string | null = null;
+      if (dataUrl) {
+        const blob = await (await fetch(dataUrl)).blob();
+        const ext = blob.type === "image/png" ? "png" : "webp";
+        const fd = new FormData();
+        fd.append("file", new File([blob], `photo.${ext}`, { type: blob.type || "image/webp" }));
+        const up = await apiFetch("/api/files", { method: "POST", body: fd });
+        const meta = await up.json().catch(() => null);
+        if (!up.ok || typeof meta?.url !== "string") throw new Error(meta?.error || `Upload failed (${up.status})`);
+        image = meta.url;
+      }
+      // Their name and emoji ride along unchanged; never send blanks over them.
+      const mine = getProfiles()?.user ?? (await loadProfiles())?.user;
+      if (!mine) throw new Error("Could not read your profile");
+      if (!(await saveProfiles({ user: { ...mine, image } }))) throw new Error("Save failed");
+      if (appSettings.userAvatar) onSettingsChange({ userAvatar: undefined });
+    } catch (e) {
+      setFaceError(e instanceof Error ? e.message : "Your photo could not be saved");
+    }
+  };
   const activeTheme = activeThemeFor(theme);
   const colors = activeTheme[theme.mode];
 
@@ -293,8 +322,8 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
     if (cropTarget === "avatar") {
       // Downscale after the crop so the synced settings blob stays light.
       downscaleAvatar(imageUrl)
-        .then((a) => onSettingsChange({ userAvatar: a }))
-        .catch(() => onSettingsChange({ userAvatar: imageUrl }));
+        .then((a) => saveMyFace(a))
+        .catch(() => saveMyFace(imageUrl));
     } else if (cropTarget === "single") {
       onThemeChange({ wallpaper: imageUrl });
     } else if (cropTarget === "lockscreen") {
@@ -1210,6 +1239,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                     <h3 className={cn("micro-label", colors.accentText)}>
                       Your Avatar
                     </h3>
+                    {faceError && <p className={cn("text-xs", colors.textMain)} role="alert">{faceError}</p>}
                     <div className="flex items-center gap-4">
                       <div
                         className="w-14 h-14 rounded-full overflow-hidden border-2 flex items-center justify-center shrink-0"
@@ -1218,8 +1248,8 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                           background: "rgba(127,127,127,0.15)",
                         }}
                       >
-                        {appSettings.userAvatar ? (
-                          <img src={appSettings.userAvatar} alt="Your avatar" className="w-full h-full object-cover" />
+                        {myFace ? (
+                          <img src={myFace} alt="Your avatar" className="w-full h-full object-cover" />
                         ) : (
                           <UserRound size={24} className="opacity-50" />
                         )}
@@ -1236,9 +1266,9 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                             <Upload size={12} strokeWidth={2} />
                             Upload
                           </button>
-                          {appSettings.userAvatar && (
+                          {myFace && (
                             <button
-                              onClick={() => onSettingsChange({ userAvatar: undefined })}
+                              onClick={() => { void saveMyFace(null); }}
                               className={cn(
                                 "flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-bold uppercase tracking-widest opacity-70",
                                 colors.panelBg, colors.panelBorder, colors.textMain, "hover:opacity-100",
