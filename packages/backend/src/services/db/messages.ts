@@ -164,6 +164,37 @@ export function getMessages(params: {
   return messages.reverse(); // Return in chronological order
 }
 
+/**
+ * At boot, nothing can still be drawing a chat picture: the render runs inside
+ * the process that just stopped. Any "generating…" placeholder left from a
+ * render a restart cut off would otherwise spin forever, so remove it and say
+ * once per thread what the failure path already says. Runs before clients
+ * connect, so there is nothing to broadcast. Returns how many were cleared.
+ */
+export function sweepStalePendingImages(nowIso: string = new Date().toISOString()): number {
+  const db = getDb();
+  const stale = db.prepare(
+    `SELECT id, thread_id FROM messages
+     WHERE deleted_at IS NULL AND json_extract(metadata, '$.source') = 'image_gen_pending'`,
+  ).all() as Array<{ id: string; thread_id: string }>;
+  if (!stale.length) return 0;
+  const threads = new Set<string>();
+  for (const row of stale) {
+    softDeleteMessage(row.id, nowIso);
+    threads.add(row.thread_id);
+  }
+  for (const threadId of threads) {
+    createMessage({
+      id: crypto.randomUUID(),
+      threadId,
+      role: 'system',
+      content: "🖼️ Image generation didn't finish: the house restarted before it was done.",
+      createdAt: nowIso,
+    });
+  }
+  return stale.length;
+}
+
 /** Get messages surrounding a specific message (N before + the message + N after). */
 export function getMessageContext(messageId: string, windowSize: number = 2): Message[] {
   const target = getDb().prepare('SELECT thread_id, sequence FROM messages WHERE id = ?').get(messageId) as { thread_id: string; sequence: number } | undefined;

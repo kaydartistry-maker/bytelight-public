@@ -12,7 +12,7 @@ import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { existsSync, mkdirSync } from 'fs';
 import { loadConfig, getBytelightConfig, PROJECT_ROOT } from './config.js';
-import { initDb, deleteExpiredSessions } from './services/db.js';
+import { initDb, deleteExpiredSessions, sweepStalePendingImages } from './services/db.js';
 import { seedDefaultBlocks, ensureCompanionBlocks, ensureHumanBlock } from './services/memory-blocks.js';
 import { getSecret, sealPlainSecrets } from './services/secrets.js';
 import { loadVectorCache } from './services/vector-cache.js';
@@ -76,6 +76,13 @@ if (!existsSync(filesDir)) {
 console.log('Initializing database...');
 const db = initDb(DB_PATH);
 deleteExpiredSessions();
+// A chat picture a restart cut off leaves a "generating…" bubble forever.
+try {
+  const swept = sweepStalePendingImages();
+  if (swept) console.log(`[image-gen] Cleared ${swept} unfinished picture placeholder(s) from before the restart`);
+} catch (err) {
+  console.warn('[image-gen] Could not clear unfinished picture placeholders:', err);
+}
 // Keys at rest (services/secret-box.ts): any stored key still in plain text,
 // from before this existed or from a restore, is sealed under the key file.
 // Idempotent: a sealed row is left alone, so every start after the first
