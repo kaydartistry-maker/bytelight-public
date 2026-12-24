@@ -205,9 +205,11 @@ export function CcOverview({ themeConfig, themeMode }: CcSubPageProps) {
           </button>
         </div>
         {showCd && (
-          <div className="flex gap-2 mb-2">
-            <input className={cn(input, 'flex-1')} placeholder="Title" value={cdTitle} onChange={(e) => setCdTitle(e.target.value)} />
-            <input className={input} type="date" value={cdDate} onChange={(e) => setCdDate(e.target.value)} />
+          // The title gets its own line; the date and Add share the next. A date
+          // box won't shrink, so on one line it pushed the whole page sideways.
+          <div className="flex flex-wrap gap-2 mb-2">
+            <input className={cn(input, 'w-full')} placeholder="Title" value={cdTitle} onChange={(e) => setCdTitle(e.target.value)} />
+            <input className={cn(input, 'min-w-0 flex-1')} type="date" value={cdDate} onChange={(e) => setCdDate(e.target.value)} />
             <button onClick={addCountdown} className="rounded-lg px-3 text-xs font-semibold bytelight-on-accent" style={{ background: colors.accent }}>
               Add
             </button>

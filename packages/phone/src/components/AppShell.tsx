@@ -66,7 +66,7 @@ export function AppShell({ title, icon: Icon, onClose, themeConfig, themeMode, h
       {/* The audiobook keeps reading app-wide; its bar takes its own row here,
           under the header, so it never covers the app's own controls. */}
       <NookNowPlaying hidden={hideNowPlaying} className={cn('shrink-0 px-3 pb-2', colors.pageBg)} />
-      <div className={cn('bytelight-app-body min-h-0 flex-1 overflow-y-auto scrollbar-hide px-4 py-4', bodyClassName)}>{children}</div>
+      <div className={cn('bytelight-app-body min-h-0 flex-1 overflow-y-auto overflow-x-hidden scrollbar-hide px-4 py-4', bodyClassName)}>{children}</div>
     </motion.div>
   );
 }

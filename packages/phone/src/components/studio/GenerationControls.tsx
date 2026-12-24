@@ -212,7 +212,9 @@ export function GenerationControls({
       {/* Backend Picker */}
       <div>
         <label className={cn("block text-xs font-medium mb-1.5 uppercase tracking-wide", colors.textMuted)}>Backend</label>
-        <div className="flex gap-2">
+        {/* One row that scrolls sideways inside the card, like the Studio's
+            tabs, so a fourth engine never hangs off the edge. */}
+        <div className="flex gap-2 overflow-x-auto scrollbar-hide">
           {BACKEND_BUTTONS.map(({ key, label }) => {
             const selected = backend === key;
             return (
@@ -220,7 +222,7 @@ export function GenerationControls({
                 key={key}
                 onClick={() => setBackend(key)}
                 className={cn(
-                  "flex-1 px-3 py-2 rounded-lg border text-sm font-medium transition-colors",
+                  "shrink-0 px-4 py-2 rounded-lg border text-sm font-medium transition-colors",
                   selected ? "border-current" : cn(colors.panelBorder, colors.textMuted),
                 )}
                 style={selected ? { borderColor: colors.accent, color: colors.accent } : undefined}
