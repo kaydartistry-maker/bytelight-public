@@ -164,6 +164,25 @@ BEFORE EVERY WAKE — NON-NEGOTIABLE:
 type WakePrompts = Record<string, string>;
 
 // Exported for registration tests (orchestrator.default-tasks.test.ts).
+/**
+ * The 60-second tick, one step at a time. A step that throws (a busy or
+ * locked database, a config read) is logged and the next step still runs.
+ * The tick itself never rejects: an unhandled rejection exits the whole
+ * house (server.ts), which would take every running Studio job with it.
+ */
+export async function runTickSteps(
+  steps: Array<[string, () => unknown]>,
+  log: (message: string) => void,
+): Promise<void> {
+  for (const [name, step] of steps) {
+    try {
+      await step();
+    } catch (err) {
+      log(`Tick step "${name}" failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+}
+
 export function getDefaultWakePrompts(userName: string): WakePrompts {
   // The loopback internal port (internal-server.ts), where /api/internal lives.
   let internalDoor = 'http://127.0.0.1:3012';
@@ -697,11 +716,13 @@ export class Orchestrator {
     }
 
     // --- Timer + Trigger polling (every 60 seconds) ---
-    this.timerInterval = setInterval(async () => {
-      await this.checkTimers();
-      await this.checkTriggers();
-      await this.checkIntentions();
-      this.tickFamiliarHouse();
+    this.timerInterval = setInterval(() => {
+      void runTickSteps([
+        ['timers', () => this.checkTimers()],
+        ['triggers', () => this.checkTriggers()],
+        ['intentions', () => this.checkIntentions()],
+        ['familiar house', () => this.tickFamiliarHouse()],
+      ], olog);
     }, 60 * 1000);
 
     olog('All schedules registered');
