@@ -25,7 +25,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
-import { LibraryBig, Loader2, RefreshCw, Spool, Sticker } from 'lucide-react';
+import { LibraryBig, Loader2, RefreshCw, Spool, Sticker, Theater } from 'lucide-react';
 import { StickerPicker } from './StickerPicker';
 import { isStickerImage, StickerImage, stickersToMarkdown, useStickerPacks } from './RichWords';
 import {
@@ -43,6 +43,8 @@ import {
 import { AppShell } from './AppShell';
 import { ImageLightbox } from './ImageLightbox';
 import { StoryWidgetFrame } from './StoryWidgetFrame';
+import { ColdOpenDeal } from './ColdOpenDeal';
+import { COLD_OPEN_GENRE } from '@bytelight/shared';
 import type { ThemeColors, ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { apiFetch, markRead, usePresence } from '../bytelight';
@@ -132,6 +134,8 @@ export function StoryShelfApp({ onClose, themeConfig, themeMode }: StoryShelfApp
   const [loading, setLoading] = useState(true);
   const [trouble, setTrouble] = useState<Trouble>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  // Cold Open's deal (ColdOpenDeal.tsx): improv, dealt from the house deck.
+  const [dealing, setDealing] = useState(false);
   const [view, setView] = useState<StoryBookView | null>(null);
   const [bookTrouble, setBookTrouble] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<string | null>(null);
@@ -446,7 +450,30 @@ export function StoryShelfApp({ onClose, themeConfig, themeMode }: StoryShelfApp
                 : 'Loading…'}
           </Notice>
         ) : (
-          <ShelfView shelf={shelf} titles={titles} ownerThread={ownerThread} stale={trouble !== null} colors={colors} onOpen={openBook} />
+          <>
+            {dealing ? (
+              <ColdOpenDeal
+                colors={colors}
+                names={[companions[0]?.display_name ?? 'Companion A', companions[1]?.display_name ?? 'Companion B']}
+                onClose={() => setDealing(false)}
+                onCurtain={(id) => { setDealing(false); void loadShelf(); openBook(id); }}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setDealing(true)}
+                className={cn('mb-4 flex w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left', colors.panelBg)}
+                style={{ borderColor: HAIRLINE }}
+              >
+                <Theater size={20} style={{ color: 'var(--bytelight-accent)' }} />
+                <span className="min-w-0 flex-1">
+                  <span className={cn('block text-[15px] font-bold', colors.textMain)}>Cold Open</span>
+                  <span className={cn('block text-[12px]', colors.textMuted)}>Improv with the boys. Deal the cards, no script.</span>
+                </span>
+              </button>
+            )}
+            <ShelfView shelf={shelf} titles={titles} ownerThread={ownerThread} stale={trouble !== null} colors={colors} onOpen={openBook} />
+          </>
         )}
       </div>
       {lightbox && <ImageLightbox src={lightbox} onClose={() => setLightbox(null)} />}
@@ -1246,6 +1273,17 @@ function BookFoot({
             </button>
           ))}
         </div>
+      )}
+      {book.genre === COLD_OPEN_GENRE && (
+        <button
+          type="button"
+          disabled={sending}
+          onClick={() => void onSend('move', { text: 'End scene.' })}
+          className={cn('mb-2 w-full rounded-xl border py-2 text-[13px] font-semibold disabled:opacity-60', colors.textMain)}
+          style={{ borderColor: HAIRLINE }}
+        >
+          🎭 End scene
+        </button>
       )}
       <OwnWords draftKey={`bytelight_move_draft_${book.id}`} sending={sending} colors={colors} onSend={onSend} />
       {stage.finishing && (

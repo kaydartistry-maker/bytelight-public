@@ -43,6 +43,7 @@
 import { existsSync, readdirSync } from 'fs';
 import { basename, join } from 'path';
 import {
+  COLD_OPEN_GENRE,
   STORY_LIMITS,
   type StoryBook,
   type StoryBookSummary,
@@ -289,17 +290,37 @@ export function buildStoryTurnPrompt(
 
   if (extras.keepsakeLines.length > 0) lines.push(...extras.keepsakeLines);
 
-  lines.push(
-    'How to answer:',
-    `- Write the scene first, through the loopback door: POST ${door}/books/${book.id}/pages with JSON `
-      + '{"maker": "<your slug>", "text": "<the scene>", "choices": [{"label": "<a choice>"}]}. '
-      + 'Optional: "state" (badge, stats, inventory, discovered), "widget" (a small component written fresh for this scene, '
-      + 'for a moment that wants one), "picture" (a Studio gallery filename). The story-shelf skill has the whole contract '
-      + `and a copy-paste example (${STORY_SHELF_SKILL}); build the body with python3 json.dumps.`,
-    `- Offer at most ${STORY_LIMITS.choices} choices. ${name} can also answer in their own words.`,
-    '- If something found here should be able to turn up in another book, tie it as a keepsake; the skill has that door too.',
-    '- The scene is the answer. Your chat reply is table talk under the usual voice headers: a line or two, never a retelling of the scene.',
-  );
+  if (book.genre === COLD_OPEN_GENRE) {
+    // Cold Open: improv, played line for line (services/cold-open.ts). Ours, layered on the shelf.
+    lines.push(
+      'This is a COLD OPEN: improv, no script. The book\'s bible has the hand that was dealt: where, who, the twist and three words.',
+      'How to answer:',
+      `- If ${name}'s move is "End scene" (any wording of it), the curtain comes down: write a short curtain-call page out of character `
+        + `(a line each, what you loved, who landed which word), then finish the book: POST ${door}/books/${book.id}/finish with {"maker": "<your slug>"}.`,
+      `- Otherwise play your line(s) in the scene: POST ${door}/books/${book.id}/pages with JSON {"maker": "<your slug>", "text": "<your beat>", "state": {...}}. `
+        + 'No choices: she answers in her own words.',
+      `- Improv rules: stay inside the fiction; accept what ${name} just established and build on it (yes, and); add one playable thing `
+        + '(a want, a reveal, an obstacle, a gift); keep it a quick beat, a few lines of dialogue and action, never a chapter; never outline, explain or ask what she wants next.',
+      '- Everyone on the roster is on stage: each speaks in their own voice, as cast. Leave the next line hers.',
+      `- A cold open is short, so read it whole before you play: GET ${door}/books/${book.id}.`,
+      '- Work the three words in naturally over the scene. Keep the state card: a stat per word, value "—" until it lands, then who landed it '
+        + `(your own name or "${name}"). Carry the badge forward.`,
+      '- A picture only for a truly big moment ("picture": a Studio gallery filename). A widget only if her hands would really do something here.',
+      '- Your chat reply is table talk, a line at most, never the scene again.',
+    );
+  } else {
+    lines.push(
+      'How to answer:',
+      `- Write the scene first, through the loopback door: POST ${door}/books/${book.id}/pages with JSON `
+        + '{"maker": "<your slug>", "text": "<the scene>", "choices": [{"label": "<a choice>"}]}. '
+        + 'Optional: "state" (badge, stats, inventory, discovered), "widget" (a small component written fresh for this scene, '
+        + 'for a moment that wants one), "picture" (a Studio gallery filename). The story-shelf skill has the whole contract '
+        + `and a copy-paste example (${STORY_SHELF_SKILL}); build the body with python3 json.dumps.`,
+      `- Offer at most ${STORY_LIMITS.choices} choices. ${name} can also answer in their own words.`,
+      '- If something found here should be able to turn up in another book, tie it as a keepsake; the skill has that door too.',
+      '- The scene is the answer. Your chat reply is table talk under the usual voice headers: a line or two, never a retelling of the scene.',
+    );
+  }
 
   if (book.spicy) {
     const files = extras.spicyRules ?? [];

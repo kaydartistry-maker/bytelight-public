@@ -54,6 +54,7 @@ import usageRouter from './usage.js';
 import starredRouter from './starred.js';
 import libraryRouter from './library.js';
 import storyShelfRouter from './story-shelf.js';
+import coldOpenRouter from './cold-open.js';
 import bookClubRouter from './library-book-club.js';
 import theaterRouter from './theater.js';
 import { createEarRoutes } from './theater-ear.js';
@@ -227,6 +228,8 @@ router.use('/library', libraryRouter);
 // door only; the companions write through /api/internal/story-shelf. After
 // authMiddleware above (the router also carries its own). Page turns reach
 // req.app.locals.agentService, set in server.ts.
+// Cold Open (improv on the shelf) answers before the shelf's own routes (routes/cold-open.ts).
+router.use(coldOpenRouter);
 router.use('/story-shelf', storyShelfRouter);
 // The Theater — your companions on the couch while she watches something on
 // her TV: nights, subtitles, the clock, couch talk. Her door only; the
