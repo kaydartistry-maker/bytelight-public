@@ -1,17 +1,19 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
- * Cold Open: improv on the Story Shelf. Deal four cards (where, who, the
- * twist, three words), keep the ones you like, redeal the rest, and the curtain
- * goes up with no script. The deck is the house's own, written for this house.
+ * On Set: improv with the companions, dealt as a call sheet. Four lines
+ * (location, cast, the director's note, three props), recast any you don't
+ * like, call Action, and play it with no script. The deck is the house's own,
+ * written for this house.
  *
- * A cold-open book is an ordinary Story Shelf book whose genre is
- * COLD_OPEN_GENRE: the shelf, its pages and its moves work as they always do,
- * and the page turn plays by improv rules instead (services/story-shelf.ts).
+ * A take is an ordinary Story Shelf book whose genre is COLD_OPEN_GENRE: the
+ * pages, moves, pictures and the knock all work as they always do, the page
+ * turn plays by improv rules (services/story-shelf.ts), and the phone keeps
+ * takes in their own room in the Library (On Set), off the Story Shelf.
  * In the cast cards, {A} and {B} are the two companions on stage.
  */
 
-export const COLD_OPEN_GENRE = 'cold open';
-export const COLD_OPEN_NAME = 'Cold Open';
+export const COLD_OPEN_GENRE = 'on set';
+export const COLD_OPEN_NAME = 'On Set';
 export const COLD_OPEN_WORD_COUNT = 3;
 
 export type ColdOpenCard = 'where' | 'who' | 'twist' | 'words';
@@ -24,10 +26,10 @@ export interface ColdOpenHand {
 }
 
 export const COLD_OPEN_LABELS: Record<ColdOpenCard, string> = {
-  where: 'Where',
-  who: 'Who',
-  twist: 'The twist',
-  words: 'Three words',
+  where: 'Location',
+  who: 'Cast',
+  twist: "Director's note",
+  words: 'Props',
 };
 
 export const COLD_OPEN_WHERE: readonly string[] = [

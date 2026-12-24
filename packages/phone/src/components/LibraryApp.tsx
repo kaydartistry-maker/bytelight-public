@@ -13,6 +13,7 @@ import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useStat
 import { Library, Search, Loader2, Plus, X, ChevronLeft, ChevronRight, List, MessageCircleHeart, Bookmark, Headphones, Play, Pause, SkipBack, SkipForward, ChevronUp, Trash2, MoreHorizontal, Upload, Highlighter } from 'lucide-react';
 import { AppShell } from './AppShell';
 import { ThemeConfig } from '../lib/theme';
+import { COLD_OPEN_GENRE } from '@bytelight/shared';
 import { cn } from '../lib/utils';
 import { apiFetch, sendUserMessageToThread, useThreads, useRoutingThreadId, useActiveThreadId } from '../bytelight';
 import { getOwnerAvatar, useHouseRoster } from '../lib/house';
@@ -45,6 +46,21 @@ const StoryShelfRoom = lazy(async () => {
   return { default: StoryShelfRoom };
 });
 
+// On Set (OnSetApp.tsx): improv takes, a room of its own. Lazy for the same
+// reasons as the Story Shelf, and inside the same bubble settings, because a
+// take is played in the Story Shelf's reader.
+const OnSetRoom = lazy(async () => {
+  const [{ OnSetApp }, { RoomBubbleContext }] = await Promise.all([import('./OnSetApp'), import('./RoomBubble')]);
+  function OnSetRoom({ bubbles, onClose, themeConfig, themeMode, openTakeId }: { bubbles: RoomBubbleSettings; onClose: () => void; themeConfig: ThemeConfig; themeMode: 'light' | 'dark'; openTakeId: string | null }) {
+    return (
+      <RoomBubbleContext.Provider value={bubbles}>
+        <OnSetApp onClose={onClose} themeConfig={themeConfig} themeMode={themeMode} openTakeId={openTakeId} />
+      </RoomBubbleContext.Provider>
+    );
+  }
+  return { default: OnSetRoom };
+});
+
 interface LibraryAppProps {
   onClose: () => void;
   themeConfig: ThemeConfig;
@@ -54,7 +70,7 @@ interface LibraryAppProps {
 interface Progress { chapter: number; fraction: number; updatedAt: string }
 type ShelfName = 'reading' | 'tbr' | 'finished' | 'dnf';
 interface ShelfBook { id: number; title: string; authors: string[]; cover: string | null; chapterCount: number; addedAt: string; progress: Progress | null; shelf?: ShelfName; favorite?: boolean; spineColor?: string | null; source?: 'kindle'; review?: BookReview; openToCompanions?: boolean; companionPlaces?: Record<string, { chapter: number; updatedAt: string }> }
-type ShelfFilter = ShelfName | 'favorites' | 'stories';
+type ShelfFilter = ShelfName | 'favorites' | 'stories' | 'onset';
 const SHELVES: Array<{ id: ShelfFilter; label: string; emoji: string }> = [
   { id: 'reading', label: 'Reading', emoji: '📖' },
   { id: 'tbr', label: 'To Be Read', emoji: '📋' },
@@ -62,9 +78,10 @@ const SHELVES: Array<{ id: ShelfFilter; label: string; emoji: string }> = [
   { id: 'dnf', label: 'DNF', emoji: '🚫' },
   { id: 'favorites', label: 'Favorites', emoji: '⭐' },
   { id: 'stories', label: 'Story Shelf', emoji: '🔷' },
+  { id: 'onset', label: 'On Set', emoji: '🎬' },
 ];
 const shelfOf = (b: ShelfBook): ShelfName => b.shelf ?? (b.progress ? 'reading' : 'tbr');
-const onShelf = (b: ShelfBook, f: ShelfFilter) => (f === 'stories' ? false : f === 'favorites' ? b.favorite === true : shelfOf(b) === f);
+const onShelf = (b: ShelfBook, f: ShelfFilter) => (f === 'stories' || f === 'onset' ? false : f === 'favorites' ? b.favorite === true : shelfOf(b) === f);
 interface CatalogBook { id: number; title: string; authors: string[]; cover: string | null; languages: string[]; downloads: number }
 interface BookInfo { id: number; title: string; authors: string[]; cover: string | null; chapters: Array<{ title: string; length: number }>; progress: Progress | null }
 interface Chapter { index: number; title: string; text: string; count: number; paragraphs?: string[]; segments?: Segment[] }
@@ -190,6 +207,8 @@ export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps)
   const [error, setError] = useState<string | null>(null);
 
   const [stories, setStories] = useState(false);
+  // On Set's room: false when closed, else the take to open (null for the call sheet).
+  const [onSet, setOnSet] = useState<false | { take: string | null }>(false);
   const [club, setClub] = useState(false);
   // The now-playing bar (anywhere on the phone) opens the Nook straight into
   // the playing book's reader, with the listening view up.
@@ -208,6 +227,7 @@ export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps)
   const [storyBooks, setStoryBooks] = useState<StorySpine[]>([]);
   // Back from the Story Shelf's own front page comes back to the Library.
   useBackHandler(stories, () => setStories(false));
+  useBackHandler(onSet !== false, () => setOnSet(false));
   const roomBubbles = useMemo<RoomBubbleSettings>(() => {
     const owner = getOwnerAvatar();
     return { themeConfig, themeMode, userAvatar: owner.url, userAvatarColor: owner.color };
@@ -278,9 +298,9 @@ export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps)
       const data = res.ok ? await res.json() : null;
       const list: unknown[] = Array.isArray(data?.books) ? data.books : [];
       setStoryBooks(list.flatMap((b) => {
-        const r = b as { id?: unknown; title?: unknown; spicy?: unknown; coverUrl?: unknown };
+        const r = b as { id?: unknown; title?: unknown; spicy?: unknown; coverUrl?: unknown; genre?: unknown };
         return typeof r.id === 'string' && typeof r.title === 'string'
-          ? [{ id: r.id, title: r.title, spicy: r.spicy === true, coverUrl: typeof r.coverUrl === 'string' && r.coverUrl ? r.coverUrl : null }]
+          ? [{ id: r.id, title: r.title, spicy: r.spicy === true, coverUrl: typeof r.coverUrl === 'string' && r.coverUrl ? r.coverUrl : null, take: r.genre === COLD_OPEN_GENRE }]
           : [];
       }));
     } catch {
@@ -289,7 +309,15 @@ export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps)
   }, []);
 
   // Coming back from the Story Shelf re-reads both, so a new story stands at once.
-  useEffect(() => { if (!stories) void loadShelf(); }, [loadShelf, stories]);
+  useEffect(() => { if (!stories && !onSet) void loadShelf(); }, [loadShelf, stories, onSet]);
+
+  if (onSet) {
+    return (
+      <Suspense fallback={null}>
+        <OnSetRoom bubbles={roomBubbles} onClose={() => setOnSet(false)} themeConfig={themeConfig} themeMode={themeMode} openTakeId={onSet.take} />
+      </Suspense>
+    );
+  }
 
   if (stories) {
     return (
@@ -404,6 +432,7 @@ export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps)
           onOpen={setReading}
           onFind={() => setTab('find')}
           onStories={() => setStories(true)}
+          onOnSet={(take) => setOnSet({ take: take ?? null })}
           onRemove={async (id) => {
             const card = shelf?.find((b) => b.id === id)?.source === 'kindle';
             if (!window.confirm(card ? 'Take this Kindle notebook off the shelf? Its highlights go with it (they stay in your Kindle app).' : 'Take this book off the shelf? Your bookmark goes with it.')) return;
@@ -447,13 +476,15 @@ export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps)
   );
 }
 
-function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onMove, onReviewed, themeConfig, themeMode }: {
+function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onOnSet, onRemove, onMove, onReviewed, themeConfig, themeMode }: {
   shelf: ShelfBook[] | null;
   /** The Story Shelf's books, standing on the bottom plank. */
   storyBooks: StorySpine[];
   onOpen: (id: number) => void;
   onFind: () => void;
   onStories: () => void;
+  /** On Set's room, optionally straight onto one take. */
+  onOnSet: (take?: string) => void;
   onRemove: (id: number) => void;
   onMove: (id: number, change: { shelf?: ShelfName; favorite?: boolean; openToCompanions?: boolean }) => void;
   onReviewed: (id: number, review: BookReview | null) => void;
@@ -488,10 +519,16 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onM
         <button onClick={onStories} className={cn('mt-2 block w-full text-xs font-semibold', colors.textMuted)}>
           🔷 Story Shelf
         </button>
+        <button onClick={() => onOnSet()} className={cn('mt-2 block w-full text-xs font-semibold', colors.textMuted)}>
+          🎬 On Set
+        </button>
       </div>
     );
   }
   const count = (f: ShelfFilter) => shelf.filter((b) => onShelf(b, f)).length;
+  // Takes (On Set) stand on their own plank, not with the Story Shelf's novels.
+  const novels = storyBooks.filter((b) => !b.take);
+  const takes = storyBooks.filter((b) => b.take);
   const menuBook = menuFor !== null ? shelf.find((b) => b.id === menuFor) ?? null : null;
   const openLabel = SHELVES.find((x) => x.id === filter);
   const books = filter ? shelf.filter((b) => onShelf(b, filter)) : [];
@@ -505,14 +542,18 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onM
             <Plank
               key={x.id}
               label={`${x.emoji} ${x.label}`}
-              count={x.id === 'stories' ? storyBooks.length : count(x.id)}
-              onOpenShelf={() => (x.id === 'stories' ? onStories() : setFilter(x.id))}
+              count={x.id === 'stories' ? novels.length : x.id === 'onset' ? takes.length : count(x.id)}
+              onOpenShelf={() => (x.id === 'stories' ? onStories() : x.id === 'onset' ? onOnSet() : setFilter(x.id))}
               themeConfig={themeConfig}
               themeMode={themeMode}
             >
               {x.id === 'stories'
-                ? storyBooks.map((st) => (
+                ? novels.map((st) => (
                     <BookSpine key={st.id} spineId={st.id} title={st.title} spicy={st.spicy} cover={st.coverUrl} onOpen={onStories} />
+                  ))
+                : x.id === 'onset'
+                ? takes.map((st) => (
+                    <BookSpine key={st.id} spineId={st.id} title={st.title.replace(/^On Set: /, '')} cover={st.coverUrl} onOpen={() => onOnSet(st.id)} />
                   ))
                 : shelf.filter((b) => onShelf(b, x.id)).map((b) => (
                     <BookSpine key={b.id} spineId={String(b.id)} title={b.title} favorite={b.favorite} color={b.spineColor} cover={b.cover} onOpen={() => onOpen(b.id)} />
@@ -659,7 +700,7 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onRemove, onM
 // from spineLook, its title from spineTitle, both in lib/story-shelf), drawn
 // smaller so a whole shelf fits on one plank.
 
-interface StorySpine { id: string; title: string; spicy: boolean; coverUrl: string | null }
+interface StorySpine { id: string; title: string; spicy: boolean; coverUrl: string | null; take?: boolean }
 
 const SPINE_SCALE = 0.6;
 const PLANK_LEDGE = 'color-mix(in oklch, oklch(0.72 0.11 62) 46%, var(--bytelight-border))';

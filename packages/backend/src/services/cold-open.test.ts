@@ -1,5 +1,5 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
-// Cold Open on the shelf: curtain up writes the stage directions, the first line is hers, and the page turn plays improv.
+// On Set: Action writes the slate, the first line is hers, and the page turn plays improv.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -34,18 +34,19 @@ test('a hand is checked before anything is shelved', () => {
   assert.deepEqual(readHand({ ...hand, words: ['Velvet', 'kazoo', 'iceberg'] }).words, ['velvet', 'kazoo', 'iceberg']);
 });
 
-test('curtain up shelves a cold open with the stage directions written, waiting on her first line', () => {
+test('Action makes a take with its slate written, waiting on her first line', () => {
   fresh();
   const book = curtainUp(hand);
   assert.equal(book.genre, COLD_OPEN_GENRE);
   assert.equal(book.createdBy, 'teacup');
-  assert.match(book.title, /^Cold Open: A lighthouse at midnight$/);
+  assert.match(book.title, /^On Set: A lighthouse at midnight$/);
   assert.match(book.bible, /Teacup is a sailor; Lantern is the storm/);
   assert.doesNotMatch(book.bible, /Kettle/);
   assert.equal(book.pages.length, 1);
   const stage = book.pages[0];
   assert.equal(stage.kind, 'scene');
-  assert.match(stage.text, /\*Lights up\.\*/);
+  assert.match(stage.text, /\*Rolling\. Speed\. Action\.\*/);
+  assert.match(stage.text, /\*\*Props:\*\* velvet/);
   assert.match(stage.text, /velvet · kazoo · iceberg/);
   assert.deepEqual(stage.state?.stats, [{ label: 'velvet', value: '—' }, { label: 'kazoo', value: '—' }, { label: 'iceberg', value: '—' }]);
   assert.deepEqual(stage.choices, []);
@@ -54,19 +55,20 @@ test('curtain up shelves a cold open with the stage directions written, waiting 
   assert.equal(moved.page.kind, 'move');
 });
 
-test('the page turn plays improv for a cold open, and stays a story for everything else', () => {
+test('the page turn plays improv for a take, and stays a story for everything else', () => {
   fresh();
   const book = curtainUp(hand);
-  const { book: withMove } = recordStoryMove(book.id, { text: 'End scene.' });
+  const { book: withMove } = recordStoryMove(book.id, { text: 'Cut!' });
   const extras = { ownerName: 'Robin', port: 3012, keepsakeLines: [] } as any;
   const improv = buildStoryTurnPrompt(withMove, { kind: 'move', retry: false }, extras);
-  assert.match(improv, /COLD OPEN: improv, no script/);
-  assert.match(improv, /End scene/);
+  assert.match(improv, /ON SET: improv, no script/);
+  assert.match(improv, /That's a wrap/);
+  assert.match(improv, /Cut/);
   assert.match(improv, new RegExp(`/books/${book.id}/finish`));
   assert.match(improv, /No choices/);
   assert.match(improv, /yes, and/);
   assert.doesNotMatch(improv, /Offer at most/);
   const story = buildStoryTurnPrompt({ ...withMove, genre: 'heist' }, { kind: 'move', retry: false }, extras);
   assert.match(story, /Offer at most/);
-  assert.doesNotMatch(story, /COLD OPEN/);
+  assert.doesNotMatch(story, /ON SET/);
 });

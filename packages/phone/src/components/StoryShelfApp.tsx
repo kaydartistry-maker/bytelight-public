@@ -25,7 +25,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
-import { LibraryBig, Loader2, RefreshCw, Spool, Sticker, Theater } from 'lucide-react';
+import { LibraryBig, Loader2, RefreshCw, Spool, Sticker } from 'lucide-react';
 import { StickerPicker } from './StickerPicker';
 import { isStickerImage, StickerImage, stickersToMarkdown, useStickerPacks } from './RichWords';
 import {
@@ -43,7 +43,6 @@ import {
 import { AppShell } from './AppShell';
 import { ImageLightbox } from './ImageLightbox';
 import { StoryWidgetFrame } from './StoryWidgetFrame';
-import { ColdOpenDeal } from './ColdOpenDeal';
 import { COLD_OPEN_GENRE } from '@bytelight/shared';
 import type { ThemeColors, ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
@@ -81,6 +80,10 @@ interface StoryShelfAppProps {
   onClose: () => void;
   themeConfig: ThemeConfig;
   themeMode: 'light' | 'dark';
+  /** On Set (OnSetApp.tsx) opens one take here: no shelf, and back closes. */
+  onlyBookId?: string;
+  /** The header's name when it isn't the Story Shelf. */
+  title?: string;
 }
 
 type Trouble = 'asleep' | 'unreachable' | null;
@@ -123,7 +126,7 @@ function placeAtTop(body: HTMLElement | null, element: HTMLElement | undefined, 
   body.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' });
 }
 
-export function StoryShelfApp({ onClose, themeConfig, themeMode }: StoryShelfAppProps) {
+export function StoryShelfApp({ onClose, themeConfig, themeMode, onlyBookId, title }: StoryShelfAppProps) {
   const colors = themeConfig[themeMode];
   const { companions } = useHouseRoster();
   // Their person's own color is the thread they carry: read from the same place
@@ -134,8 +137,6 @@ export function StoryShelfApp({ onClose, themeConfig, themeMode }: StoryShelfApp
   const [loading, setLoading] = useState(true);
   const [trouble, setTrouble] = useState<Trouble>(null);
   const [openId, setOpenId] = useState<string | null>(null);
-  // Cold Open's deal (ColdOpenDeal.tsx): improv, dealt from the house deck.
-  const [dealing, setDealing] = useState(false);
   const [view, setView] = useState<StoryBookView | null>(null);
   const [bookTrouble, setBookTrouble] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<string | null>(null);
@@ -301,6 +302,16 @@ export function StoryShelfApp({ onClose, themeConfig, themeMode }: StoryShelfApp
     }
   };
 
+  // On Set hands one take in: open it straight away.
+  const openedOnly = useRef(false);
+  useEffect(() => {
+    if (onlyBookId && !openedOnly.current) {
+      openedOnly.current = true;
+      openBook(onlyBookId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onlyBookId]);
+
   const closeBook = useCallback(() => {
     openIdRef.current = null;
     setOpenId(null);
@@ -344,14 +355,14 @@ export function StoryShelfApp({ onClose, themeConfig, themeMode }: StoryShelfApp
 
   // The system back steps out the way the header arrow does: a picture first,
   // then the book, and only the shelf itself closes the app.
-  useBackHandler(openId !== null, closeBook);
+  useBackHandler(openId !== null, onlyBookId ? onClose : closeBook);
   useBackHandler(lightbox !== null, () => setLightbox(null));
   const handleBack = () => {
     if (lightbox) {
       setLightbox(null);
       return;
     }
-    if (openId) {
+    if (openId && !onlyBookId) {
       closeBook();
       return;
     }
@@ -395,10 +406,12 @@ export function StoryShelfApp({ onClose, themeConfig, themeMode }: StoryShelfApp
   }, []);
 
   const titles = useMemo(() => new Map((shelf?.books ?? []).map((book) => [book.id, book.title])), [shelf]);
+  // Takes live On Set (OnSetApp.tsx), not among the novels.
+  const novels = useMemo(() => (shelf ? { ...shelf, books: shelf.books.filter((book) => book.genre !== COLD_OPEN_GENRE) } : null), [shelf]);
 
   return (
     <AppShell
-      title={STORY_SHELF_NAME}
+      title={title ?? STORY_SHELF_NAME}
       icon={LibraryBig}
       onClose={handleBack}
       themeConfig={themeConfig}
@@ -450,30 +463,7 @@ export function StoryShelfApp({ onClose, themeConfig, themeMode }: StoryShelfApp
                 : 'Loading…'}
           </Notice>
         ) : (
-          <>
-            {dealing ? (
-              <ColdOpenDeal
-                colors={colors}
-                names={[companions[0]?.display_name ?? 'Companion A', companions[1]?.display_name ?? 'Companion B']}
-                onClose={() => setDealing(false)}
-                onCurtain={(id) => { setDealing(false); void loadShelf(); openBook(id); }}
-              />
-            ) : (
-              <button
-                type="button"
-                onClick={() => setDealing(true)}
-                className={cn('mb-4 flex w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left', colors.panelBg)}
-                style={{ borderColor: HAIRLINE }}
-              >
-                <Theater size={20} style={{ color: 'var(--bytelight-accent)' }} />
-                <span className="min-w-0 flex-1">
-                  <span className={cn('block text-[15px] font-bold', colors.textMain)}>Cold Open</span>
-                  <span className={cn('block text-[12px]', colors.textMuted)}>Improv with the boys. Deal the cards, no script.</span>
-                </span>
-              </button>
-            )}
-            <ShelfView shelf={shelf} titles={titles} ownerThread={ownerThread} stale={trouble !== null} colors={colors} onOpen={openBook} />
-          </>
+          <ShelfView shelf={novels ?? shelf} titles={titles} ownerThread={ownerThread} stale={trouble !== null} colors={colors} onOpen={openBook} />
         )}
       </div>
       {lightbox && <ImageLightbox src={lightbox} onClose={() => setLightbox(null)} />}
@@ -1278,11 +1268,11 @@ function BookFoot({
         <button
           type="button"
           disabled={sending}
-          onClick={() => void onSend('move', { text: 'End scene.' })}
+          onClick={() => void onSend('move', { text: 'Cut!' })}
           className={cn('mb-2 w-full rounded-xl border py-2 text-[13px] font-semibold disabled:opacity-60', colors.textMain)}
           style={{ borderColor: HAIRLINE }}
         >
-          🎭 End scene
+          🎬 Cut
         </button>
       )}
       <OwnWords draftKey={`bytelight_move_draft_${book.id}`} sending={sending} colors={colors} onSend={onSend} />

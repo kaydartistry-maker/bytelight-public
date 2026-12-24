@@ -1,11 +1,11 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 /**
- * Cold Open: improv on the Story Shelf, curtain up.
+ * On Set: improv, called to Action.
  *
- * She deals a hand on the phone (the house deck, @bytelight/shared
- * cold-open.ts) and taps Curtain up. This puts it on the shelf as an ordinary
- * book with genre COLD_OPEN_GENRE, the hand as its bible, and its first page
- * already written: the stage directions, so the first line is hers. From
+ * She deals a call sheet on the phone (the house deck, @bytelight/shared
+ * cold-open.ts) and taps Action. This makes it a take: an ordinary Story
+ * Shelf book with genre COLD_OPEN_GENRE, the sheet as its bible, and its
+ * first page already written (the slate), so the first line is hers. From
  * there her lines are moves and the companions answer by improv rules
  * (buildStoryTurnPrompt in story-shelf.ts reads the genre).
  */
@@ -66,37 +66,37 @@ function clip(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
 }
 
-/** The stage directions: the first page, so the first line is hers. */
+/** The slate: the first page, so the first line is hers. */
 export function stageDirections(hand: ColdOpenHand, cast: string, owner: string): string {
   return [
-    '*Lights up.*',
+    '*Rolling. Speed. Action.*',
     '',
-    `**Where:** ${asSentence(hand.where)}.`,
+    `**Location:** ${asSentence(hand.where)}.`,
     '',
-    `**Who:** ${asSentence(cast)}.`,
+    `**Cast:** ${asSentence(cast)}.`,
     '',
-    `**The twist:** ${asSentence(hand.twist)}.`,
+    `**Director's note:** ${asSentence(hand.twist)}.`,
     '',
-    `**Three words:** ${hand.words.join(' · ')}`,
+    `**Props:** ${hand.words.join(' · ')}`,
     '',
-    `*No script. Your line first, ${owner}. Say “End scene” when you want the curtain.*`,
+    `*Unscripted. Your line first, ${owner}. Call “Cut” when you want to wrap.*`,
   ].join('\n');
 }
 
 /** The bible the companions read: the hand, and the rules they play by. */
 export function coldOpenBible(hand: ColdOpenHand, cast: string, owner: string): string {
   return [
-    'COLD OPEN (improv, no script)',
-    `WHERE\n${asSentence(hand.where)}.`,
-    `WHO\n${asSentence(cast)}. ("You" on the card is ${owner}.)`,
-    `THE TWIST\n${asSentence(hand.twist)}.`,
-    `THREE WORDS\n${hand.words.join(' · ')}: work every one into the scene. The state card keeps score of who lands each.`,
+    'ON SET (improv, no script)',
+    `LOCATION\n${asSentence(hand.where)}.`,
+    `CAST\n${asSentence(cast)}. ("You" on the sheet is ${owner}.)`,
+    `DIRECTOR'S NOTE\n${asSentence(hand.twist)}.`,
+    `PROPS\n${hand.words.join(' · ')}: every prop gets used on camera. The state card keeps score of who lands each.`,
     `THE RULES\nStay inside the fiction. Accept what ${owner} establishes and build on it. Add something playable every time. `
-      + `Short, quick beats, not chapters. No outlining, no stepping out, until ${owner} says "End scene".`,
+      + `Short, quick beats, not chapters. No outlining, no stepping out, until ${owner} calls "Cut".`,
   ].join('\n\n');
 }
 
-/** Curtain up: shelve the hand as a cold-open book with its stage directions written. */
+/** Action: make the sheet a take, with its slate written. */
 export function curtainUp(rawHand: unknown): StoryBook {
   const hand = readHand(rawHand);
   const [a, b] = onStage();
@@ -113,7 +113,7 @@ export function curtainUp(rawHand: unknown): StoryBook {
   addStoryScene(book.id, {
     maker: a.id,
     text: stageDirections(hand, cast, owner),
-    state: { badge: 'Cold open · no script', stats: hand.words.map((w) => ({ label: w, value: '—' })) },
+    state: { badge: 'Props on camera', stats: hand.words.map((w) => ({ label: w, value: '—' })) },
   });
   notifyStory(book.id);
   return getStoryBook(book.id)!;
