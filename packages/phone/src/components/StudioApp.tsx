@@ -602,8 +602,8 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
                 <button onClick={() => setShowSettings(false)} className={colors.textMuted}><X className="w-5 h-5" /></button>
               </div>
               <div className={cn("p-3 rounded-lg text-xs space-y-2", colors.panelBorder, "border")}>
-                <p className={colors.textMain}><strong>Codex:</strong> Free image generation using your ChatGPT subscription. Supports reference subjects from your drawers.</p>
-                <p className={colors.textMain}><strong>Gemini:</strong> Free image generation using your Google One AI subscription via Antigravity CLI.</p>
+                <p className={colors.textMain}><strong>Codex:</strong> Paints on your ChatGPT plan. Supports reference subjects from your drawers.</p>
+                <p className={colors.textMain}><strong>Gemini:</strong> Paints on your Google AI plan, through the Antigravity app on the house. Supports reference subjects from your drawers.</p>
                 <p className={colors.textMain}><strong>OpenArt:</strong> Images and video against your OpenArt credits. Trained character models live here.</p>
               </div>
               <button onClick={() => setShowSettings(false)} className="w-full py-2.5 rounded-xl font-semibold text-sm" style={{ backgroundColor: colors.accent, color: ACCENT_TEXT_COLOR_BY_THEME[themeMode] }}>Done</button>

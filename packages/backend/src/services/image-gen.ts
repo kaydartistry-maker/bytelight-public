@@ -23,7 +23,7 @@ import { codexModelForRun } from '@bytelight/shared';
 import { spawn } from 'child_process';
 import { promises as fs } from 'fs';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'fs';
-import { join, extname, basename } from 'path';
+import { join, extname, basename, dirname } from 'path';
 import { homedir } from 'os';
 import crypto from 'crypto';
 import { PROJECT_ROOT, getBytelightConfig } from '../config.js';
@@ -98,13 +98,21 @@ const SIZE_MAP: Record<string, { guidance: string; apiSize: string }> = {
 export type Quality = 'auto' | 'low' | 'medium' | 'high';
 const VALID_QUALITY: Quality[] = ['auto', 'low', 'medium', 'high'];
 
+// Gemini through the Antigravity CLI (`agy`). These are the ids `agy models`
+// lists (checked 2026-12-23); the phone's picker carries the
+// same list in studio/constants.ts. The model drives agy's own image tool.
 export const ANTIGRAVITY_MODELS = [
-  'Gemini 3.5 Flash (Low)',
-  'Gemini 3.5 Flash (Medium)',
-  'Gemini 3.5 Flash (High)',
-  'Gemini 3.1 Pro (Low)',
-  'Gemini 3.1 Pro (High)',
+  'gemini-helium-low',
+  'gemini-helium-medium',
+  'gemini-helium-high',
+  'gemini-helium-xhigh',
+  'gemini-4-hydrogen-low',
+  'gemini-4-hydrogen-medium',
+  'gemini-4-hydrogen-high',
+  'gemini-4-hydrogen-xhigh',
 ] as const;
+
+export const ANTIGRAVITY_DEFAULT_MODEL: AntigravityModel = 'gemini-helium-medium';
 
 export type AntigravityModel = typeof ANTIGRAVITY_MODELS[number];
 
@@ -126,14 +134,14 @@ export function getImageGenSettings(): ImageGenSettings {
   const backend = (getConfig('image_gen.backend') as ImageGenSettings['backend']) || 'codex';
   const size = (getConfig('image_gen.size') as ImageGenSettings['size']) || 'square';
   const quality = (getConfig('image_gen.quality') as Quality) || 'auto';
-  const antigravityModel = getConfig('image_gen.antigravity_model') as AntigravityModel || 'Gemini 3.5 Flash (Medium)';
+  const antigravityModel = getConfig('image_gen.antigravity_model') as AntigravityModel || ANTIGRAVITY_DEFAULT_MODEL;
   return {
     enabled: getConfigBool('image_gen.enabled', true),
     backend: ['codex', 'openai', 'cloudflare', 'antigravity', 'openart'].includes(backend) ? backend as ImageGenSettings['backend'] : 'codex',
     size: SIZE_MAP[size] ? size : 'square',
     quality: VALID_QUALITY.includes(quality) ? quality : 'auto',
     openaiModel: getConfig('image_gen.openai_model') || 'gpt-image-2',
-    antigravityModel: ANTIGRAVITY_MODELS.includes(antigravityModel) ? antigravityModel : 'Gemini 3.5 Flash (Medium)',
+    antigravityModel: ANTIGRAVITY_MODELS.includes(antigravityModel) ? antigravityModel : ANTIGRAVITY_DEFAULT_MODEL,
     openartModel: getConfig('image_gen.openart_model') || 'nano-banana-2-lite',
     monthlyBudgetUsd: getConfigNumber('image_gen.monthly_budget_usd', 0),
     hasOpenaiKey: !!getConfig('image_gen.openai_api_key'),
@@ -1141,8 +1149,17 @@ async function generateViaAntigravity(input: GenerateInput): Promise<GenerateRes
     ? `Use these reference images to maintain character/subject consistency: ${refs.join(', ')}. `
     : '';
 
-  const styleBlock = styleReferencePathBlock(refs, resolveStyleRefs(input));
-  const instruction = `${styleBlock}${refLine}generate an image of: ${input.prompt}${sizeGuidance}`;
+  const styleRefs = resolveStyleRefs(input);
+  const styleBlock = styleReferencePathBlock(refs, styleRefs);
+  // Setting / prop pictures ride as paths too, named for what they are.
+  const settingRefs = await resolveSettingRefs(input);
+  const settingLine = settingRefs.length
+    ? `Use these only for the setting and props (the place, objects, light and mood), never as people or style: ${settingRefs.map((r) => r.path).join(', ')}. `
+    : '';
+  const instruction = `${styleBlock}${refLine}${settingLine}generate an image of: ${input.prompt}${sizeGuidance}`;
+  // agy works from /tmp; every folder a reference lives in is added to its
+  // workspace so it may read the pictures it was handed.
+  const refDirs = [...new Set([...refs, ...styleRefs, ...settingRefs.map((r) => r.path)].map((p) => dirname(p)))];
 
   const bin = antigravityBin();
   if (!existsSync(bin)) {
@@ -1167,7 +1184,7 @@ async function generateViaAntigravity(input: GenerateInput): Promise<GenerateRes
     // agy's print mode accepts its prompt as the final positional argument; it does
     // not read prompts from stdin. Keep every flag before --print, otherwise it
     // mistakes a later flag (such as --print-timeout) for the prompt.
-    const child = spawn(bin, ['--model', model, '--print-timeout', '10m', '--print', instruction], { env, cwd: '/tmp', stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(bin, ['--model', model, ...refDirs.flatMap((d) => ['--add-dir', d]), '--print-timeout', '10m', '--print', instruction], { env, cwd: '/tmp', stdio: ['ignore', 'pipe', 'pipe'] });
     let stderr = '';
     let stdout = '';
     let settled = false;

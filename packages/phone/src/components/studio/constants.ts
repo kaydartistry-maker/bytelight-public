@@ -18,27 +18,24 @@ export const CODEX_MODELS = [
   // 5.6 Sol and Terra leave 2026-12-23 (successors: 6.2 Sol, 6.1 Terra).
 ];
 
-// Hand-typed, and it must match ANTIGRAVITY_MODELS in the backend's
-// image-gen.ts — a model the backend does not recognise is silently ignored
-// and the request quietly runs on the default instead. Refreshed Sep 5 2026;
-// the 3.5 family was retired upstream and had been dead in here for months.
+// Gemini, through the Antigravity CLI on the house. Must match
+// ANTIGRAVITY_MODELS in the backend's image-gen.ts (a model the backend does
+// not know runs on its default instead). These are the ids `agy models` lists
+// (checked 2026-12-23).
 export const ANTIGRAVITY_MODELS = [
-  { id: 'Gemini 3.8 Flash (High)', name: 'Flash 3.8 High', desc: 'Newest Flash' },
-  { id: 'Gemini 3.8 Flash (Medium)', name: 'Flash 3.8 Med', desc: 'Balanced' },
-  { id: 'Gemini 3.8 Flash (Low)', name: 'Flash 3.8 Low', desc: 'Fastest' },
-  { id: 'Gemini 3.7 Flash (High)', name: 'Flash 3.7 High', desc: 'Previous Flash' },
-  { id: 'Gemini 3.7 Flash (Medium)', name: 'Flash 3.7 Med', desc: 'Balanced' },
-  { id: 'Gemini 3.7 Flash (Low)', name: 'Flash 3.7 Low', desc: 'Fastest' },
-  { id: 'Gemini 3.6 Flash (High)', name: 'Flash 3.6 High', desc: 'Older Flash' },
-  { id: 'Gemini 3.6 Flash (Medium)', name: 'Flash 3.6 Med', desc: 'Balanced' },
-  { id: 'Gemini 3.6 Flash (Low)', name: 'Flash 3.6 Low', desc: 'Fastest' },
-  { id: 'Gemini 3.1 Pro (High)', name: 'Pro 3.1 High', desc: 'Best Quality' },
-  { id: 'Gemini 3.1 Pro (Low)', name: 'Pro 3.1 Low', desc: 'Pro Fast' },
+  { id: 'gemini-helium-medium', name: 'Helium', desc: 'Balanced' },
+  { id: 'gemini-helium-low', name: 'Helium Low', desc: 'Fastest' },
+  { id: 'gemini-helium-high', name: 'Helium High', desc: 'More care' },
+  { id: 'gemini-helium-xhigh', name: 'Helium XHigh', desc: 'Most care' },
+  { id: 'gemini-4-hydrogen-medium', name: 'Hydrogen', desc: 'Balanced' },
+  { id: 'gemini-4-hydrogen-low', name: 'Hydrogen Low', desc: 'Fastest' },
+  { id: 'gemini-4-hydrogen-high', name: 'Hydrogen High', desc: 'More care' },
+  { id: 'gemini-4-hydrogen-xhigh', name: 'Hydrogen XHigh', desc: 'Most care' },
 ];
 
-/** The one that has actually taken a picture here. Also the recovery value for
- *  a phone still holding a retired model in localStorage. */
-export const ANTIGRAVITY_DEFAULT_MODEL = 'Gemini 3.1 Pro (High)';
+/** The one that has actually taken a picture here (2026-12-23). Also the
+ *  recovery value for a phone still holding a retired model. */
+export const ANTIGRAVITY_DEFAULT_MODEL = 'gemini-helium-medium';
 
 // OpenArt models — key is the picker value (kling-3-omni appears twice, once
 // per media). Credit costs are list price at default config; MCP-originated

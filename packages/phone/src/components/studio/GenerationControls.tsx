@@ -347,7 +347,7 @@ export function GenerationControls({
         )}
       </div>
 
-      {/* Reference Subjects (Codex/Antigravity/OpenArt): one list of drawers. Each tap
+      {/* Reference Subjects (Codex/Gemini/OpenArt): one list of drawers. Each tap
           cycles a chip: off -> person -> setting/prop (mountain) -> off. */}
       {(backend === 'codex' || backend === 'antigravity' || backend === 'openart') && drawers.length > 0 && (
         <div>

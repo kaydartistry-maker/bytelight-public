@@ -2,7 +2,7 @@
 // Modified by ByteLight.
 import { useState, useRef, useEffect, useCallback, type ChangeEvent, type MouseEvent, type TouchEvent } from 'react';
 import { apiFetch } from '../../bytelight';
-import { DRAW_CANVAS_BACKGROUND_BY_THEME, ANTIGRAVITY_DEFAULT_MODEL, OPENART_MODELS, clampDimension } from './constants';
+import { DRAW_CANVAS_BACKGROUND_BY_THEME, OPENART_MODELS, ANTIGRAVITY_DEFAULT_MODEL, clampDimension } from './constants';
 import { galleryItemToImage } from './gallery-utils';
 import { saveHref } from '../../lib/download';
 import { createSingleFlight } from '../../lib/single-flight';
