@@ -12,6 +12,8 @@ export interface MageModel {
   name: string;
   gems: number | null;
   maxRefs: number;
+  label: string;
+  pack: boolean;
 }
 
 export interface MageCatalog {
@@ -52,11 +54,15 @@ export function MagePicker({ colors, catalog, mageModel, setMageModel }: {
   }, [models, picked, setMageModel]);
 
   // One group per architecture, in Mage's own order.
-  const groups: Array<{ arch: string; items: MageModel[] }> = [];
-  for (const m of models) {
+  // Packs (many pictures per ask, hundreds of Gems) sit in their own group at
+  // the bottom, so a quick thumb never lands on one by accident.
+  const groups: Array<{ arch: string; title: string; items: MageModel[] }> = [];
+  for (const m of models.filter((x) => !x.pack)) {
     const g = groups.find((x) => x.arch === m.architecture);
-    if (g) g.items.push(m); else groups.push({ arch: m.architecture, items: [m] });
+    if (g) g.items.push(m); else groups.push({ arch: m.architecture, title: m.name.split(' · ')[0], items: [m] });
   }
+  const packs = models.filter((x) => x.pack);
+  if (packs.length) groups.push({ arch: '__packs', title: '⚠ Packs · many pictures per ask', items: packs });
 
   return (
     <div className="space-y-2">
@@ -74,6 +80,8 @@ export function MagePicker({ colors, catalog, mageModel, setMageModel }: {
             value={picked?.key ?? ''}
             onChange={(e) => {
               const key = e.target.value;
+              const next = models.find((m) => m.key === key);
+              if (next?.pack && !window.confirm(`${next.label} is a pack: ${next.gems ?? 'hundreds of'} Gems every time you paint with it. Pick it anyway?`)) return;
               setMageModel(key);
               // The house remembers it too, so pictures asked for in chat use it.
               void apiFetch('/api/studio/settings', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mage_model: key }) }).catch(() => {});
@@ -82,10 +90,10 @@ export function MagePicker({ colors, catalog, mageModel, setMageModel }: {
             style={{ '--tw-ring-color': colors.accent } as CSSProperties}
           >
             {groups.map((g) => (
-              <optgroup key={g.arch} label={g.items[0].name.split(' · ')[0]}>
+              <optgroup key={g.arch} label={g.title}>
                 {g.items.map((m) => (
                   <option key={m.key} value={m.key}>
-                    {m.modelId}{m.gems != null ? ` · ~${m.gems} 💎` : ''}{m.maxRefs ? ` · ${m.maxRefs} refs` : ' · words only'}
+                    {m.pack ? `${m.name.split(' · ')[0]} · ${m.label}` : m.label}{m.gems != null ? ` · ~${m.gems} 💎` : ''}{m.maxRefs ? ` · ${m.maxRefs} refs` : ' · words only'}
                   </option>
                 ))}
               </optgroup>
@@ -95,6 +103,7 @@ export function MagePicker({ colors, catalog, mageModel, setMageModel }: {
             <p className={cn('mt-1 text-xs', colors.textMuted)}>
               {picked.maxRefs ? `Takes up to ${picked.maxRefs} reference picture${picked.maxRefs === 1 ? '' : 's'}.` : 'Paints from the words alone; reference pictures stay home.'}
               {picked.gems != null ? ` About ${picked.gems} Gems a picture; the exact price shows when it lands.` : ''}
+              {picked.pack ? <span className="block font-semibold text-red-300">This is a pack: {picked.gems ?? 'hundreds of'} Gems every time.</span> : null}
             </p>
           )}
         </div>

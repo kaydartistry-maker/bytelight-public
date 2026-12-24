@@ -39,6 +39,11 @@ export interface MageModel {
   maxRefs: number;
   /** Aspect tokens it accepts, when Mage says. */
   aspects: string[];
+  /** What the picker shows: the variant id, or the family name when Mage's
+   *  id is a long hash (its Stable Diffusion models). */
+  label: string;
+  /** A pack (Shots, Photoshoot): many pictures from one ask, priced like it. */
+  pack: boolean;
 }
 
 export interface MageCatalog {
@@ -120,6 +125,10 @@ function aspectsOf(a: Json, modelId: string): string[] {
   return ar && Array.isArray(ar.enum) ? ar.enum.filter((x): x is string => typeof x === 'string') : [];
 }
 
+/** At or past this many Gems a pick is a pack (Shots 328, Photoshoot 760),
+ *  kept in its own group behind a warning. */
+export const PACK_GEMS = 200;
+
 /** Read Mage's architectures list into pickable image models. Exported for tests. */
 export function parseMageArchitectures(body: Json): MageModel[] {
   const list = Array.isArray(body.architectures) ? body.architectures : [];
@@ -140,6 +149,8 @@ export function parseMageArchitectures(body: Json): MageModel[] {
         gems: typeof a.gems === 'number' ? a.gems : null,
         maxRefs: refs ? max : 0,
         aspects: aspectsOf(a, modelId),
+        label: /^[0-9A-F]{32,}$/i.test(modelId) ? archName : modelId,
+        pack: typeof a.gems === 'number' && a.gems >= PACK_GEMS,
       });
     }
   }
@@ -285,7 +296,7 @@ export async function resolveMageModel(key: string | undefined): Promise<MageMod
   if (key && /^[a-z0-9_]+:[A-Za-z0-9._-]+$/.test(key)) {
     // Catalog unreadable: trust the pick, send no references.
     const [architecture, modelId] = key.split(':');
-    return { key, architecture, modelId, name: modelId, gems: null, maxRefs: 0, aspects: [] };
+    return { key, architecture, modelId, name: modelId, gems: null, maxRefs: 0, aspects: [], label: modelId, pack: false };
   }
   const first = catalog.models[0];
   if (!first) throw new MageError(catalog.error ?? 'Mage offered no picture models.');

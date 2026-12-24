@@ -22,6 +22,19 @@ test('image architectures become one pick per variant, with refs and price', () 
   assert.equal(models[2].maxRefs, 0);
   assert.equal(models[2].name, 'Lantern');
   assert.equal(models[0].gems, 42);
+  assert.equal(models[0].pack, false);
+});
+
+test('hash ids show the family name, and big-ticket picks are packs', () => {
+  const models = parseMageArchitectures({
+    architectures: [
+      { id: 'sd', name: 'Stable Diffusion', type: 'image', gems: 10, base_config: { model_id: '6A35A7855770AE9820A3C931D4964C3817B6D9E3C6F9C4DABB5B3A94E5643B80' } },
+      { id: 'reel', name: 'Reel', type: 'image', gems: 760, base_config: { model_id: 'reel-lite' } },
+    ],
+  });
+  assert.equal(models[0].label, 'Stable Diffusion');
+  assert.equal(models[1].label, 'reel-lite');
+  assert.equal(models[1].pack, true);
 });
 
 test('a broken catalog gives no models instead of throwing', () => {
