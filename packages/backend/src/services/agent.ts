@@ -84,7 +84,7 @@ import { rewriteCodexSkillInvocation } from './agent/codex-skill-invocation.js';
 import { computeContextUsageUpdate } from './agent/context-usage.js';
 import { buildUsageEventRow } from './agent/usage-event-row.js';
 import { abortForWatchdog, abortCause } from './agent/watchdog-abort.js';
-import { getManagedServerConfigs, getForeignLaneTools, type ToolSchema } from './mcp-bridge.js';
+import { getManagedServerConfigs, getManagedServerConfigsWithKeys, blockedManagedToolNames, getForeignLaneTools, type ToolSchema } from './mcp-bridge.js';
 import { readMcpJson } from './mcp-json.js';
 import { runtimeNeedsRouterToolPayload } from './runtime-tool-delivery.js';
 import { ambientRecall, unfiledNoticings } from './heartbeat/whisper.js';
@@ -1346,7 +1346,8 @@ export class AgentService {
     // Empty mcp_servers table ⇒ allMcpServers === mcpServersFromConfig, byte-identical path.
     // Ported from the reference implementation's SDK-lane injection, Apache 2.0.
     const allMcpServers: Record<string, McpServerConfig> = { ...mcpServersFromConfig };
-    for (const managed of getManagedServerConfigs()) {
+    const managedConfigs = await getManagedServerConfigsWithKeys();
+    for (const managed of managedConfigs) {
       if (!allMcpServers[managed.name]) {
         const headers: Record<string, string> = {};
         if (managed.apiKey) headers['Authorization'] = 'Bearer ' + managed.apiKey;
@@ -1367,6 +1368,8 @@ export class AgentService {
       permissionMode: 'bypassPermissions',
       allowDangerouslySkipPermissions: true,
       maxTurns: 30,
+      // Money-spending tools on managed servers never reach a session (mcp-bridge.ts).
+      disallowedTools: blockedManagedToolNames(managedConfigs.map(m => m.name)),
 
       includePartialMessages: true,
       thinking: { type: 'adaptive', display: 'summarized' },

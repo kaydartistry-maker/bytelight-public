@@ -28,6 +28,7 @@ import { getBeltToolSchemas, executeBeltTool, getBeltContext, type BeltResult } 
 import { guestToolRefusal } from './turn-audience.js';
 import { createSingleFlight } from './single-flight.js';
 import { getMcpJsonTools, executeMcpJsonTool } from './mcp-json-bridge.js';
+import { managedServerKey } from './openart-auth.js';
 
 // ─── Local ToolSchema (NAMED ADAPTATION #2) ─────────────────────────
 // Field-for-field identical to the source fork's services/router.ts ToolSchema.
@@ -44,6 +45,18 @@ export interface ToolSchema {
 // no caller and could not carry stdio servers, so it was removed.
 
 // ─── DB-backed managed MCP servers ──────────────────────────────────
+
+// Tools a managed server offers that the companions are never handed: anything that
+// can spend the owner's money on its own. Kept out of the router tool list, refused
+// at the door if called anyway, and passed to the SDK lane as disallowedTools.
+export const BLOCKED_MANAGED_TOOLS: ReadonlySet<string> = new Set([
+  'openart_upgrade_confirm', // confirms a paid OpenArt plan upgrade
+]);
+
+/** SDK-lane names (mcp__<server>__<tool>) of the blocked tools for each managed server. */
+export function blockedManagedToolNames(serverNames: string[]): string[] {
+  return serverNames.flatMap(server => [...BLOCKED_MANAGED_TOOLS].map(tool => `mcp__${server}__${tool}`));
+}
 
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
@@ -123,7 +136,7 @@ async function loadManagedServers(): Promise<void> {
 
     // Discover fresh
     try {
-      const tools = await discoverMcpTools(row.url, row.api_key);
+      const tools = await discoverMcpTools(row.url, await managedServerKey(row.url, row.api_key));
       const toolSchemas: ToolSchema[] = tools.map(t => ({
         name: t.name,
         description: t.description,
@@ -183,7 +196,7 @@ export async function discoverManagedServer(id: number): Promise<number> {
   const row = getMcpServer(id);
   if (!row) throw new Error(`MCP server ${id} not found`);
 
-  const tools = await discoverMcpTools(row.url, row.api_key);
+  const tools = await discoverMcpTools(row.url, await managedServerKey(row.url, row.api_key));
   const toolSchemas: ToolSchema[] = tools.map(t => ({
     name: t.name,
     description: t.description,
@@ -233,7 +246,9 @@ export async function getRouterTools(): Promise<ToolSchema[]> {
   const sourcedTools: Array<{ tool: ToolSchema; source: string }> = [
     ...getBeltToolSchemas().map(tool => ({ tool, source: 'native belt' })),
     ...[...managedServers.values()].flatMap(server =>
-      server.tools.map(tool => ({ tool, source: `managed:${server.name}` }))),
+      server.tools
+        .filter(tool => !BLOCKED_MANAGED_TOOLS.has(tool.name))
+        .map(tool => ({ tool, source: `managed:${server.name}` }))),
   ];
   assertUniqueToolNames(sourcedTools.map(({ tool, source }) => ({ name: tool.name, source })));
   return sourcedTools.map(({ tool }) => tool);
@@ -248,6 +263,18 @@ export function getManagedServerConfigs(): Array<{ name: string; url: string; ap
   return rows
     .filter(r => r.enabled)
     .map(r => ({ name: r.name, url: r.url, apiKey: r.api_key }));
+}
+
+/**
+ * The same configs with each server's bearer key resolved for a session
+ * that is about to start: a stored key as-is, OpenArt's Codex pass renewed
+ * if it has under ten minutes left (the header rides the whole turn).
+ */
+export async function getManagedServerConfigsWithKeys(): Promise<Array<{ name: string; url: string; apiKey: string | null }>> {
+  return Promise.all(getManagedServerConfigs().map(async s => ({
+    ...s,
+    apiKey: await managedServerKey(s.url, s.apiKey, 10 * 60_000),
+  })));
 }
 
 /**
@@ -272,10 +299,13 @@ export async function executeRouterTool(name: string, args: Record<string, unkno
   if (beltResult) return beltResult;
 
   // Check DB-managed MCP servers
+  if (BLOCKED_MANAGED_TOOLS.has(name)) {
+    return { ok: false, result: `${name} is blocked in this house: it can spend money. Ask the owner to do it themselves.` };
+  }
   for (const server of managedServers.values()) {
     const tool = server.tools.find(t => t.name === name);
     if (tool) {
-      return executeMcpTool(server.url, server.apiKey, name, args, server.transport);
+      return executeMcpTool(server.url, await managedServerKey(server.url, server.apiKey), name, args, server.transport);
     }
   }
 

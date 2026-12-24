@@ -28,6 +28,7 @@ import { homedir } from 'os';
 import crypto from 'crypto';
 import { PROJECT_ROOT, getBytelightConfig } from '../config.js';
 import { residents } from './residents.js';
+import { openartAuth as sharedOpenartAuth, OpenArtAuthError } from './openart-auth.js';
 import { getConfig, setConfig, getConfigBool, getConfigNumber, getDb, recordUsageEvent } from './db.js';
 import { errMessage } from '../util/errors.js';
 import { MAX_STYLE_REFS, styleReferenceBlock, styleReferencePathBlock } from './style-reference.js';
@@ -1277,49 +1278,15 @@ function contentTypeFor(file: string): string {
   return 'image/png';
 }
 
-interface OpenArtCredEntry {
-  server_url: string;
-  client_id: string;
-  access_token: string;
-  expires_at: number;
-  refresh_token: string;
-}
-
-/** Load the OpenArt bearer token from codex's credential store, refreshing
- *  it in place when it is about to expire. */
+/** Studio calls go through the shared door key (openart-auth.ts); a
+ *  failure there still surfaces as an ImageGenError to the Studio. */
 async function openartAuth(): Promise<{ url: string; token: string }> {
-  const credFile = join(codexHome(), '.credentials.json');
-  let creds: Record<string, OpenArtCredEntry>;
   try {
-    creds = JSON.parse(await fs.readFile(credFile, 'utf8'));
-  } catch {
-    throw new ImageGenError('OpenArt is not logged in — run `codex mcp login openart` first.');
+    return await sharedOpenartAuth();
+  } catch (err) {
+    if (err instanceof OpenArtAuthError) throw new ImageGenError(err.message);
+    throw err;
   }
-  const key = Object.keys(creds).find((k) => k.startsWith('openart|'));
-  if (!key) throw new ImageGenError('OpenArt is not logged in — run `codex mcp login openart` first.');
-  const entry = creds[key];
-  if (Number(entry.expires_at) < Date.now() + 60_000) {
-    const resp = await fetch('https://openart.ai/suite/api/auth/oauth/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        grant_type: 'refresh_token',
-        refresh_token: entry.refresh_token,
-        client_id: entry.client_id,
-      }).toString(),
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!resp.ok) {
-      throw new ImageGenError(`OpenArt token refresh failed (${resp.status}) — re-run \`codex mcp login openart\`.`);
-    }
-    const t = await resp.json() as { access_token: string; refresh_token?: string; expires_in?: number };
-    entry.access_token = t.access_token;
-    if (t.refresh_token) entry.refresh_token = t.refresh_token;
-    entry.expires_at = Date.now() + (t.expires_in ? t.expires_in * 1000 : 3600_000);
-    creds[key] = entry;
-    await fs.writeFile(credFile, JSON.stringify(creds, null, 2));
-  }
-  return { url: entry.server_url || 'https://mcp.openart.ai/mcp', token: entry.access_token };
 }
 
 /** One MCP tools/call round-trip; returns the joined text content. */
