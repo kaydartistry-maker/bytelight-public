@@ -1,7 +1,7 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { throughSilentSwitch } from './house-sounds';
+import { playDiceRoll, throughSilentSwitch } from './house-sounds';
 
 test('house sounds ask the phone for playback, so the ringer switch does not mute them', () => {
   const nav = { audioSession: { type: 'auto' } };
@@ -87,4 +87,19 @@ test('button clicks stay off until they are turned on', async () => {
     store.set('bytelight.click-sounds', 'off');
     assert.equal(clickSoundsOn(), false);
   } finally { g.localStorage = had.ls; g.window = had.win; }
+});
+
+test('the d20 roll stays silent with house sounds off, and nothing throws', () => {
+  const g = globalThis as unknown as { localStorage?: unknown; window?: unknown };
+  const before = { localStorage: g.localStorage, window: g.window };
+  let made = 0;
+  g.localStorage = { getItem: () => 'off', setItem: () => undefined };
+  g.window = { AudioContext: class { constructor() { made += 1; } } };
+  try {
+    assert.doesNotThrow(() => playDiceRoll());
+    assert.equal(made, 0);
+  } finally {
+    g.localStorage = before.localStorage;
+    g.window = before.window;
+  }
 });

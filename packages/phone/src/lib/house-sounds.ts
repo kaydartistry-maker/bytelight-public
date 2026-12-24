@@ -120,6 +120,45 @@ function tone(c: AudioContext, at: number, length: number, peak: number, from: n
   osc.stop(at + length + 0.05);
 }
 
+// ── The d20 ──────────────────────────────────────────────────────────────────
+// Doubles & Dice's roll: one short recording, with a clatter
+// made on the spot until /sounds/dice-roll.mp3 exists.
+let diceRoll: Promise<AudioBuffer | null> | null = null;
+function diceRollBuffer(c: AudioContext): Promise<AudioBuffer | null> {
+  diceRoll ??= fetch('/sounds/dice-roll.mp3')
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('no dice roll'))))
+    .then((bytes) => c.decodeAudioData(bytes))
+    .catch(() => null);
+  return diceRoll;
+}
+
+/** A die skittering across a table and knocking to a stop. */
+function clatter(c: AudioContext, at: number): void {
+  const knocks = [0, 0.09, 0.2, 0.29, 0.41, 0.5, 0.58, 0.64];
+  knocks.forEach((offset, i) => {
+    const fade = 1 - i / (knocks.length + 2);
+    hiss(c, at + offset, 0.035, 0.16 * fade, 'bandpass', 2600 - i * 120, 1800, 3.5);
+    tone(c, at + offset, 0.05, 0.05 * fade, 900 + (i % 3) * 140, 520, 'triangle');
+  });
+}
+
+/** The roll of the d20: the recording, or a made-on-the-spot clatter if it can't be loaded. */
+export function playDiceRoll(): void {
+  const c = audio();
+  if (!c) return;
+  whenAwake(c, () => {
+    void diceRollBuffer(c).then((buffer) => {
+      const when = c.currentTime + 0.01;
+      if (!buffer) { clatter(c, when); return; }
+      const source = c.createBufferSource();
+      const gain = c.createGain();
+      source.buffer = buffer;
+      gain.gain.value = 0.9;
+      source.connect(gain); gain.connect(c.destination);
+      source.start(when);
+    });
+  });
+}
 
 // ── Button clicks ────────────────────────────────────────────────────────────
 // A small mechanical click on every button press, made on the spot like the

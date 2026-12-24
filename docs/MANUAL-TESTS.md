@@ -552,3 +552,19 @@ Rollback: return to the pre-merge commit. Sound files stay in the gallery folder
 - [ ] Leave the Games app and come back → the unread badge for the room is gone once the rail has been seen
 - [ ] Finish or abandon the game → the rail keeps showing that game's room until the next game starts
 - [ ] Battleship: the Fleet Room rail looks and behaves exactly as before
+
+### 🎲 Doubles & Dice: the real d20 roll (web build, no new APK)
+
+- Start a round, tap Done early, tap Roll the d20. The die starts tumbling at once (no dead wait), with the roll sound. She tumbles, slows and lands with a number facing you, upright, and the phone gives a small knock. The glitter keeps drifting for about a second, then stops.
+- The number she landed on matches the reward on the result card. The card, the bag and the game room's roll line and our replies only show once she has landed.
+- A Reroll (14), or Swap (11) when you're not playing with a human friend: she tumbles again, quicker, once per face, about 6 seconds at most in all.
+- Rare: if a chain runs out and the card says 15 · Your pick, she does one last quick tumble onto 15.
+- Round 3: the "Last game with…" line and the Start card only show after she lands.
+- Leave the game and come back: the result card is there, and the die does not roll again.
+- House sounds off (the speaker button): the roll is silent, and she still knocks when she lands.
+- Reduced motion on (Android's Remove animations): no tumble, the die just shows where she landed.
+- Turn the network off and roll: the die stops and the error shows as before.
+- Timer, on screen: start a 1-minute round and wait on the dice screen. At 0:00 the phone buzzes twice.
+- Timer, away: start a 1-minute round, then lock the phone (or go to another app or screen). The first time, the app may ask to allow notifications; allow it. Around 0:00 a "Doubles & Dice: Round N is done" notification buzzes. While the phone sleeps Android may send it a little late.
+- Timer, paused or Done early while away: no notification comes.
+- After you add packages/phone/public/sounds/dice-roll.mp3 (and its line in CREDITS.txt): the roll plays your recording instead of the made-up clatter.

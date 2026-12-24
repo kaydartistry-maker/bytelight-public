@@ -11,7 +11,11 @@ import { apiFetch, markRead } from '../../bytelight';
 import { getOwnSendIcon } from '../../lib/sendIcons';
 import { RailConversation, type RailMessage } from './GameRail';
 import { cn } from '../../lib/utils';
-import { previewClick } from '../../lib/house-sounds';
+import { playDiceRoll, previewClick } from '../../lib/house-sounds';
+import { buzz } from '../../lib/buzz';
+import { askForTimerAlarm, clearTimerAlarm, setTimerAlarm } from '../../lib/timer-alarm';
+import { tumblePlan } from '../../lib/d20';
+import { DiceRoll } from './DiceRoll';
 import type { ThemeColors } from '../../lib/theme';
 import { useHouseRoster, type HouseCompanion } from '../../lib/house';
 
@@ -54,7 +58,9 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
 }
 const post = <T,>(url: string, body?: unknown) => call<T>(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body ?? {}) });
 
-/** The round's timer, kept on this phone so a pause survives closing the app. */
+/** The round's timer, kept on this phone so a pause survives closing the app. It
+ *  buzzes at 0:00 while she's on this screen; while she's away (app hidden, or
+ *  another screen) a phone notification buzzes for it (lib/timer-alarm.ts). */
 function useRoundTimer(round: Round | null) {
   const key = round ? `bytelight.doubles-timer.${round.id}` : '';
   const read = () => { try { return JSON.parse(localStorage.getItem(key) || '{}') as { pausedAt?: number; pausedMs?: number; early?: boolean }; } catch { return {}; } };
@@ -64,6 +70,28 @@ function useRoundTimer(round: Round | null) {
   useEffect(() => { setSaved(read()); rang.current = false; }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t); }, []);
   const store = (next: typeof saved) => { setSaved(next); try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* private mode */ } };
+  const running = Boolean(round && round.status === 'working' && !saved.early && !saved.pausedAt);
+  const endsAt = round ? Date.parse(round.startedAt) + round.minutes * 60_000 + (saved.pausedMs ?? 0) : 0;
+  const alarm = useRef({ id: '', running: false, endsAt: 0, round: 0 });
+  alarm.current = { id: round?.id ?? '', running, endsAt, round: round?.round ?? 0 };
+  useEffect(() => {
+    const id = round?.id;
+    if (!id) return;
+    const n = round.round;
+    if (running && endsAt > Date.now()) askForTimerAlarm();
+    const sync = () => {
+      if (running && document.visibilityState === 'hidden') setTimerAlarm(id, endsAt, n); else clearTimerAlarm(id);
+    };
+    sync();
+    document.addEventListener('visibilitychange', sync);
+    return () => { document.removeEventListener('visibilitychange', sync); clearTimerAlarm(id); };
+  }, [round?.id, running, endsAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Leaving the dice screen with the clock still running: the alarm keeps watch.
+  // (Declared after the effect above, so its cleanup runs second and wins.)
+  useEffect(() => () => {
+    const a = alarm.current;
+    if (a.id && a.running) setTimerAlarm(a.id, a.endsAt, a.round);
+  }, []);
   if (!round) return null;
   const total = round.minutes * 60_000;
   const pausedSoFar = (saved.pausedMs ?? 0) + (saved.pausedAt ? now - saved.pausedAt : 0);
@@ -71,7 +99,7 @@ function useRoundTimer(round: Round | null) {
   const done = left === 0 || Boolean(saved.early);
   if (left === 0 && !rang.current && round.status === 'working') {
     rang.current = true;
-    try { navigator.vibrate?.([200, 100, 200]); } catch { /* no buzz here */ }
+    buzz('timer');
     previewClick('chime');
   }
   return {
@@ -103,9 +131,32 @@ export function DoublesDice({ colors, accent, accentText, onExit }: { colors: Th
   const huntInput = useRef<HTMLInputElement>(null);
   const [huntIndex, setHuntIndex] = useState<number | null>(null);
 
+  // NO SPOILERS: from the tap until the last die settles, everything the server
+  // sends back (the result card, the bag, the roll's line and our replies in
+  // the room, the next round or the game's end) waits here, out of sight. The
+  // newest one goes on screen when she lands. A slow answer from before can
+  // never overwrite a newer one.
+  const holdRef = useRef(false);
+  const heldRef = useRef<{ seq: number; state: State } | null>(null);
+  const seqRef = useRef(0);
+  const shownSeqRef = useRef(0);
   const load = useCallback(async (quiet = false) => {
-    try { setState(await call<State>('/api/doubles')); } catch (e) { if (!quiet) setError(e instanceof Error ? e.message : 'Could not open the game.'); }
+    const seq = ++seqRef.current;
+    try {
+      const next = await call<State>('/api/doubles');
+      if (seq < shownSeqRef.current) return;
+      if (holdRef.current) { if (!heldRef.current || seq > heldRef.current.seq) heldRef.current = { seq, state: next }; return; }
+      shownSeqRef.current = seq;
+      setState(next);
+    } catch (e) { if (!quiet) setError(e instanceof Error ? e.message : 'Could not open the game.'); }
   }, []);
+  const release = useCallback(() => {
+    holdRef.current = false;
+    const held = heldRef.current;
+    heldRef.current = null;
+    if (held && held.seq >= shownSeqRef.current) { shownSeqRef.current = held.seq; setState(held.state); }
+    else void load(true);
+  }, [load]);
   useEffect(() => { void load(); }, [load]);
 
   // The room, the Fleet Room's way: poll while it's open (quicker while we're
@@ -147,10 +198,41 @@ export function DoublesDice({ colors, accent, accentText, onExit }: { colors: Th
     finally { setBusy(false); }
   };
 
+  // The die on screen. Only her own tap makes one, from that tap's answer, so
+  // reopening the screen never replays an old roll.
+  const [roll, setRoll] = useState<{ key: number; plan: number[] | null; landed: boolean } | null>(null);
+  const rollD20 = async (partner: Partner) => {
+    if (busy) return;
+    setBusy(true); setError('');
+    holdRef.current = true; heldRef.current = null;
+    setRoll({ key: Date.now(), plan: null, landed: false });
+    playDiceRoll();
+    try {
+      const res = await post<{ outcome: { faces: number[] } }>('/api/doubles/roll');
+      const plan = tumblePlan(res.outcome?.faces ?? [], partner);
+      if (!plan.length) throw new Error('The dice rolled off the table. Try again.');
+      setRoll((r) => (r ? { ...r, plan } : r));
+      void load(true); // waits behind the die
+    } catch (e) {
+      setRoll(null); // stop the die
+      release();
+      setBusy(false);
+      setError(e instanceof Error ? e.message : 'Something slipped. Try again.');
+    }
+  };
+  const landed = () => {
+    buzz('land');
+    setRoll((r) => (r ? { ...r, landed: true } : r));
+    release();
+    setBusy(false);
+  };
+
   const session = state?.session ?? null;
   const working = session?.rounds.find((r) => r.status === 'working') ?? null;
   const lastRolled = [...(session?.rounds ?? state?.last?.rounds ?? [])].reverse().find((r) => r.status === 'rolled') ?? null;
   const timer = useRoundTimer(working);
+  // A landed die stays with its result until the next round, a new game or abandon.
+  useEffect(() => { if (working && roll?.landed) setRoll(null); }, [working?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const tokens = (state?.bag ?? []).filter((b) => b.kind === 'token' && !b.usedAt);
   const loot = (state?.bag ?? []).filter((b) => b.kind === 'loot');
 
@@ -194,7 +276,7 @@ export function DoublesDice({ colors, accent, accentText, onExit }: { colors: Th
       <div className="flex items-center gap-3">
         <button type="button" onClick={onExit} aria-label="Back to Games" className={cn('rounded-xl border p-2', colors.panelBorder, colors.textMain)}><ArrowLeft className="h-4 w-4" /></button>
         <h3 className="flex-1 font-serif text-xl" style={{ color: accent }}>Doubles &amp; Dice</h3>
-        {session && <button type="button" disabled={busy} onClick={() => { if (window.confirm('Abandon this game?')) void act(() => post('/api/doubles/abandon')); }} className={cn('text-xs underline', colors.textMuted)}>abandon</button>}
+        {session && <button type="button" disabled={busy} onClick={() => { if (window.confirm('Abandon this game?')) { setRoll(null); void act(() => post('/api/doubles/abandon')); } }} className={cn('text-xs underline', colors.textMuted)}>abandon</button>}
       </div>
 
       {!state && !error && <Loader2 className={cn('mx-auto h-5 w-5 animate-spin', colors.textMuted)} />}
@@ -207,7 +289,7 @@ export function DoublesDice({ colors, accent, accentText, onExit }: { colors: Th
           </div>
           {partner === 'human' && <input value={friend} onChange={(e) => setFriend(e.target.value)} maxLength={40} placeholder="Their name" className={cn(field, 'mb-3')} />}
           <p className={cn('mb-3 text-xs', colors.textMuted)}>Three rounds. Do your real task on the timer, then roll the d20. Everything shows up right here, in the game room below.</p>
-          <button type="button" disabled={busy} onClick={() => void act(() => post('/api/doubles/start', { partner, friend: partner === 'human' ? friend : undefined }))} className={big} style={{ backgroundColor: accent, color: accentText }}>
+          <button type="button" disabled={busy} onClick={() => { setRoll(null); void act(() => post('/api/doubles/start', { partner, friend: partner === 'human' ? friend : undefined })); }} className={big} style={{ backgroundColor: accent, color: accentText }}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Dices className="h-4 w-4" />} Start a game
           </button>
         </section>
@@ -239,10 +321,16 @@ export function DoublesDice({ colors, accent, accentText, onExit }: { colors: Th
               : <button type="button" onClick={timer.pause} className={chip(false)}><Pause className="inline h-3.5 w-3.5" /> Pause</button>)}
             {!timer.done && <button type="button" onClick={timer.endEarly} className={chip(false)}><Check className="inline h-3.5 w-3.5" /> Done early</button>}
           </div>
-          <button type="button" disabled={busy || !timer.done} onClick={() => void act(() => post('/api/doubles/roll'))} className={big} style={{ backgroundColor: accent, color: accentText }}>
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Dices className="h-4 w-4" />} Roll the d20
+          <button type="button" disabled={busy || !timer.done} onClick={() => void rollD20(session.partner)} className={big} style={{ backgroundColor: accent, color: accentText }}>
+            {busy && !roll ? <Loader2 className="h-4 w-4 animate-spin" /> : <Dices className="h-4 w-4" />} {roll && !roll.landed ? 'Rolling…' : 'Roll the d20'}
           </button>
           {!timer.done && <p className={cn('mt-2 text-[11px]', colors.textMuted)}>The roll opens when the timer ends, or tap Done early.</p>}
+        </section>
+      )}
+
+      {roll && (
+        <section className={cn(card, 'flex justify-center')}>
+          <DiceRoll key={roll.key} plan={roll.plan} accent={accent} onTumble={() => playDiceRoll()} onSettled={landed} />
         </section>
       )}
 
