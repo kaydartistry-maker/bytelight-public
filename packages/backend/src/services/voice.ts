@@ -24,6 +24,12 @@ import { residents } from './residents.js';
 const GROQ_WHISPER_URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
 const ELEVENLABS_BASE = 'https://api.elevenlabs.io/v1/text-to-speech';
 const ELEVENLABS_SUBSCRIPTION_URL = 'https://api.elevenlabs.io/v1/user/subscription';
+// A hung provider call must not hold read-aloud (or a transcript) for the
+// ~5 minutes undici allows by default: every later read-aloud of that
+// message waits on the same render. 2 minutes covers a long chunk (and a
+// long voice note through Groq).
+const TTS_TIMEOUT_MS = 120_000;
+const QUICK_TIMEOUT_MS = 30_000;
 const ELEVENLABS_USAGE_CACHE_MS = 60_000;
 const HUME_BATCH_URL = 'https://api.hume.ai/v0/batch/jobs';
 
@@ -186,6 +192,7 @@ export class VoiceService {
     }
     const response = await fetch(ELEVENLABS_SUBSCRIPTION_URL, {
       headers: { 'xi-api-key': this.elevenLabsKey },
+      signal: AbortSignal.timeout(QUICK_TIMEOUT_MS),
     });
     if (!response.ok) {
       const detail = await response.text().catch(() => '');
@@ -274,6 +281,7 @@ export class VoiceService {
         'Content-Type': `multipart/form-data; boundary=${boundary}`,
       },
       body,
+      signal: AbortSignal.timeout(TTS_TIMEOUT_MS),
     });
 
     if (!response.ok) {
@@ -525,6 +533,7 @@ export class VoiceService {
         model_id: 'eleven_v3',
         voice_settings,
       }),
+      signal: AbortSignal.timeout(TTS_TIMEOUT_MS),
     });
 
     if (!response.ok) {
