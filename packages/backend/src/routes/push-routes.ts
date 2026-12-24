@@ -6,7 +6,7 @@ import {
   removePushSubscription,
   listPushSubscriptions,
 } from '../services/db.js';
-import { addFcmSubscription, listFcmSubscriptions } from '../services/db/push.js';
+import { addFcmSubscription, listFcmSubscriptions, removePushSubscriptionByToken } from '../services/db/push.js';
 import { getBytelightConfig } from '../config.js';
 import type { PushService } from '../services/push.js';
 
@@ -51,9 +51,15 @@ export function createPushRoutes(): Router {
   // Unsubscribe from push notifications
   router.post('/push/unsubscribe', (req, res) => {
     try {
-      const { endpoint } = req.body;
+      const { endpoint, deviceToken } = req.body;
+      // The Android app turns push off by its FCM device token.
+      if (typeof deviceToken === 'string' && deviceToken.trim()) {
+        const removed = removePushSubscriptionByToken(deviceToken.trim());
+        res.json({ success: true, removed, transport: 'fcm' });
+        return;
+      }
       if (!endpoint) {
-        res.status(400).json({ error: 'endpoint required' });
+        res.status(400).json({ error: 'endpoint or deviceToken required' });
         return;
       }
 

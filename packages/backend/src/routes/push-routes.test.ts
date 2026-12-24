@@ -85,3 +85,26 @@ describe('POST /push/subscribe', () => {
     assert.equal(listPushSubscriptions().length, 2);
   });
 });
+
+describe('POST /push/unsubscribe for the Android app (F26)', () => {
+  it('turning push off on the phone removes its FCM token, and only that one', async () => {
+    const { listFcmSubscriptions } = await import('../services/db/push.js');
+    await post('/push/subscribe', { deviceToken: 'fcm-phone-a', deviceLabel: 'android' });
+    await post('/push/subscribe', { deviceToken: 'fcm-phone-b', deviceLabel: 'android' });
+    const off = await post('/push/unsubscribe', { deviceToken: 'fcm-phone-a' });
+    assert.equal(off.status, 200);
+    assert.equal(off.body.removed, true);
+    assert.deepEqual(listFcmSubscriptions().map((s) => s.device_token), ['fcm-phone-b']);
+  });
+
+  it('a token the house never had is a quiet no-op', async () => {
+    const off = await post('/push/unsubscribe', { deviceToken: 'never-seen' });
+    assert.equal(off.status, 200);
+    assert.equal(off.body.removed, false);
+  });
+
+  it('neither an endpoint nor a token is still refused', async () => {
+    const off = await post('/push/unsubscribe', {});
+    assert.equal(off.status, 400);
+  });
+});

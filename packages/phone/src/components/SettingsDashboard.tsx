@@ -25,6 +25,15 @@ import {
 import { AppShell } from "./AppShell";
 import Cropper from "react-easy-crop";
 import { PushNotifications } from "@capacitor/push-notifications";
+import { turnOffNativePush, turnOnNativePush, type HousePost } from "../lib/native-push";
+
+const housePost: HousePost = (path, body) => fetch(path, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  credentials: "include",
+  body: JSON.stringify(body),
+});
+const pushTokenStore = () => (typeof localStorage === "undefined" ? undefined : localStorage);
 import { Capacitor } from "@capacitor/core";
 import { AppTheme, ThemeId, ThemeMode, AppSettings } from "../types";
 import { THEMES, themeRadiusPx, activeThemeFor, ACCENT_PALETTES, TYPOGRAPHY_PRESETS, fontStack } from "../lib/theme";
@@ -160,43 +169,15 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
           }
 
           if (permStatus.receive === "granted") {
-            // LISTENERS FIRST, THEN register(). On a device that already holds a
-            // cached token the "registration" event fires immediately — before
-            // anything is listening if register() goes first — and the token is
-            // never sent, so enabling push silently does nothing and there is no
-            // error anywhere to find.
-            await PushNotifications.addListener("registration", async (token) => {
-              console.log("[Bytelight] FCM token generated");
-
-              // The house holds the Firebase credentials and does the sending,
-              // so the token is registered here rather than with the old
-              // Cloudflare worker the Constellation Phone used.
-              try {
-                const res = await fetch("/api/push/subscribe", {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  credentials: "include",
-                  body: JSON.stringify({
-                    deviceToken: token.value,
-                    deviceLabel: Capacitor.getPlatform(),
-                  }),
-                });
-                // The house stores the token beside the browser's web-push
-                // subscriptions and sends to both; say so if it refused.
-                if (!res.ok) {
-                  setPushError("The house couldn't register this phone for push. Check the Firebase service account in Secrets.");
-                }
-              } catch (e) {
-                console.error("[Bytelight] Failed to register push token:", e);
-              }
+            // The house holds the Firebase credentials and does the sending,
+            // so the token is registered there (lib/native-push.ts).
+            await turnOnNativePush({
+              plugin: PushNotifications,
+              post: housePost,
+              store: pushTokenStore(),
+              deviceLabel: Capacitor.getPlatform(),
+              onRefused: () => setPushError("The house couldn't register this phone for push. Check the Firebase service account in Secrets."),
             });
-
-            await PushNotifications.addListener("registrationError", (error) => {
-              console.error("Push Registration Error: " + error.error);
-            });
-
-            // Both listeners are attached; now ask for the token.
-            await PushNotifications.register();
           } else {
             console.warn(
               "Push Notification permissions denied by user.",
@@ -227,6 +208,10 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
     } else if (!Capacitor.isNativePlatform()) {
       // Drop this browser's subscription on main too, not just the flag.
       try { await unsubscribeWebPush(); } catch { /* the flag still flips */ }
+    } else {
+      // Off means off: the house forgets this phone and Firebase deletes its
+      // token, so nothing more arrives here.
+      try { await turnOffNativePush({ plugin: PushNotifications, post: housePost, store: pushTokenStore() }); } catch { /* the flag still flips */ }
     }
 
     onSettingsChange({ pushNotificationsEnabled: isEnabling });
