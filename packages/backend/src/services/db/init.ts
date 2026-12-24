@@ -544,6 +544,8 @@ export function initDb(dbPath: string): Database.Database {
       }
     }
   }
+  // 082: each artifact's own saved space, reached through the phone's bridge (080-081 are reserved numbers here).
+  runMigration(db, 'migrations/082_artifact_data.sql', { required: true });
   // Nullable columns, added once; nothing existing changes.
   for (const [table, col, type] of [
     // Letters that open at a saved place (Portals), on a given visit.

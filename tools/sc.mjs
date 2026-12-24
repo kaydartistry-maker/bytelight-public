@@ -788,10 +788,15 @@ switch (cmd) {
     // The Artifacts drawer: make one, change one, look at what you drew.
     // Code is a React component named App (JSX fine). Nothing here deletes.
     const sub = args[0];
-    const usage = 'Usage: sc artifact list | show <id> | make "<name>" <file.jsx> --as <slug> [--desc "..."] | update <id> <file.jsx> --as <slug> [--name "..."] [--desc "..."] | shot <id or file.jsx> [--tap <css selector>] [--wait <ms>]';
+    const usage = 'Usage: sc artifact tools | list | show <id> | make "<name>" <file.jsx> --as <slug> [--desc "..."] | update <id> <file.jsx> --as <slug> [--name "..."] [--desc "..."] | shot <id or file.jsx> [--tap <css selector>] [--wait <ms>]';
     const { spawnSync } = await import('child_process');
     const { writeFileSync, existsSync, mkdirSync } = await import('fs');
-    if (sub === 'list') {
+    if (sub === 'tools' || sub === 'guide') {
+      // The toolbox and the window.house bridge, the same words every lane reads.
+      const res = await fetch(`${BASE}/artifacts`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'guide' }) });
+      const j = await res.json();
+      console.log(j.guide ?? JSON.stringify(j));
+    } else if (sub === 'list') {
       await post('artifacts', { action: 'list' });
     } else if (sub === 'show' && args[1]) {
       await post('artifacts', { action: 'show', id: args[1] });

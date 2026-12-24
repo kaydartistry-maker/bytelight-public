@@ -4,6 +4,8 @@
 //   POST /api/internal/artifacts {action:'show', id}                                     one artifact, code included
 //   POST /api/internal/artifacts {action:'make', companion, name, code, description?}    a new one
 //   POST /api/internal/artifacts {action:'update', companion, id, code?, name?, description?}
+//   POST /api/internal/artifacts {action:'guide'}                                        the toolbox and the bridge (drawer-guide.ts)
+// make and update answer with a chat link, [name](#artifact=<id>), that she taps open.
 // Code is a React component named App (JSX is fine; the phone's frame
 // compiles it) or a whole HTML page (starts with "<"). It is stored as TEXT: a BLOB breaks the drawer. Nothing here
 // deletes; taking one down stays hers.
@@ -13,6 +15,7 @@ import crypto from 'crypto';
 import { requireLocalhost } from '../../middleware/localhost.js';
 import { getDb } from '../../services/db.js';
 import { errMessage } from '../../util/errors.js';
+import { artifactLink, DRAWER_GUIDE } from '../../services/drawer-guide.js';
 
 const router = Router();
 const MAX_CODE = 400_000;
@@ -79,7 +82,7 @@ router.post('/internal/artifacts', requireLocalhost, (req, res) => {
         db.prepare('INSERT INTO artifacts (id, name, description, code, created_at, updated_at) VALUES (?, ?, ?, CAST(? AS TEXT), ?, ?)')
           .run(id, name, description, code, now, now);
         console.log(`[Artifacts] ${maker} made "${name}" (${id})`);
-        res.json({ artifact: one(id) });
+        res.json({ artifact: one(id), link: artifactLink(id, name), say: 'Put the link in your reply: she taps it to open.' });
         return;
       }
       case 'update': {
@@ -94,11 +97,16 @@ router.post('/internal/artifacts', requireLocalhost, (req, res) => {
         db.prepare(`UPDATE artifacts SET name = COALESCE(?, name), description = COALESCE(?, description),
           code = COALESCE(CAST(? AS TEXT), code), updated_at = ? WHERE id = ?`).run(name, description, code, new Date().toISOString(), id);
         console.log(`[Artifacts] ${maker} updated ${id}`);
-        res.json({ artifact: one(id) });
+        const after = one(id)!;
+        res.json({ artifact: after, link: artifactLink(id, after.name) });
+        return;
+      }
+      case 'guide': {
+        res.json({ guide: DRAWER_GUIDE });
         return;
       }
       default:
-        res.status(400).json({ error: 'action must be list, show, make or update' });
+        res.status(400).json({ error: 'action must be list, show, make, update or guide' });
     }
   } catch (error) {
     if (error instanceof ArtifactDoorError) { res.status(400).json({ error: error.message }); return; }

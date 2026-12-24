@@ -1,16 +1,20 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Box, ChevronLeft, Play, Trash2, Code, Eye } from 'lucide-react';
+import { Box, ChevronLeft, Play, Trash2, Code, Eye, Send } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useBackHandler } from '../lib/use-back-handler';
 import { Paginator, usePaged } from './Paginator';
 import type { ThemeConfig } from '../lib/theme';
+import { HOUSE_BRIDGE, fileRefsForBridge, filesFor, parseBridgeRequest, preludeFor } from '../lib/drawer-tools';
+import { sendUserMessage, useActiveThreadId, useThreads } from '../bytelight';
 
 interface ArtifactsAppProps {
   onClose: () => void;
   themeConfig: ThemeConfig;
   themeMode: 'light' | 'dark';
+  /** Open straight onto this artifact (a card tapped in chat). */
+  openId?: string | null;
 }
 
 interface Artifact {
@@ -31,26 +35,29 @@ interface Artifact {
 // permits via 'unsafe-inline'. A frame that loads nothing has nothing left
 // to be refused. The script-close escape keeps vendor source from ending its
 // own inline tag early.
-let vendorTagsPromise: Promise<string> | null = null;
-function getVendorBundle(): Promise<string> {
-  if (!vendorTagsPromise) {
-    vendorTagsPromise = Promise.all(
-      ['react.production.min.js', 'react-dom.production.min.js', 'babel.min.js'].map((file) =>
-        fetch(`/vendor/${file}`).then((res) => {
-          if (!res.ok) throw new Error(`${file}: HTTP ${res.status}`);
-          return res.text();
-        }),
-      ),
-    ).then((sources) =>
-      sources
-        .map((src) => `<script>${src.replace(/<\/script/gi, '<\\/script')}<\/script>`)
-        .join('\n'),
-    );
-    vendorTagsPromise.catch(() => {
-      vendorTagsPromise = null;
+const vendorFileCache = new Map<string, Promise<string>>();
+function vendorFile(file: string): Promise<string> {
+  let p = vendorFileCache.get(file);
+  if (!p) {
+    p = fetch(`/vendor/${file}`).then((res) => {
+      if (!res.ok) throw new Error(`${file}: HTTP ${res.status}`);
+      return res.text();
     });
+    vendorFileCache.set(file, p);
+    p.catch(() => vendorFileCache.delete(file));
   }
-  return vendorTagsPromise;
+  return p;
+}
+/** The runtime and the toolbox a page asks for, as inline script tags (drawer-tools.ts). */
+function getVendorScripts(files: string[]): Promise<string> {
+  return Promise.all(files.map(vendorFile)).then((sources) =>
+    sources
+      .map((src, i) => {
+        const pre = preludeFor(files[i]);
+        return (pre ? `<script>${pre}<\/script>` : '') + `<script>${src.replace(/<\/script/gi, '<\\/script')}<\/script>`;
+      })
+      .join('\n'),
+  );
 }
 
 // House images inside artifacts break the same way the runtime did: the sealed
@@ -84,7 +91,10 @@ function fileToDataUrl(path: string): Promise<string> {
   return p;
 }
 async function inlineHouseImages(code: string): Promise<string> {
-  const refs = Array.from(new Set(code.match(/\/api\/files\/[A-Za-z0-9-]+/g) ?? []));
+  // A ref the page hands to house.file()/house.sound() stays a ref: the bridge
+  // fetches it on request (sound, video), so it is never inlined as a picture.
+  const bridged = fileRefsForBridge(code);
+  const refs = Array.from(new Set(code.match(/\/api\/files\/[A-Za-z0-9-]+/g) ?? [])).filter((r) => !bridged.has(r));
   const pairs = await Promise.all(
     refs.map(async (ref) => {
       try {
@@ -106,7 +116,9 @@ export function isHtmlArtifact(code: string): boolean {
   return /^\s*</.test(code);
 }
 
-export function ArtifactsApp({ onClose, themeConfig, themeMode }: ArtifactsAppProps) {
+const FILE_MAX_BYTES = 30 * 1024 * 1024;
+
+export function ArtifactsApp({ onClose, themeConfig, themeMode, openId }: ArtifactsAppProps) {
   const [artifacts, setArtifacts] = useState<Artifact[]>([]);
   const artifactsPage = usePaged(artifacts);
   const [loading, setLoading] = useState(true);
@@ -142,7 +154,13 @@ export function ArtifactsApp({ onClose, themeConfig, themeMode }: ArtifactsAppPr
     fetchArtifacts();
   }, [fetchArtifacts]);
 
-  const loadArtifact = async (id: string) => {
+  // A page asking to send its answers to chat waits on her yes in this sheet.
+  const [sendDraft, setSendDraft] = useState<{ id: number; text: string } | null>(null);
+  const activeThreadId = useActiveThreadId();
+  const threads = useThreads();
+  const sendThreadName = threads.find((t) => t.id === activeThreadId)?.name ?? 'the chat';
+
+  const loadArtifact = useCallback(async (id: string) => {
     try {
       const res = await fetch(`/api/artifacts/${id}`, { credentials: 'include' });
       if (!res.ok) throw new Error('Failed to load artifact');
@@ -152,7 +170,12 @@ export function ArtifactsApp({ onClose, themeConfig, themeMode }: ArtifactsAppPr
     } catch (err: any) {
       setError(err.message);
     }
-  };
+  }, []);
+
+  // Opened from a card in chat: go straight to that artifact.
+  useEffect(() => {
+    if (openId) void loadArtifact(openId);
+  }, [openId, loadArtifact]);
 
   const deleteArtifact = async (id: string) => {
     if (!confirm('Delete this artifact?')) return;
@@ -211,8 +234,11 @@ export function ArtifactsApp({ onClose, themeConfig, themeMode }: ArtifactsAppPr
       src: url('${import.meta.env.BASE_URL}fonts/JetBrainsMono-Regular.woff2') format('woff2');
       font-weight: 400; font-style: normal; font-display: swap;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    img, video, canvas { max-width: 100%; height: auto; }
+    /* The reset sits in a layer so a page's Tailwind utilities (a later layer) win over it. */
+    @layer base {
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      img, video, canvas { max-width: 100%; height: auto; }
+    }
     body {
       font-family: ${houseFont};
       background: ${themeMode === 'dark' ? '#0a0a0f' : '#ffffff'};
@@ -235,6 +261,7 @@ export function ArtifactsApp({ onClose, themeConfig, themeMode }: ArtifactsAppPr
 </head>
 <body>
   <div id="root"><div class="loading">Loading...</div></div>
+  __HOUSE_BRIDGE__
   __VENDOR_SCRIPTS__
   <script>
     (function() {
@@ -331,17 +358,24 @@ export function ArtifactsApp({ onClose, themeConfig, themeMode }: ArtifactsAppPr
     // same-origin caller. The runtime arrives inlined via getVendorBundle;
     // the function-form replace keeps $-sequences in minified vendor source
     // from being read as replacement patterns.
-    Promise.all([getVendorBundle(), inlineHouseImages(artifactCode)])
+    const isHtml = isHtmlArtifact(artifactCode);
+    Promise.all([getVendorScripts(filesFor(artifactCode, isHtml)), inlineHouseImages(artifactCode)])
       .then(([vendorTags, inlinedCode]) => {
         if (iframeRef.current !== iframe) return;
         // A whole HTML page (anything that starts with "<") renders as itself,
-        // in the same null-origin sandbox; React components get the runtime.
-        if (isHtmlArtifact(inlinedCode)) {
-          iframe.srcdoc = inlinedCode;
+        // in the same null-origin sandbox, with the bridge and any tools it
+        // asked for put first in its head; React components get the runtime.
+        if (isHtml) {
+          const head = HOUSE_BRIDGE + vendorTags;
+          const m = inlinedCode.match(/<head[^>]*>/i);
+          iframe.srcdoc = m
+            ? inlinedCode.replace(m[0], () => m[0] + head)
+            : head + inlinedCode;
           return;
         }
         const encodedCode = btoa(encodeURIComponent(inlinedCode));
         iframe.srcdoc = html
+          .replace('__HOUSE_BRIDGE__', () => HOUSE_BRIDGE)
           .replace('__VENDOR_SCRIPTS__', () => vendorTags)
           .replace('__ARTIFACT_CODE__', () => encodedCode);
       })
@@ -358,6 +392,87 @@ export function ArtifactsApp({ onClose, themeConfig, themeMode }: ArtifactsAppPr
       return () => clearTimeout(timer);
     }
   }, [view, selectedArtifact, renderInIframe]);
+
+  // The phone's side of the bridge (lib/drawer-tools.ts). Only the open
+  // artifact's own frame is answered, and only for that artifact: its saved
+  // space, a house file it names, or a message to chat she says yes to.
+  const reply = useCallback((id: number, ok: boolean, payload?: unknown, transfer?: Transferable[]) => {
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    const msg = ok ? { __houseReply: 1, id, ok: true, value: payload } : { __houseReply: 1, id, ok: false, error: String(payload ?? 'The house said no.') };
+    win.postMessage(msg, '*', transfer ?? []);
+  }, []);
+
+  useEffect(() => {
+    if (view !== 'preview' || !selectedArtifact) return;
+    const artifactId = selectedArtifact.id;
+    const base = `/api/artifacts/${encodeURIComponent(artifactId)}/data`;
+    const call = async (url: string, init?: RequestInit) => {
+      const res = await fetch(url, { credentials: 'include', ...init });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body?.error || `HTTP ${res.status}`);
+      return body;
+    };
+    const onMessage = (e: MessageEvent) => {
+      if (!iframeRef.current || e.source !== iframeRef.current.contentWindow) return;
+      const parsed = parseBridgeRequest(e.data);
+      if (!parsed) return;
+      if ('error' in parsed) { reply(parsed.id, false, parsed.error); return; }
+      const { id, req } = parsed;
+      const fail = (err: unknown) => reply(id, false, err instanceof Error ? err.message : err);
+      switch (req.op) {
+        case 'save':
+          call(`${base}/${encodeURIComponent(req.key)}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: req.value }) })
+            .then(() => reply(id, true, true), fail);
+          return;
+        case 'load':
+          call(`${base}/${encodeURIComponent(req.key)}`).then((b) => reply(id, true, b.value ?? null), fail);
+          return;
+        case 'keys':
+          call(base).then((b) => reply(id, true, b.keys ?? []), fail);
+          return;
+        case 'remove':
+          call(`${base}/${encodeURIComponent(req.key)}`, { method: 'DELETE' }).then(() => reply(id, true, true), fail);
+          return;
+        case 'send':
+          setSendDraft((prev) => {
+            if (prev) { reply(id, false, 'Another message is already waiting for her.'); return prev; }
+            return { id, text: req.text };
+          });
+          return;
+        case 'file':
+          fetch(req.ref, { credentials: 'include' })
+            .then(async (res) => {
+              if (!res.ok) throw new Error(`That file isn't in the house (HTTP ${res.status}).`);
+              const size = Number(res.headers.get('content-length') || 0);
+              if (size > FILE_MAX_BYTES) throw new Error('That file is too big for a page.');
+              const type = res.headers.get('content-type') || 'application/octet-stream';
+              const bytes = await res.arrayBuffer();
+              if (bytes.byteLength > FILE_MAX_BYTES) throw new Error('That file is too big for a page.');
+              reply(id, true, { bytes, type }, [bytes]);
+            })
+            .catch(fail);
+          return;
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [view, selectedArtifact, reply]);
+
+  // Leaving the page while a send waits answers it, so the page isn't left hanging.
+  useEffect(() => {
+    if (view !== 'preview' && sendDraft) { setSendDraft(null); }
+  }, [view, sendDraft]);
+
+  const answerSend = (yes: boolean) => {
+    const draft = sendDraft;
+    if (!draft || !selectedArtifact) return;
+    setSendDraft(null);
+    if (!yes) { reply(draft.id, false, 'She kept it for now.'); return; }
+    sendUserMessage(`From ${selectedArtifact.name}:\n\n${draft.text}`, 'text', { source: 'artifact', artifactId: selectedArtifact.id })
+      .then(() => reply(draft.id, true, true))
+      .catch((err) => reply(draft.id, false, err instanceof Error ? err.message : 'It did not send.'));
+  };
 
   return (
     <motion.div
@@ -495,6 +610,45 @@ export function ArtifactsApp({ onClose, themeConfig, themeMode }: ArtifactsAppPr
           </pre>
         )}
       </div>
+
+      {/* A page wants to send something to chat: her yes first. */}
+      <AnimatePresence>
+        {sendDraft && selectedArtifact && (
+          <motion.div
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 24 }}
+            className="absolute inset-x-0 bottom-0 z-30 p-3"
+            style={{ paddingBottom: 'calc(var(--sab) + 0.75rem)' }}
+          >
+            <div className={cn("rounded-2xl p-4 shadow-2xl border border-black/10 dark:border-white/10", colors.panelBg)}>
+              <div className={cn("flex items-center gap-2 font-semibold", colors.textMain)}>
+                <Send className="h-4 w-4" style={{ color: colors.accent }} />
+                Send this to {sendThreadName}?
+              </div>
+              <p className={cn("text-xs mt-1", colors.textMuted)}>From {selectedArtifact.name}</p>
+              <pre className={cn("mt-3 max-h-48 overflow-auto whitespace-pre-wrap rounded-xl p-3 text-sm font-sans bg-black/5 dark:bg-white/5", colors.textMain)}>
+                {sendDraft.text}
+              </pre>
+              <div className="mt-3 flex gap-2">
+                <button
+                  onClick={() => answerSend(false)}
+                  className={cn("flex-1 rounded-xl py-2.5 text-sm font-medium bg-black/5 dark:bg-white/10", colors.textMain)}
+                >
+                  Not now
+                </button>
+                <button
+                  onClick={() => answerSend(true)}
+                  className="flex-1 rounded-xl py-2.5 text-sm font-semibold"
+                  style={{ background: colors.accent, color: 'var(--bytelight-on-accent)' }}
+                >
+                  Send
+                </button>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }

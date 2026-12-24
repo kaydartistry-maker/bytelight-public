@@ -39,6 +39,7 @@ const BELT_NAMES = [
   'canvas_create', 'canvas_update', 'canvas_read', 'canvas_list', 'react_to_message',
   'schedule_wakes', 'timer', 'star_message', 'impulse', 'watcher', 'telegram_send', 'search_backfill',
   'self_knowledge',
+  'artifact_guide', 'artifact_list', 'artifact_show', 'artifact_make', 'artifact_update',
 ];
 
 // ── fetch mock ───────────────────────────────────────────────────────

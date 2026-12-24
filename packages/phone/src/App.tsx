@@ -399,6 +399,16 @@ export default function App() {
     window.addEventListener('bytelight:open-canvas', h);
     return () => window.removeEventListener('bytelight:open-canvas', h);
   }, []);
+  // A tapped artifact card in the thread opens the Artifacts app on that page.
+  const [artifactOpenId, setArtifactOpenId] = useState<string | null>(null);
+  useEffect(() => {
+    const h = (e: Event) => {
+      const id = (e as CustomEvent).detail?.artifactId;
+      if (id) { setArtifactOpenId(id); setAppReturnTo('messages'); setOsState('artifacts'); }
+    };
+    window.addEventListener('bytelight:open-artifact', h);
+    return () => window.removeEventListener('bytelight:open-artifact', h);
+  }, []);
   // A small click on every button press, when the owner has turned clicks on. One listener for the whole house.
   useEffect(() => installClickSounds(), []);
   const [showThreadSwitcher, setShowThreadSwitcher] = useState(false);
@@ -2395,7 +2405,8 @@ export default function App() {
         {osState === 'artifacts' && (
           <ArtifactsApp
             key="artifacts"
-            onClose={closeApp}
+            openId={artifactOpenId}
+            onClose={() => { setArtifactOpenId(null); closeApp(); }}
             themeConfig={activeTheme}
             themeMode={theme.mode}
           />

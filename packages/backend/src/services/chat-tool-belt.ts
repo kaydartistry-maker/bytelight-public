@@ -393,6 +393,16 @@ async function canvasCall(body: Record<string, unknown>): Promise<{ ok: boolean;
   }
 }
 
+async function artifactCall(body: Record<string, unknown>): Promise<{ ok: boolean; result: string }> {
+  try {
+    const r = await postInternal('artifacts', body);
+    if (!r.ok) return { ok: false, result: JSON.stringify({ ok: false, error: errorFrom(r) }) };
+    return { ok: true, result: r.text };
+  } catch (e) {
+    return { ok: false, result: JSON.stringify({ ok: false, error: errMessage(e) }) };
+  }
+}
+
 async function libraryCall(body: Record<string, unknown>): Promise<{ ok: boolean; result: string }> {
   try {
     const r = await postInternal('library', body);
@@ -1622,6 +1632,75 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
         return fail(errMessage(e));
       }
     },
+  },
+
+  // 32. artifact_* → POST /internal/artifacts (what `sc artifact` sends): her
+  // Artifacts drawer. The guide (drawer-guide.ts) names the toolbox and the
+  // bridge, so every engine makes things with the same bench.
+  {
+    schema: {
+      name: 'artifact_guide',
+      description:
+        "Read this before making an artifact: the drawer's toolbox (icons, charts, Tailwind, three.js, d3, Tone.js sound, confetti, all kept in the house) and the window.house bridge (save/load a page's own memory, send answers to chat with her yes, play her house audio files).",
+      input_schema: { type: 'object', properties: {}, required: [] },
+    },
+    handler: async () => artifactCall({ action: 'guide' }),
+  },
+  {
+    schema: {
+      name: 'artifact_list',
+      description: "What's in her Artifacts drawer: id, name, description, size, dates, newest first.",
+      input_schema: { type: 'object', properties: {}, required: [] },
+    },
+    handler: async () => artifactCall({ action: 'list' }),
+  },
+  {
+    schema: {
+      name: 'artifact_show',
+      description: 'One artifact from her drawer, code included.',
+      input_schema: {
+        type: 'object',
+        properties: { id: { type: 'string', description: 'The artifact id (artifact_list).' } },
+        required: ['id'],
+      },
+    },
+    handler: async (args) => artifactCall({ action: 'show', id: args.id }),
+  },
+  {
+    schema: {
+      name: 'artifact_make',
+      description:
+        "Make something for her: an interactive page in her Artifacts drawer (a React component named App, JSX fine, or a whole HTML page). Read artifact_guide first for the toolbox and the bridge. Answers with a link: put it in your reply and she taps it open in chat.",
+      input_schema: {
+        type: 'object',
+        properties: {
+          companion: { type: 'string', description: "Your companion slug, e.g. 'companion-a' or 'companion-b'." },
+          name: { type: 'string', description: 'Its name on the shelf and on the chat card.' },
+          code: { type: 'string', description: 'The whole component or page.' },
+          description: { type: 'string', description: 'One line about it.' },
+        },
+        required: ['companion', 'name', 'code'],
+      },
+    },
+    handler: async (args) => artifactCall({ action: 'make', companion: args.companion, name: args.name, code: args.code, description: args.description }),
+  },
+  {
+    schema: {
+      name: 'artifact_update',
+      description: 'Change an artifact in her drawer: new code, name or description. Its saved space (house.save) stays. Answers with the chat link again.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          companion: { type: 'string', description: "Your companion slug, e.g. 'companion-a' or 'companion-b'." },
+          id: { type: 'string', description: 'The artifact id.' },
+          code: { type: 'string', description: 'The whole new component or page.' },
+          name: { type: 'string' },
+          description: { type: 'string' },
+        },
+        required: ['companion', 'id'],
+      },
+    },
+    handler: async (args) => artifactCall({ action: 'update', companion: args.companion, id: args.id, code: args.code, name: args.name, description: args.description }),
   },
 
 ];

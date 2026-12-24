@@ -925,6 +925,25 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
                         h6: ({ children }) => <span className="block text-[11px] leading-snug opacity-60 italic">{children}</span>,
                         pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
                         a: ({ node, href, children, ...props }) => {
+                          if (href && href.startsWith('#artifact=')) {
+                            // Something a companion made: a card that opens it in the Artifacts app.
+                            const artifactId = href.slice('#artifact='.length);
+                            return (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  window.dispatchEvent(new CustomEvent('bytelight:open-artifact', { detail: { artifactId } }));
+                                }}
+                                className="my-1 flex w-full max-w-[280px] items-center gap-3 rounded-2xl border border-current/20 bg-black/5 dark:bg-white/5 px-3 py-2.5 text-left no-underline hover:opacity-100 opacity-95"
+                              >
+                                <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-current/10 text-lg">✦</span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-[13px] font-semibold">{children}</span>
+                                  <span className="block text-[11px] opacity-60">Tap to open</span>
+                                </span>
+                              </button>
+                            );
+                          }
                           if (href && href.startsWith('#canvas=')) {
                             const canvasId = href.slice('#canvas='.length);
                             return (

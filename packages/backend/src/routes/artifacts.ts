@@ -13,6 +13,7 @@
 import { Router } from 'express';
 import crypto from 'crypto';
 import { getDb } from '../services/db.js';
+import { forgetArtifactData } from '../services/db/artifact-data.js';
 
 const router = Router();
 
@@ -128,6 +129,7 @@ router.delete('/artifacts/:id', (req, res) => {
       return res.status(404).json({ error: 'Artifact not found' });
     }
     db.prepare(`DELETE FROM artifacts WHERE id = ?`).run(req.params.id);
+    forgetArtifactData(req.params.id);
     res.json({ success: true });
   } catch (err) {
     console.error('[Artifacts] Delete error:', err);

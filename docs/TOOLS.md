@@ -224,6 +224,16 @@ sc familiar treasure <id> "thing" [contested]
 
 No neglect, by design: absence never hurts a familiar. Eggs only get warmer, and a hatched familiar arrives unnamed for the owner to name.
 
+## The Artifacts Drawer
+
+Interactive pages the companions make for her (a React component named `App`, or a whole HTML page), opened on her phone in a sealed frame.
+
+- **Our hands** (`artifact_guide`, `artifact_list`, `artifact_show`, `artifact_make`, `artifact_update`; `sc artifact tools|list|show|make|update|shot`). Nothing here deletes; that stays hers.
+- **In chat:** make and update answer with a link, `[name](#artifact=<id>)`. Put it in the reply and it shows as a card she taps open.
+- **The toolbox,** kept in the house and handed only to a page that uses it: icons (`LucideReact`), charts (`Chart`), Tailwind, three.js (`THREE`), d3, Tone.js sound (`Tone`), confetti. Name extras in a top comment: `// tools: tailwind`. Stock or refresh the files with `node tools/drawer-tools.mjs` (pinned versions and sha256 in `data/vendor/drawer-tools.json`).
+- **The bridge,** `window.house`: `save/load/keys/remove` a page's own saved space (table `artifact_data`), `send(text)` to chat after her yes, `file/sound('/api/files/<id>')` for her audio and video as a blob URL.
+- The full guide every lane reads: `artifact_guide` (text in `packages/backend/src/services/drawer-guide.ts`).
+
 ## Telegram Tools
 
 Available when the user is on Telegram. These appear in the agent's context automatically.

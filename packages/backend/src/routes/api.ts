@@ -34,6 +34,7 @@ import lettersRouter from './letters.js';
 import placesRouter from './places.js';
 import notesRouter from './notes.js';
 import artifactsRouter from './artifacts.js';
+import artifactDataRouter from './artifact-data.js';
 import familiarsRouter from './familiars.js';
 import familiarEggsRouter from './familiar-eggs.js';
 import fieldNotesRouter from './field-notes.js';
@@ -188,6 +189,8 @@ router.use('/notes', notesRouter);
 // Artifacts — interactive React components for the phone's Artifacts app.
 // Self-prefixed at /artifacts; mounted after authMiddleware above.
 router.use(artifactsRouter);
+// Each artifact's own saved space, for the phone's bridge (routes/artifact-data.ts).
+router.use(artifactDataRouter);
 // The Familiar House: the owner's familiars, their rooms and the diary.
 // Moving in happens at /api/internal/familiars. After authMiddleware.
 router.use('/familiars', familiarsRouter);

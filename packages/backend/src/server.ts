@@ -239,7 +239,11 @@ app.use('/api', csrfProtection);
 // as a script would fail silently.
 const vendorDir = join(dataDir, 'vendor');
 mkdirSync(vendorDir, { recursive: true });
-const ALLOWED_VENDOR_FILES = ['react.production.min.js', 'react-dom.production.min.js'];
+// The drawer's toolbox (tools/drawer-tools.mjs stocks it) is pinned by version, so it caches like React.
+const ALLOWED_VENDOR_FILES = [
+  'react.production.min.js', 'react-dom.production.min.js',
+  'lucide-react.min.js', 'chart.umd.js', 'tailwind.browser.js', 'three.min.js', 'd3.min.js', 'tone.js', 'confetti.browser.js',
+];
 app.use('/vendor', express.static(vendorDir, {
   setHeaders: (res, path) => {
     if (ALLOWED_VENDOR_FILES.some(f => path.endsWith(f))) {
