@@ -310,7 +310,16 @@ pm2 monit    # Live CPU/memory monitor
 
 ### Back up
 
-Run this from the byte-light folder. It is safe while the house is running.
+From the byte-light folder, safe while the house is running:
+
+```bash
+npm run backup                          # → ~/bytelight-backups/<date-time>/
+npm run backup:verify -- ~/bytelight-backups/<that folder>
+```
+
+`backup` copies every database in `data/` online, tars the rest of `data/`, copies your settings, prompts and `~/.config/bytelight/secrets.key`, and writes a `manifest.json` with each file's checksum and each database's row counts. `backup:verify` restores the backup into a scratch folder (your house is not touched) and checks every file, the databases' integrity and row counts, and that the key is there. It never deletes old backups; copy each one off the VM.
+
+The same steps by hand, if you ever need them:
 
 ```bash
 STAMP=$(date +%Y%m%d-%H%M)

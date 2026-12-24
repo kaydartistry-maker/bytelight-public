@@ -17,8 +17,10 @@
     "check:prepare": "npm run build --workspace=packages/shared",
     "check": "npm run check:prepare && npm run check --workspaces --if-present",
     "test": "npm run test:extras && npm run test --workspaces --if-present",
-    "test:extras": "node --test packages/phone/scripts/build-safe.test.mjs packages/theater-ear/tests/lib.test.mjs && node workers/spotify-mcp/test.mjs \"$(pwd)/workers/spotify-mcp/index.js\"",
-    "dev:phone": "npm run dev --workspace=packages/phone"
+    "test:extras": "node --test scripts/backup.test.mjs packages/phone/scripts/build-safe.test.mjs packages/theater-ear/tests/lib.test.mjs && node workers/spotify-mcp/test.mjs \"$(pwd)/workers/spotify-mcp/index.js\"",
+    "dev:phone": "npm run dev --workspace=packages/phone",
+    "backup": "node scripts/backup.mjs",
+    "backup:verify": "node scripts/backup.mjs verify"
   },
   "engines": {
     "node": ">=22.19.0 <25.0.0"
