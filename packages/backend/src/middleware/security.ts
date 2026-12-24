@@ -8,8 +8,14 @@ export const rateLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   validate: { trustProxy: true },
-  skip: (req) => req.path === '/auth/check',
+  skip: (req) => isAuthCheck(req),
 });
+/** The session check the apps poll. This limiter is mounted on the whole app,
+ *  where the path is /api/auth/check (the old '/auth/check' never matched). */
+export function isAuthCheck(req: Pick<Request, 'path'>): boolean {
+  return req.path === '/api/auth/check' || req.path === '/auth/check';
+}
+/** Wrong passwords: 5 per 15 minutes per address. Right ones don't count. */
 export const loginRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 5,

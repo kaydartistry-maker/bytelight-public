@@ -6,6 +6,7 @@ import {
   sessionCheckHandler,
 } from '../middleware/auth.js';
 import { getBytelightConfig } from '../config.js';
+import { loginRateLimiter } from '../middleware/security.js';
 import type { PushService } from '../services/push.js';
 
 /**
@@ -28,7 +29,10 @@ export function createPublicRoutes(): Router {
 
   // Auth endpoints
   router.get('/auth/check', sessionCheckHandler);
-  router.post('/auth/login', loginHandler);
+  // Five wrong passwords in 15 minutes from one address wait out the rest of
+  // the window. A right password never counts. (The limiter existed but was
+  // never mounted, so only the 600-a-minute app limit applied.)
+  router.post('/auth/login', loginRateLimiter, loginHandler);
   router.post('/auth/logout', logoutHandler);
 
   // Push VAPID public key (no auth — needed before subscription)
