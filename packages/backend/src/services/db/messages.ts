@@ -125,8 +125,10 @@ export function getMessages(params: {
   limit?: number;
   /** Only messages created strictly after this ISO timestamp (recency bridge). */
   since?: string;
+  /** Only messages with a sequence strictly above this (reconnect sync). */
+  afterSequence?: number;
 }): Message[] {
-  const { threadId, before, limit = 50, since } = params;
+  const { threadId, before, limit = 50, since, afterSequence } = params;
 
   let sql = 'SELECT * FROM messages WHERE thread_id = ? AND deleted_at IS NULL';
   const sqlParams: unknown[] = [threadId];
@@ -139,6 +141,11 @@ export function getMessages(params: {
   if (since) {
     sql += ' AND created_at > ?';
     sqlParams.push(since);
+  }
+
+  if (typeof afterSequence === 'number' && Number.isFinite(afterSequence)) {
+    sql += ' AND sequence > ?';
+    sqlParams.push(afterSequence);
   }
 
   sql += ' ORDER BY sequence DESC LIMIT ?';

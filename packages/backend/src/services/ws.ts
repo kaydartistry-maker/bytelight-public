@@ -1031,14 +1031,14 @@ function handleSync(
   msg: Extract<ClientMessage, { type: 'sync' }>,
   ws: ExtendedWebSocket
 ): void {
-  // Fetch messages after the last seen sequence
-  const messages = getMessages({
-    threadId: msg.threadId,
-    limit: 200,
-  });
-
-  // Filter to only messages after lastSeenSequence
-  const missed = messages.filter(m => m.sequence > msg.lastSeenSequence);
+  // Only the messages after the last one the phone saw. Asking SQL for them
+  // returns exactly what reading the newest 200 and filtering did, without
+  // reading and parsing 200 rows on every reconnect. A non-number falls back
+  // to the old filter so a malformed sync still answers the same way.
+  const after = msg.lastSeenSequence;
+  const missed = typeof after === 'number' && Number.isFinite(after)
+    ? getMessages({ threadId: msg.threadId, limit: 200, afterSequence: after })
+    : getMessages({ threadId: msg.threadId, limit: 200 }).filter(m => m.sequence > after);
 
   const response: ServerMessage = {
     type: 'sync_response',
