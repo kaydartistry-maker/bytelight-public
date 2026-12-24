@@ -29,12 +29,22 @@ import {
   clearTranscription,
   isRecordingSupported,
 } from '../bytelight';
-import * as pdfjsLib from 'pdfjs-dist';
-// @ts-ignore
-import pdfWorker from 'pdfjs-dist/build/pdf.worker.mjs?url';
-
-// Configure PDF.js worker
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
+// PDF.js is loaded the first time she attaches a PDF, not at startup: it is
+// one of the heaviest things the app would otherwise load on every open.
+let pdfjsReady: Promise<typeof import('pdfjs-dist')> | null = null;
+function loadPdfJs(): Promise<typeof import('pdfjs-dist')> {
+  if (!pdfjsReady) {
+    pdfjsReady = Promise.all([
+      import('pdfjs-dist'),
+      // @ts-ignore
+      import('pdfjs-dist/build/pdf.worker.mjs?url'),
+    ]).then(([pdfjsLib, worker]) => {
+      pdfjsLib.GlobalWorkerOptions.workerSrc = (worker as { default: string }).default;
+      return pdfjsLib;
+    }).catch((err) => { pdfjsReady = null; throw err; });
+  }
+  return pdfjsReady;
+}
 
 const MAX_IMAGES = 8;
 const MAX_DOCS = 8;
@@ -665,6 +675,7 @@ export function ChatInput({ onSend, onError, giphyApiKey, disabled, themeConfig,
   const readDocument = async (file: File): Promise<string> => {
     if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
       const arrayBuffer = await file.arrayBuffer();
+      const pdfjsLib = await loadPdfJs();
       const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
       let text = '';
       for (let i = 1; i <= pdf.numPages; i++) {

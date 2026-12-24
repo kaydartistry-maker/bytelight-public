@@ -11,35 +11,13 @@ import { Message, AppTheme, ContactProfile, AppSettings, CustomEmoji } from './t
 import { Loader2, Smartphone, Search, X, Star, Settings, ChevronLeft, ChevronDown, Download, Square, Wifi, WifiOff, Menu } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn, haptic } from './lib/utils';
-import { SettingsDashboard } from './components/SettingsDashboard';
 import { ContactInfo } from './components/ContactInfo';
 import { HomeScreen } from './components/HomeScreen';
 import { LockScreen } from './components/LockScreen';
-import { NotesApp } from './components/NotesApp';
-import { JournalApp } from './components/JournalApp';
-import { LibraryApp } from './components/LibraryApp';
-import { LettersApp } from './components/LettersApp';
-import { PortalsApp } from './components/portals/PortalsApp';
 import { PlacesWatcher } from './components/portals/PlacesWatcher';
-import { TreehouseApp } from './components/TreehouseApp';
-import { TheaterApp } from './components/TheaterApp';
-import { FamiliarHouseApp } from './components/FamiliarHouseApp';
-import { FieldNotesApp } from './components/FieldNotesApp';
-import { StudioApp } from './components/StudioApp';
 import { ThreadSwitcher } from './components/ThreadSwitcher';
 import { AppDrawer } from './components/AppDrawer';
-import { StatusApp } from './components/StatusApp';
-import { IntegrationsApp } from './components/IntegrationsApp';
-import { AgentApp } from './components/AgentApp';
-import { PacksApp } from './components/PacksApp';
-import { CommandCenterApp } from './components/CommandCenterApp';
 import { ModelPill } from './components/ModelPill';
-import { CanvasApp } from './components/CanvasApp';
-import { XRayApp } from './components/XRayApp';
-import { GamesApp } from './components/GamesApp';
-import { CompanionsApp } from './components/CompanionsApp';
-import { WeatherApp } from './components/WeatherApp';
-import { SpotifyApp } from './components/SpotifyApp';
 
 interface DBCompanion {
   id: string;
@@ -55,12 +33,9 @@ function toDbCompanion(c: Record<string, unknown>): DBCompanion {
   const { id, slug, display_name, avatar_url, color, emoji } = normalizeCompanionRow(c);
   return { id, slug, display_name, avatar_url, color, emoji };
 }
-import { MemoryApp } from './components/MemoryApp';
-import { ArtifactsApp } from './components/ArtifactsApp';
-import { FilesApp } from './components/FilesApp';
-import { InboxApp } from './components/InboxApp';
 import { VoiceModeOverlay } from './components/VoiceModeOverlay';
 import { StudioJobTray } from './components/StudioJobTray';
+import { lazyScreen, warmLazyScreens } from './lib/lazy-screen';
 import { PendingSends } from './components/PendingSends';
 import { APPS, DOCK_APPS, migrateAppIds, type AppDef } from './lib/apps';
 import { lockCardsOf } from './lib/lock-cards';
@@ -154,6 +129,35 @@ import { NookNowPlaying } from './components/NookNowPlaying';
 import { installClickSounds } from './lib/house-sounds';
 import { ringColor, ringStyle } from './lib/statuses';
 import { useStatuses } from './components/useStatuses';
+
+// App screens load the first time they open (lib/lazy-screen.tsx), then
+// all of them are fetched in the background once the phone is idle.
+const StatusApp = lazyScreen(() => import('./components/StatusApp').then((m) => m.StatusApp));
+const MemoryApp = lazyScreen(() => import('./components/MemoryApp').then((m) => m.MemoryApp));
+const IntegrationsApp = lazyScreen(() => import('./components/IntegrationsApp').then((m) => m.IntegrationsApp));
+const AgentApp = lazyScreen(() => import('./components/AgentApp').then((m) => m.AgentApp));
+const PacksApp = lazyScreen(() => import('./components/PacksApp').then((m) => m.PacksApp));
+const CommandCenterApp = lazyScreen(() => import('./components/CommandCenterApp').then((m) => m.CommandCenterApp));
+const XRayApp = lazyScreen(() => import('./components/XRayApp').then((m) => m.XRayApp));
+const CanvasApp = lazyScreen(() => import('./components/CanvasApp').then((m) => m.CanvasApp));
+const CompanionsApp = lazyScreen(() => import('./components/CompanionsApp').then((m) => m.CompanionsApp));
+const WeatherApp = lazyScreen(() => import('./components/WeatherApp').then((m) => m.WeatherApp));
+const JournalApp = lazyScreen(() => import('./components/JournalApp').then((m) => m.JournalApp));
+const LibraryApp = lazyScreen(() => import('./components/LibraryApp').then((m) => m.LibraryApp));
+const LettersApp = lazyScreen(() => import('./components/LettersApp').then((m) => m.LettersApp));
+const PortalsApp = lazyScreen(() => import('./components/portals/PortalsApp').then((m) => m.PortalsApp));
+const GamesApp = lazyScreen(() => import('./components/GamesApp').then((m) => m.GamesApp));
+const TreehouseApp = lazyScreen(() => import('./components/TreehouseApp').then((m) => m.TreehouseApp));
+const TheaterApp = lazyScreen(() => import('./components/TheaterApp').then((m) => m.TheaterApp));
+const FamiliarHouseApp = lazyScreen(() => import('./components/FamiliarHouseApp').then((m) => m.FamiliarHouseApp));
+const FieldNotesApp = lazyScreen(() => import('./components/FieldNotesApp').then((m) => m.FieldNotesApp));
+const SpotifyApp = lazyScreen(() => import('./components/SpotifyApp').then((m) => m.SpotifyApp));
+const NotesApp = lazyScreen(() => import('./components/NotesApp').then((m) => m.NotesApp));
+const StudioApp = lazyScreen(() => import('./components/StudioApp').then((m) => m.StudioApp));
+const ArtifactsApp = lazyScreen(() => import('./components/ArtifactsApp').then((m) => m.ArtifactsApp));
+const FilesApp = lazyScreen(() => import('./components/FilesApp').then((m) => m.FilesApp));
+const InboxApp = lazyScreen(() => import('./components/InboxApp').then((m) => m.InboxApp));
+const SettingsDashboard = lazyScreen(() => import('./components/SettingsDashboard').then((m) => m.SettingsDashboard));
 
 // A push tap that cold-started the app carries its target in the URL. Read
 // once at load and strip it, so a later reload doesn't jump again.
@@ -377,6 +381,12 @@ export type OsScreen =
   | 'pet';
 
 export default function App() {
+  // Startup shows the phone first; the screens' code follows in the
+  // background a few seconds later (F17), so their first open stays quick.
+  useEffect(() => {
+    const t = setTimeout(() => { warmLazyScreens(); }, 4000);
+    return () => clearTimeout(t);
+  }, []);
   // byte-light opens on home as it always has; the lock button on home
   // brings the lock screen up.
   const [osState, setOsState] = useState<OsScreen>('home');
