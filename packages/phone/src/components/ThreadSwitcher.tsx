@@ -356,12 +356,21 @@ export function ThreadSwitcher({ isOpen, onClose, themeConfig, themeMode, compan
               <ChevronRight size={14} className={cn('ml-auto opacity-50 transition-transform', packingThreadId === thread.id && 'rotate-90')} />
             </button>
             {packingThreadId === thread.id && <RoomPacking threadId={thread.id} colors={colors} />}
-            <button
-              onClick={() => archive(thread.id)}
-              className={cn('flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs hover:bg-black/5 dark:hover:bg-white/5', colors.textMain)}
-            >
-              <Archive size={14} /> Archive
-            </button>
+            {/* Archiving Home would make the house quietly pick another room as
+                Home and keep it there, so Home is archived only after another
+                room is made Home. */}
+            {thread.id === homeThreadId ? (
+              <p className={cn('flex w-full items-center gap-2 px-2.5 py-2 text-xs', colors.textMuted)}>
+                <Archive size={14} /> To archive Home, make another room Home first
+              </p>
+            ) : (
+              <button
+                onClick={() => archive(thread.id)}
+                className={cn('flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs hover:bg-black/5 dark:hover:bg-white/5', colors.textMain)}
+              >
+                <Archive size={14} /> Archive
+              </button>
+            )}
             <button
               onClick={() => { setMenuThreadId(null); setDeleteConfirmId(thread.id); }}
               className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs hover:bg-black/5 dark:hover:bg-white/5"

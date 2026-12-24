@@ -275,6 +275,13 @@ export function createChatRoutes(): Router {
         return;
       }
 
+      // Archiving Home would make the house quietly pick another room as Home
+      // and keep it there after a restore; she makes another room Home first.
+      if (getRoutingThreadId() === id) {
+        res.status(409).json({ error: 'This room is Home. Make another room Home before archiving it.' });
+        return;
+      }
+
       archiveThread(id, new Date().toISOString());
       res.json({ success: true });
     } catch (error) {
