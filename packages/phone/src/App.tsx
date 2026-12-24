@@ -73,6 +73,7 @@ import { App as CapacitorApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 
+import { bubbleKey } from './lib/message-keys';
 import { THEMES, contrastTextColor, resolveThemeColors, themeRadiusPx, shapeVarsFor, activeThemeFor, textOverrideColors, TYPOGRAPHY_PRESETS, fontStack, monoStack } from './lib/theme';
 import { glassVars, textureAlpha, textureFitVars, textureSource } from './lib/glass';
 import { buildGlassBorderCss } from './lib/glass-border';
@@ -1892,7 +1893,7 @@ export default function App() {
             : vi === 0 ? 'first' : vi === voiceSections.length - 1 ? 'last' : 'middle';
           nodes.push(
             <motion.div
-              key={`${msg.id}-${index}-v${vi}`}
+              key={bubbleKey(msg.id, vi)}
               data-msg-id={vi === 0 ? msg.id : undefined}
               initial={{ opacity: 0, y: 10, scale: 0.95 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -1912,7 +1913,7 @@ export default function App() {
       } else {
         nodes.push(
           <motion.div
-            key={`${msg.id}-${index}`}
+            key={bubbleKey(msg.id)}
             data-msg-id={msg.id}
             initial={{ opacity: 0, y: 10, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
