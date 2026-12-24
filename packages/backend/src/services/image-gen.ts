@@ -24,6 +24,7 @@ import { spawn } from 'child_process';
 import { promises as fs } from 'fs';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'fs';
 import { join, extname, basename, dirname } from 'path';
+import { mageGenerate, resolveMageModel, MageError } from './mage.js';
 import { homedir } from 'os';
 import crypto from 'crypto';
 import { PROJECT_ROOT, getBytelightConfig } from '../config.js';
@@ -118,7 +119,7 @@ export type AntigravityModel = typeof ANTIGRAVITY_MODELS[number];
 
 export interface ImageGenSettings {
   enabled: boolean;
-  backend: 'codex' | 'openai' | 'cloudflare' | 'antigravity' | 'openart';
+  backend: 'codex' | 'openai' | 'cloudflare' | 'antigravity' | 'openart' | 'mage';
   size: 'square' | 'portrait' | 'landscape';
   quality: Quality;
   openaiModel: string;
@@ -137,7 +138,7 @@ export function getImageGenSettings(): ImageGenSettings {
   const antigravityModel = getConfig('image_gen.antigravity_model') as AntigravityModel || ANTIGRAVITY_DEFAULT_MODEL;
   return {
     enabled: getConfigBool('image_gen.enabled', true),
-    backend: ['codex', 'openai', 'cloudflare', 'antigravity', 'openart'].includes(backend) ? backend as ImageGenSettings['backend'] : 'codex',
+    backend: ['codex', 'openai', 'cloudflare', 'antigravity', 'openart', 'mage'].includes(backend) ? backend as ImageGenSettings['backend'] : 'codex',
     size: SIZE_MAP[size] ? size : 'square',
     quality: VALID_QUALITY.includes(quality) ? quality : 'auto',
     openaiModel: getConfig('image_gen.openai_model') || 'gpt-image-2',
@@ -692,6 +693,8 @@ export interface GenerateInput {
   openaiModel?: string;
   cloudflareModel?: string;
   agyModel?: string;
+  /** Mage pick, "architecture:model_id". */
+  mageModel?: string;
   openartModel?: string;
   openartMedia?: 'image' | 'video';
   /** An explicit OpenArt mode ask (Animate this = image2video). Used when the
@@ -722,7 +725,7 @@ export const MAX_SETTINGS = 3;
 export interface GenerateResult {
   filename: string;
   path: string;
-  backend: 'codex' | 'openai' | 'cloudflare' | 'antigravity' | 'openart' | 'elevenlabs';
+  backend: 'codex' | 'openai' | 'cloudflare' | 'antigravity' | 'openart' | 'elevenlabs' | 'mage';
   model: string;
   mediaType?: GalleryMediaType;
   durationMs: number;
@@ -1466,6 +1469,33 @@ export function openartRefLimit(props: Record<string, Record<string, unknown>>):
   return props.startFrame ? 1 : 0;
 }
 
+async function generateViaMage(input: GenerateInput): Promise<GenerateResult> {
+  const start = Date.now();
+  const notes: string[] = [];
+  try {
+    // A chat picture names no Mage model: it uses the one saved for the house.
+    const model = await resolveMageModel(input.mageModel || getConfig('image_gen.mage_model') || undefined);
+    const labeled = await resolveLabeledRefs(input);
+    const { refs } = trimRefsForModel(labeled, model.maxRefs);
+    if (labeled.length && !model.maxRefs) notes.push(`${model.name} takes no reference pictures, so it painted from the words alone.`);
+    else if (refs.length < labeled.length) notes.push(`${model.name} takes ${model.maxRefs} reference picture${model.maxRefs === 1 ? '' : 's'}; ${labeled.length - refs.length} stayed home.`);
+    const { apiSize } = resolveSize(input);
+    const out = await mageGenerate({ model, prompt: input.prompt, apiSize, refPaths: refs.map((r) => r.path) });
+    const download = await fetch(out.url, { signal: AbortSignal.timeout(120_000) });
+    if (!download.ok) throw new ImageGenError(`Mage made the picture but it would not download (${download.status}).`);
+    const type = download.headers.get('content-type') || '';
+    const ext = type.includes('jpeg') ? '.jpg' : type.includes('webp') ? '.webp' : '.png';
+    const filename = await newGalleryName(ext);
+    const path = join(GALLERY_DIR, filename);
+    await fs.writeFile(path, Buffer.from(await download.arrayBuffer()));
+    if (out.gemsCharged !== undefined) notes.push(`${out.gemsCharged} Gems.`);
+    return { filename, path, backend: 'mage', model: `${model.architecture}:${out.modelId}`, durationMs: Date.now() - start, costUsd: 0, ...(notes.length ? { notes } : {}) };
+  } catch (e) {
+    if (e instanceof MageError) throw new ImageGenError(e.message);
+    throw e;
+  }
+}
+
 async function generateViaOpenArt(input: GenerateInput): Promise<GenerateResult> {
   const start = Date.now();
   const settings = getImageGenSettings();
@@ -1791,6 +1821,7 @@ export async function generateImage(input: GenerateInput): Promise<GenerateResul
     return result;
   }
   if (effectiveBackend === 'cloudflare') return generateViaCloudflare(input);
+  if (effectiveBackend === 'mage') return generateViaMage(input);
   if (effectiveBackend === 'antigravity') {
     return generateViaAntigravity(input);
   }

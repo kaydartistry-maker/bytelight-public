@@ -7,7 +7,7 @@
  * OpenAI key never comes back: the server only says whether one is saved
  * (hasOpenaiKey), and the UI never shows it.
  */
-export const STUDIO_ENGINES = ['codex', 'openai', 'cloudflare', 'antigravity', 'openart'] as const;
+export const STUDIO_ENGINES = ['codex', 'openai', 'cloudflare', 'antigravity', 'openart', 'mage'] as const;
 export type StudioEngine = typeof STUDIO_ENGINES[number];
 
 export interface StudioSettings {
@@ -30,6 +30,7 @@ export const ENGINE_HINTS: Record<StudioEngine, string> = {
   cloudflare: 'Cloudflare Flux via the ImageGen MCP — set its endpoint to enable.',
   antigravity: 'Antigravity · Gemini via the agy CLI — rides that subscription.',
   openart: 'OpenArt — its own service (not OpenAI), authorized via the OpenArt MCP; metered in OpenArt credits.',
+  mage: 'Mage.space — its own service, with the key saved under Keys; every picture is paid in your Mage Gems.',
 };
 
 /** The sizes PUT /api/studio/settings accepts (it 400s anything else). */

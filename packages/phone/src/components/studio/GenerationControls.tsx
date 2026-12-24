@@ -14,6 +14,7 @@ import {
   hasSound, isNewModel, parseOpenArtKey, pickMode, priceLine, useOpenArtRefLimit, usesFaces,
 } from './openart';
 import { thumbSrc } from '../../lib/thumb';
+import { MagePicker, useMageCatalog } from './mage';
 import { RefPickChip, refRoleTitle } from './RefPickChip';
 import { PromptGamePanel, PromptPreview } from './PromptTools';
 import { MAX_SETTINGS, refRole } from './ref-picks';
@@ -33,6 +34,7 @@ const BACKEND_BUTTONS: ReadonlyArray<{ key: Backend; label: string }> = [
   { key: 'codex', label: 'Codex' },
   { key: 'antigravity', label: 'Gemini' },
   { key: 'openart', label: 'OpenArt' },
+  { key: 'mage', label: 'Mage' },
 ];
 
 // A size field holds what you typed until you leave it. Clamping on every
@@ -118,6 +120,7 @@ export function GenerationControls({
   backend, setBackend,
   codexModel, setCodexModel,
   agyModel, setAgyModel,
+  mageModel, setMageModel,
   openartModel, setOpenartModel,
   size, setSize,
   customWidth, setCustomWidth,
@@ -133,6 +136,7 @@ export function GenerationControls({
   openart, settingUpload, setSettingUpload, uploadSettingPicture, animateStart, setAnimateStart, notice,
 }: GenerationControlsProps) {
   const [showModelSheet, setShowModelSheet] = useState(false);
+  const mageCatalog = useMageCatalog(backend === 'mage');
   const pickedKey = parseOpenArtKey(openartModel);
   const catalog = openart.catalog;
   const pickedModel = pickedKey ? catalog?.models.find((m) => m.id === pickedKey.id) ?? null : null;
@@ -262,6 +266,10 @@ export function GenerationControls({
         </div>
       )}
 
+      {backend === 'mage' && (
+        <MagePicker colors={colors} catalog={mageCatalog} mageModel={mageModel} setMageModel={setMageModel} />
+      )}
+
       {/* OpenArt: credits + model sheet */}
       {backend === 'openart' && (
         <div className="space-y-2">
@@ -349,7 +357,7 @@ export function GenerationControls({
 
       {/* Reference Subjects (Codex/Gemini/OpenArt): one list of drawers. Each tap
           cycles a chip: off -> person -> setting/prop (mountain) -> off. */}
-      {(backend === 'codex' || backend === 'antigravity' || backend === 'openart') && drawers.length > 0 && (
+      {(backend === 'codex' || backend === 'antigravity' || backend === 'openart' || backend === 'mage') && drawers.length > 0 && (
         <div>
           <div className="flex items-center justify-between mb-1.5">
             <label className={cn("text-xs font-medium uppercase tracking-wide", colors.textMuted)}>Reference Subjects</label>

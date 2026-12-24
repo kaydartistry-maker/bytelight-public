@@ -41,6 +41,10 @@ export function useStudioState({
     try { const saved = localStorage.getItem('bytelight-studio-codex-model'); return (saved && codexModels.some((m) => m.id === saved)) ? saved : codexModels[0]?.id || 'gpt-6.1-sol'; } catch { return codexModels[0]?.id || 'gpt-6.1-sol'; }
   });
   // Antigravity (Gemini) model state
+  // Mage pick, "architecture:model_id"; checked against the live list by the picker.
+  const [mageModel, setMageModel] = useState(() => {
+    try { return localStorage.getItem('bytelight-studio-mage-model') || ''; } catch { return ''; }
+  });
   const [agyModel, setAgyModel] = useState(() => {
     // A stored id survives a model being retired upstream, so validate it
     // against the live list rather than trusting whatever is in localStorage.
@@ -145,6 +149,7 @@ export function useStudioState({
   // Persist model selections to localStorage
   useEffect(() => { try { localStorage.setItem('bytelight-studio-codex-model', codexModel); } catch {} }, [codexModel]);
   useEffect(() => { try { localStorage.setItem('bytelight-studio-agy-model', agyModel); } catch {} }, [agyModel]);
+  useEffect(() => { try { if (mageModel) localStorage.setItem('bytelight-studio-mage-model', mageModel); } catch {} }, [mageModel]);
   useEffect(() => { try { localStorage.setItem('bytelight-studio-openart-model', openartModel); } catch {} }, [openartModel]);
 
   // Fetch reference drawers from backend
@@ -618,6 +623,7 @@ export function useStudioState({
           backend,
           ...(backend === 'codex' ? { codexModel } : {}),
           ...(backend === 'antigravity' ? { agyModel } : {}),
+          ...(backend === 'mage' ? { mageModel } : {}),
           ...(backend === 'openart' && currentOpenartModel
             ? { openartModel: currentOpenartModel.id, openartMedia: currentOpenartModel.media }
             : {}),
@@ -698,6 +704,7 @@ export function useStudioState({
       // Set the appropriate model based on backend
       if (img.backend === 'codex') setCodexModel(img.model);
       else if (img.backend === 'antigravity') setAgyModel(img.model);
+      else if (img.backend === 'mage') setMageModel(img.model);
       else if (img.backend === 'openart') {
         // Meta stores the OpenArt model id; the picker keys on media + id.
         // Any catalog id is fine now, not only the July list.
@@ -970,6 +977,7 @@ export function useStudioState({
     viewMode, setViewMode,
     codexModel, setCodexModel,
     agyModel, setAgyModel,
+    mageModel, setMageModel,
     openartModel, setOpenartModel,
     selectedSettings, setSelectedSettings, settingUpload, setSettingUpload, uploadSettingPicture,
     animateStart, setAnimateStart,

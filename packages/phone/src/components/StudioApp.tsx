@@ -66,6 +66,7 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
     viewMode, setViewMode,
     codexModel, setCodexModel,
     agyModel, setAgyModel,
+    mageModel, setMageModel,
     openartModel, setOpenartModel,
     selectedSettings, settingUpload, setSettingUpload, uploadSettingPicture,
     animateStart, setAnimateStart,
@@ -390,7 +391,7 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
           onEngineSwitched={(engine) => {
             // Create only drives the engines it has controls for; the others are
             // still valid server defaults for images drawn from chat.
-            if (engine === 'codex' || engine === 'antigravity' || engine === 'openart') setBackend(engine);
+            if (engine === 'codex' || engine === 'antigravity' || engine === 'openart' || engine === 'mage') setBackend(engine);
           }}
         />
       )}
@@ -408,6 +409,8 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
             setCodexModel={setCodexModel}
             agyModel={agyModel}
             setAgyModel={setAgyModel}
+            mageModel={mageModel}
+            setMageModel={setMageModel}
             openartModel={openartModel}
             setOpenartModel={setOpenartModel}
             size={size}
@@ -604,6 +607,7 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
               <div className={cn("p-3 rounded-lg text-xs space-y-2", colors.panelBorder, "border")}>
                 <p className={colors.textMain}><strong>Codex:</strong> Paints on your ChatGPT plan. Supports reference subjects from your drawers.</p>
                 <p className={colors.textMain}><strong>Gemini:</strong> Paints on your Google AI plan, through the Antigravity app on the house. Supports reference subjects from your drawers.</p>
+                <p className={colors.textMain}><strong>Mage:</strong> Pays in your Mage Gems, per picture. Your Gems and each model's price show before you paint.</p>
                 <p className={colors.textMain}><strong>OpenArt:</strong> Images and video against your OpenArt credits. Trained character models live here.</p>
               </div>
               <button onClick={() => setShowSettings(false)} className="w-full py-2.5 rounded-xl font-semibold text-sm" style={{ backgroundColor: colors.accent, color: ACCENT_TEXT_COLOR_BY_THEME[themeMode] }}>Done</button>

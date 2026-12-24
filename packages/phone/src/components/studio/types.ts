@@ -10,7 +10,7 @@ import type { SoundSetup, SoundWordsSet } from './sound';
 export type ThemeMode = 'light' | 'dark';
 export type ViewMode = 'generate' | 'edit' | 'draw' | 'refs' | 'settings';
 export type StudioSection = 'create' | 'looks' | 'spellbook' | 'gif' | 'cutout' | 'gallery';
-export type Backend = 'codex' | 'antigravity' | 'openart';
+export type Backend = 'codex' | 'antigravity' | 'openart' | 'mage';
 export type DrawTool = 'brush' | 'eraser';
 export type AspectRatioValue =
   | 'square' | 'portrait' | 'landscape'
@@ -87,6 +87,8 @@ export interface GenerationControlsProps extends StudioPanelProps {
   setCodexModel: (m: string) => void;
   agyModel: string;
   setAgyModel: (m: string) => void;
+  mageModel: string;
+  setMageModel: (m: string) => void;
   openartModel: string;
   setOpenartModel: (m: string) => void;
   size: AspectRatioValue;

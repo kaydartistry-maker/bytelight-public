@@ -179,6 +179,13 @@ export const SECRETS: SecretDef[] = [
     hint: 'Base URL for the Mind Bridge proxy',
   },
   {
+    name: 'mage_api_key',
+    label: 'Mage API key (Studio pictures)',
+    category: 'other',
+    envVar: 'MAGE_API_KEY',
+    hint: 'mage.space, API → API Keys (starts mage_sk_, shown once). Every Mage render in the Studio is paid in your Gems.',
+  },
+  {
     name: 'vapid_public_key',
     label: 'VAPID public key (web push)',
     category: 'other',

@@ -41,6 +41,7 @@ import {
   parseSettingPicks,
 } from '../services/image-gen.js';
 import { getOpenArtCatalog, type OpenArtMedia } from '../services/openart-catalog.js';
+import { getMageCatalog } from '../services/mage.js';
 import { missingLookNote, resolveCreateLook } from '../services/spellbook-store.js';
 import { StudioPromptError, enhanceInstruction, isSoundEnhanceRoom, parsePromptGame, promptGameInstruction, soundEnhanceInstruction } from '../services/studio-prompts.js';
 import { applyWordSubjects, deleteDrawerDescription, listDrawerDescriptions, saveDrawerDescription } from '../services/drawer-descriptions.js';
@@ -86,7 +87,7 @@ router.put('/studio/settings', (req, res) => {
     if ('chat_wears_look' in b) writes.push(['image_gen.chat_wears_look', b.chat_wears_look ? 'true' : 'false']);
     if ('backend' in b) {
       const v = String(b.backend);
-      if (!['codex', 'openai', 'cloudflare', 'antigravity', 'openart'].includes(v)) { res.status(400).json({ error: 'backend must be codex, openai, cloudflare, antigravity, or openart' }); return; }
+      if (!['codex', 'openai', 'cloudflare', 'antigravity', 'openart', 'mage'].includes(v)) { res.status(400).json({ error: 'backend must be codex, openai, cloudflare, antigravity, openart, or mage' }); return; }
       writes.push(['image_gen.backend', v]);
     }
     if ('size' in b) {
@@ -103,6 +104,7 @@ router.put('/studio/settings', (req, res) => {
     if ('openai_api_key' in b) writes.push(['image_gen.openai_api_key', String(b.openai_api_key)]);
     if ('antigravity_model' in b) writes.push(['image_gen.antigravity_model', String(b.antigravity_model)]);
     if ('openart_model' in b) writes.push(['image_gen.openart_model', String(b.openart_model)]);
+    if ('mage_model' in b) writes.push(['image_gen.mage_model', String(b.mage_model)]);
     if ('monthly_budget_usd' in b) {
       const n = Number(b.monthly_budget_usd);
       if (Number.isNaN(n) || n < 0) { res.status(400).json({ error: 'monthly_budget_usd must be a non-negative number' }); return; }
@@ -121,6 +123,11 @@ router.put('/studio/settings', (req, res) => {
 // The model sheet reads this: OpenArt's own list with real prices, plus the
 // plan and credit balance. Cached ten minutes on the server; ?refresh=1
 // forces a fresh read. Free calls only (model list + account), no credits.
+
+// Mage: the picture models her key can use, with prices and her Gems.
+router.get('/studio/mage/catalog', async (_req, res) => {
+  res.json(await getMageCatalog());
+});
 
 router.get('/studio/openart/catalog', async (req, res) => {
   const quickCall = (name: string, args: Record<string, unknown>) => openartCall(name, args, { timeoutMs: 30_000 });
@@ -498,7 +505,7 @@ function buildCreatePrompt(typedPrompt: string, subjects: string[] | undefined, 
 
 router.post('/studio/generate', async (req, res) => {
   try {
-    const { prompt: typedPrompt, lookId, subjects, wordSubjects, oneOffRefs, size, customWidth, customHeight, threadId, messageId, async: useAsync, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, openartModel, openartMedia, openartMode, galleryRefs, world: rawWorld, settings: rawSettings } = req.body as {
+    const { prompt: typedPrompt, lookId, subjects, wordSubjects, oneOffRefs, size, customWidth, customHeight, threadId, messageId, async: useAsync, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, mageModel, openartModel, openartMedia, openartMode, galleryRefs, world: rawWorld, settings: rawSettings } = req.body as {
       prompt?: string;
       /** A Spellbook look picked in Create: its recipe goes on the end of the
        *  prompt, its style pictures ride along as style references. */
@@ -519,6 +526,7 @@ router.post('/studio/generate', async (req, res) => {
       openaiModel?: string;
       cloudflareModel?: string;
       agyModel?: string;
+      mageModel?: string;
       openartModel?: string;
       openartMedia?: OpenArtMedia;
       openartMode?: string;
@@ -554,7 +562,7 @@ router.post('/studio/generate', async (req, res) => {
     if (useAsync !== false) {
       const metadata = { threadId, messageId, prompt, size, customWidth, customHeight, subjects };
       const jobId = startGenerateJob(
-        { prompt, subjects: photoSubjects, oneOffRefs, styleRefs, size, customWidth, customHeight, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, openartModel, openartMedia, openartMode: modeInput, galleryRefs: galleryInput, settings: settingsInput },
+        { prompt, subjects: photoSubjects, oneOffRefs, styleRefs, size, customWidth, customHeight, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, mageModel, openartModel, openartMedia, openartMode: modeInput, galleryRefs: galleryInput, settings: settingsInput },
         async (result) => {
           const { width, height } = galleryDimensions(metadata.size, metadata.customWidth, metadata.customHeight);
           await recordGalleryMeta(result.filename, {
@@ -577,7 +585,7 @@ router.post('/studio/generate', async (req, res) => {
     }
 
     // Sync mode (legacy, for local/LAN use where timeout isn't an issue)
-    const result = await generateImage({ prompt, subjects: photoSubjects, oneOffRefs, styleRefs, size, customWidth, customHeight, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, openartModel, openartMedia, openartMode: modeInput, galleryRefs: galleryInput, settings: settingsInput });
+    const result = await generateImage({ prompt, subjects: photoSubjects, oneOffRefs, styleRefs, size, customWidth, customHeight, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, mageModel, openartModel, openartMedia, openartMode: modeInput, galleryRefs: galleryInput, settings: settingsInput });
     const { width, height } = galleryDimensions(size, customWidth, customHeight);
 
     // Always record gallery meta with prompt
@@ -794,7 +802,7 @@ function jobResponse(job: ReturnType<typeof getJobStatus>) {
     error: job.error ?? null,
     prompt: job.input.prompt,
     backend: job.input.backend ?? null,
-    model: job.input.codexModel ?? job.input.agyModel ?? job.input.openartModel ?? null,
+    model: job.input.codexModel ?? job.input.agyModel ?? job.input.mageModel ?? job.input.openartModel ?? null,
     sound: job.input.sound ?? null,
     ...(job.result ? {
       filename: job.result.filename,
