@@ -258,7 +258,7 @@ export function ThreadSwitcher({ isOpen, onClose, themeConfig, themeMode, compan
     if (deleteConfirmId === thread.id) {
       return (
         <div key={thread.id} className="mx-3 my-1.5 rounded-xl p-3" style={{ background: withAlpha(colors.accent, 0.10) }}>
-          <p className={cn('text-xs mb-2', colors.textMain)}>Delete thread and all messages?</p>
+          <p className={cn('text-xs mb-2', colors.textMain)}>Delete thread and all messages? Reminders and promises still waiting here move to Home.</p>
           <div className="flex gap-2">
             <button
               onClick={() => confirmDelete(thread.id)}

@@ -2,6 +2,24 @@
 import type { Thread } from '@bytelight/shared';
 import { getBytelightConfig } from '../../config.js';
 import { getDb } from './init.js';
+import { getConfig } from './config.js';
+
+/** Everything still waiting in a room (pending reminders, armed triggers and
+ *  watchers, open promises) moves to Home, so closing a room never strands
+ *  one: a skipped reminder is lost for good. Returns how many moved. Does
+ *  nothing when there is no Home or the room is Home. */
+export function moveRoomFollowUpsHome(threadId: string): { timers: number; triggers: number; promises: number } {
+  const none = { timers: 0, triggers: 0, promises: 0 };
+  const home = getConfig('app.routingThreadId');
+  if (!home || home === threadId) return none;
+  const db = getDb();
+  if (!db.prepare('SELECT 1 FROM threads WHERE id = ?').get(home)) return none;
+  return {
+    timers: db.prepare("UPDATE timers SET thread_id = ? WHERE thread_id = ? AND status = 'pending'").run(home, threadId).changes,
+    triggers: db.prepare("UPDATE triggers SET thread_id = ? WHERE thread_id = ? AND status IN ('pending', 'waiting')").run(home, threadId).changes,
+    promises: db.prepare("UPDATE intentions SET thread_id = ? WHERE thread_id = ? AND state IN ('pending', 'asked', 'nudged')").run(home, threadId).changes,
+  };
+}
 
 export type ThreadRoster = readonly [string, ...string[]];
 
@@ -178,8 +196,11 @@ export function updateThreadActivity(threadId: string, timestamp: string, increm
 }
 
 export function archiveThread(threadId: string, archivedAt: string | null): void {
-  const stmt = getDb().prepare('UPDATE threads SET archived_at = ? WHERE id = ?');
-  stmt.run(archivedAt, threadId);
+  const db = getDb();
+  db.transaction(() => {
+    db.prepare('UPDATE threads SET archived_at = ? WHERE id = ?').run(archivedAt, threadId);
+    if (archivedAt) moveRoomFollowUpsHome(threadId);
+  })();
 }
 
 export function deleteThread(threadId: string): string[] {
@@ -206,6 +227,9 @@ export function deleteThread(threadId: string): string[] {
 
   // Cascading delete in a transaction
   const deleteAll = db.transaction(() => {
+    // What is still waiting goes Home first, so the delete below only takes
+    // what already fired or was cancelled.
+    moveRoomFollowUpsHome(threadId);
     db.prepare('DELETE FROM triggers WHERE thread_id = ?').run(threadId);
     db.prepare('DELETE FROM timers WHERE thread_id = ?').run(threadId);
     db.prepare('DELETE FROM canvases WHERE thread_id = ?').run(threadId);

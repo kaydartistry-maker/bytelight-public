@@ -24,6 +24,7 @@ import {
   setRoutingThreadIdForSource,
 } from '../services/db.js';
 import { registry } from '../services/registry.js';
+import { getTreehouseThread } from '../services/treehouse.js';
 import { deleteFile } from '../services/files.js';
 import { embed, cosineSimilarity, bufferToVector } from '../services/embeddings.js';
 import { allCompanionsExist } from '../services/db/rooms.js';
@@ -403,6 +404,9 @@ export function createChatRoutes(): Router {
       }
 
       const fileIds = deleteThread(id);
+
+      // The Treehouse always exists: a fresh, empty one takes its place.
+      if (thread.type === 'treehouse') getTreehouseThread();
 
       // Clean up files on disk
       for (const fileId of fileIds) {
