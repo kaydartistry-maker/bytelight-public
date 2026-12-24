@@ -175,8 +175,10 @@ export function queueTimeoutNotice(response: string | undefined): string | null 
   return 'Your message waited too long behind another turn and was not answered. It is saved — send it again, or nudge the companions.';
 }
 
-function sendError(ws: WebSocket, code: string, message: string): void {
-  const msg: ServerMessage = { type: 'error', code, message };
+function sendError(ws: WebSocket, code: string, message: string, clientId?: string): void {
+  // A refused send names its clientId, so the phone takes it out of its
+  // outbox instead of sending it again on every reconnect.
+  const msg: ServerMessage = clientId ? { type: 'error', code, message, clientId } : { type: 'error', code, message };
   ws.send(JSON.stringify(msg));
 }
 
@@ -715,14 +717,14 @@ async function handleMessageSend(
   }
 
   if (!thread) {
-    sendError(ws, 'thread_not_found', 'Thread not found');
+    sendError(ws, 'thread_not_found', 'Thread not found', msg.clientId);
     return;
   }
 
   // The Treehouse is the companions' room: the owner reads it, she does not
   // post in it. Its app has no composer; this is the same rule at the door.
   if (thread.type === 'treehouse') {
-    sendError(ws, 'treehouse_read_only', 'The Treehouse is read-only');
+    sendError(ws, 'treehouse_read_only', 'The Treehouse is read-only', msg.clientId);
     return;
   }
 

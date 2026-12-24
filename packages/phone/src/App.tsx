@@ -61,6 +61,7 @@ import { FilesApp } from './components/FilesApp';
 import { InboxApp } from './components/InboxApp';
 import { VoiceModeOverlay } from './components/VoiceModeOverlay';
 import { StudioJobTray } from './components/StudioJobTray';
+import { PendingSends } from './components/PendingSends';
 import { APPS, DOCK_APPS, migrateAppIds, type AppDef } from './lib/apps';
 import { lockCardsOf } from './lib/lock-cards';
 import { lockSpotifyOf } from './lib/lock-spotify';
@@ -2667,6 +2668,8 @@ export default function App() {
 
 
                 <StreamingReply themeConfig={activeTheme} themeMode={theme.mode} />
+
+                <PendingSends key="pending-sends" themeConfig={activeTheme} themeMode={theme.mode} />
 
                 {(ksIsStreaming || awaitingResponse) && !isSending && (
                   <TypingIndicator

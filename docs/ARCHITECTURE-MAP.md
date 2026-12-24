@@ -79,7 +79,7 @@ Exists for active Claude sessions. Claude-session-shaped.
 WebSocket protocol supports: `mcp_reconnect`, `mcp_toggle`, `mcp_status_updated`. Agent service tracks MCP status from active query.
 
 ### Message Delivery Contract
-This contract holds for the classic web UI (`/classic`). The phone app, which is the front door at `/`, sends without a `clientId` and keeps unsent messages in memory only (`packages/phone/src/bytelight/socket.ts`).
+The phone app (the front door at `/`) keeps this contract with an outbox saved on the phone: every send gets a `clientId` and stays queued until its `message_ack` arrives (`packages/phone/src/bytelight/outbox.ts`).
 
 Every browser-originated message has a stable `clientId`. The frontend session outbox retains the full send until a `message_ack` arrives; reconnects resend every unacknowledged item without clearing it first. SQLite stores the id in `messages.client_id` behind a unique partial index, so retries across backend restarts resolve to the original message and receive a `duplicate` acknowledgement without a second broadcast or agent turn. `delivered_at` means durably accepted by byte-light; `read_at` is not set at acceptance time.
 

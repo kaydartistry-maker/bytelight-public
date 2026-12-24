@@ -78,6 +78,9 @@ export interface BytelightState {
   // the latest messages. The "jump to latest" button should reload the
   // thread to get back to the actual newest messages.
   isViewingAround: boolean;
+  // Her messages still waiting for the house's receipt (bytelight/outbox.ts),
+  // shown as "Sending…" in their room.
+  pendingSends: Array<{ clientId: string; threadId: string; content: string; contentType: string; queuedAt: number }>;
   // Main's Home thread — where Discord/Telegram/wake land when no thread is
   // named. `routing_thread_changed` keeps it live across devices.
   routingThreadId: string | null;
@@ -117,6 +120,7 @@ const initialState: BytelightState = {
   systemStatus: null,
   transcription: { status: 'idle' },
   isViewingAround: false,
+  pendingSends: [],
   routingThreadId: null,
   starredBy: {},
   memoryBlockVersion: 0,

@@ -77,7 +77,7 @@ export type ServerMessage =
   | { type: 'tts_audio'; messageId: string; data: string; final: boolean }
   | { type: 'tts_end'; messageId: string }
   | { type: 'sync_response'; messages: Message[] }
-  | { type: 'error'; code: string; message: string }
+  | { type: 'error'; code: string; message: string; clientId?: string }
   | { type: 'connected'; sessionStatus: PresenceStatus; threads: ThreadSummary[]; activeThreadId: string | null; routingThreadId: string | null; commands?: CommandRegistryEntry[] }
   | { type: 'pong' }
   | { type: 'system_status'; status: SystemStatus }

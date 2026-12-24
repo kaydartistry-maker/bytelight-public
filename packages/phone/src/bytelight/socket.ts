@@ -11,6 +11,7 @@ import { apiFetch } from './api';
 import { applyStarFrame } from './stars';
 import { emitCanvasFrame } from './canvas-frames';
 import { loadHouseRoster } from '../lib/residents';
+import { acknowledgePending, readOutbox, stamp, upsertPending, wireFrame, writeOutbox, type PendingMessage } from './outbox';
 
 // --- Connection internals (non-reactive) ---
 let ws: WebSocket | null = null;
@@ -70,13 +71,21 @@ function bumpSeen(threadId: string | null | undefined, sequence: number | undefi
   const prev = lastSeenByThread.get(threadId) || 0;
   if (sequence > prev) lastSeenByThread.set(threadId, sequence);
 }
-let pendingMessages: Array<{
-  threadId: string;
-  content: string;
-  contentType: Extract<ClientMessage, { type: 'message' }>['contentType'];
-  replyToId?: string;
-  metadata?: Record<string, unknown>;
-}> = [];
+// The outbox: every message she sends stays here, saved on the phone, until
+// the house's message_ack for its clientId (see outbox.ts).
+const outboxStorage = typeof localStorage === 'undefined' ? undefined : localStorage;
+let pendingMessages: PendingMessage[] = readOutbox(outboxStorage);
+function saveOutbox(next: PendingMessage[]): void {
+  pendingMessages = next;
+  writeOutbox(next, outboxStorage);
+  setState({
+    pendingSends: next.map(({ clientId, threadId, content, contentType, queuedAt }) => ({ clientId, threadId, content, contentType, queuedAt })),
+  });
+}
+// Seed "Sending…" from what was saved before the app last closed.
+if (pendingMessages.length) saveOutbox(pendingMessages);
+const newClientId = () =>
+  (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `c-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
 // A thread load is a snapshot taken over HTTP while the socket can still be
 // receiving live replies. Keep a monotonically increasing request marker so
@@ -582,8 +591,9 @@ function handleMessage(event: MessageEvent): void {
     // ── Frames main's backend sends that the fork never had ──────────────
 
     case 'message_ack':
-      // Durable receipt for a send that carried a clientId. This client sends
-      // without one, so there is no pending outbox entry to clear.
+      // The house has her message (or already had it: 'duplicate'), so it
+      // leaves the outbox.
+      saveOutbox(acknowledgePending(pendingMessages, msg.clientId));
       break;
 
     case 'routing_thread_changed':
@@ -682,6 +692,8 @@ function handleMessage(event: MessageEvent): void {
 
     case 'error':
       console.error(`Server error [${msg.code}]: ${msg.message}`);
+      // The house refused this send outright; sending it again won't help.
+      if (msg.clientId) saveOutbox(acknowledgePending(pendingMessages, msg.clientId));
       setState({ lastError: { code: msg.code, message: msg.message } });
       setTimeout(() => {
         if (getState().lastError?.code === msg.code) setState({ lastError: null });
@@ -798,19 +810,11 @@ export function connect(): void {
         send({ type: 'sync', lastSeenSequence: seenSeq, threadId: activeThreadId });
       }
 
-      if (pendingMessages.length > 0) {
-        const queued = pendingMessages;
-        pendingMessages = [];
-        for (const m of queued) {
-          send({
-            type: 'message',
-            threadId: m.threadId,
-            content: m.content,
-            contentType: m.contentType,
-            replyToId: m.replyToId,
-            metadata: m.metadata,
-          });
-        }
+      // Send everything still unreceipted, in order. Each stays in the outbox
+      // until its message_ack; the house keeps one copy per clientId, so a
+      // message that did arrive before the drop is not doubled.
+      for (const m of pendingMessages) {
+        try { ws?.send(JSON.stringify(wireFrame(m))); } catch { break; }
       }
     };
 
@@ -900,32 +904,25 @@ export function proveAliveOrReconnect(): void {
 }
 
 export function send(msg: ClientMessage): void {
-  // A stale socket still reports OPEN, so sending into it loses the message
-  // silently. Queue it instead and go and get a live socket.
-  if (msg.type === 'message' && socketIsStale()) {
-    pendingMessages.push({
-      threadId: msg.threadId,
-      content: msg.content,
-      contentType: msg.contentType,
-      replyToId: msg.replyToId,
-      metadata: msg.metadata,
-    });
-    console.warn('Message queued — socket has not answered a ping recently');
-    setState({ connectionState: 'reconnecting' });
-    ws?.close();
+  if (msg.type === 'message') {
+    // Into the outbox (and onto the phone's storage) before anything else, so
+    // a send that dies in a stale socket or a closed app is not lost.
+    const pending = stamp(msg, newClientId);
+    saveOutbox(upsertPending(pendingMessages, pending));
+    // A stale socket still reports OPEN, so sending into it loses the message
+    // silently. Leave it queued and go and get a live socket.
+    if (socketIsStale()) {
+      console.warn('Message queued — socket has not answered a ping recently');
+      setState({ connectionState: 'reconnecting' });
+      ws?.close();
+      return;
+    }
+    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(wireFrame(pending)));
+    else console.warn('Message queued — will send on reconnect');
     return;
   }
   if (ws?.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify(msg));
-  } else if (msg.type === 'message') {
-    pendingMessages.push({
-      threadId: msg.threadId,
-      content: msg.content,
-      contentType: msg.contentType,
-      replyToId: msg.replyToId,
-      metadata: msg.metadata,
-    });
-    console.warn('Message queued — will send on reconnect');
   } else {
     console.warn('Cannot send: WebSocket not connected', msg.type);
   }
