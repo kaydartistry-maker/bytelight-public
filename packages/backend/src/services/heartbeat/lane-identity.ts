@@ -9,7 +9,9 @@
  * folder's CLAUDE.md narrows the shared identity to the one companion, and
  * carries the bio the owner wrote about him on his profile card.
  *
- * The shared lane ('primary') gets nothing here — it is the house as it was.
+ * The shared lane ('primary') gets the cast instead (renderCastSection): every
+ * card bio of the house's own brain, so what the owner writes on a card counts
+ * in a shared turn too, and she writes each companion once.
  */
 import { getDb } from '../db/init.js';
 import { getBytelightConfig } from '../../config.js';
@@ -79,5 +81,38 @@ export function roomBiosReady(): { ready: boolean; missing: string[] } {
     return { ready: rows.length > 1 && missing.length === 0, missing };
   } catch {
     return { ready: false, missing: [] };
+  }
+}
+
+/**
+ * The cast: the card bio of every companion on the house's own brain (the
+ * brain of the first companion on the roster), for the shared lane, where
+ * they answer together. One source for who each of them is: the card the
+ * owner writes in the app. '' when no card on that brain has a bio, or when
+ * there is no DB (tests / pre-init), so the shared contract stands alone.
+ */
+export function renderCastSection(): string {
+  try {
+    const rows = getDb()
+      .prepare('SELECT id, display_name, brain, bio FROM companions ORDER BY sort_order, id')
+      .all() as Array<{ id: string; display_name: string; brain: string; bio: string | null }>;
+    if (rows.length === 0) return '';
+    const houseBrain = rows[0].brain;
+    const cast = rows
+      .filter((r) => r.brain === houseBrain && (r.bio || '').trim())
+      .map((r) => ({ name: r.display_name || r.id, bio: (r.bio || '').trim() }));
+    if (cast.length === 0) return '';
+    const who = userNameOr('She');
+    const lines = [
+      '',
+      '',
+      '## Who you are, from your cards',
+      '',
+      `${who} wrote who each of you is on your card in the app. In a shared turn each of you answers as himself, by his own card and everything above.`,
+    ];
+    for (const c of cast) lines.push('', `### ${c.name}`, '', c.bio);
+    return lines.join('\n');
+  } catch {
+    return '';
   }
 }

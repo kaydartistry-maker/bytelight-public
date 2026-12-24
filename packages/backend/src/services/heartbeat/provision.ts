@@ -28,7 +28,7 @@
  */
 
 import { mkdirSync, writeFileSync, readFileSync, existsSync, unlinkSync } from 'fs';
-import { renderLaneSection, type LaneIdentity } from './lane-identity.js';
+import { renderCastSection, renderLaneSection, type LaneIdentity } from './lane-identity.js';
 import { join, resolve } from 'path';
 import { createHash } from 'crypto';
 import { formatBlocksForPrompt, SHARED_SCOPE, companionScopes } from '../memory-blocks.js';
@@ -1412,12 +1412,13 @@ export function provisionSessionDir(
   writeFileSync(join(dir, 'hooks', 'compacted.cjs'), compactedHookSource(internalBase()), 'utf8');
   writeFileSync(join(dir, '.claude', 'settings.json'), settingsJson(dir), 'utf8');
 
-  // A companion's own lane narrows the shared identity to him (lane-identity.ts).
-  // It sits in the operational part, so a changed bio recycles the session
-  // and the new words actually reach him.
+  // A companion's own lane narrows the shared identity to him (lane-identity.ts);
+  // the shared lane carries every card of the house's brain instead. Both sit
+  // in the operational part, so a changed bio recycles the session and the new
+  // words actually reach them.
   const operational = heartbeatOperationSection() + neuralisOperationSection()
     + (opts.laneKey ? houseKitOperationSection() : '')
-    + (lane ? renderLaneSection(lane) : '');
+    + (lane ? renderLaneSection(lane) : opts.laneKey === 'primary' ? renderCastSection() : '');
   const memorySection = renderCoreMemorySection();
   const claudeMd = operational + memorySection;
   const claudeMdPath = join(dir, 'CLAUDE.md');

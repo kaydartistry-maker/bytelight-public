@@ -11,7 +11,7 @@ import { shuffled, priorVoicesBlock, shouldFanOut } from './room-turns.js';
 import { getThreadRoster } from './db/rooms.js';
 import { isHeartbeatLaneWarm } from './heartbeat/supervisor.js';
 import { laneTagFor } from './heartbeat/constants.js';
-import { roomBiosReady, laneIdentityFor, renderLaneSection } from './heartbeat/lane-identity.js';
+import { roomBiosReady, laneIdentityFor, renderCastSection, renderLaneSection } from './heartbeat/lane-identity.js';
 
 /**
  * The Room's history freeze: leave out companion replies written since the
@@ -1333,7 +1333,7 @@ export class AgentService {
     const options: Options = {
       model,
       systemPrompt: claudeMdContent
-        ? { type: 'preset', preset: 'claude_code', append: claudeMdContent }
+        ? { type: 'preset', preset: 'claude_code', append: laneCompanionId ? claudeMdContent : claudeMdContent + renderCastSection() }
         : { type: 'preset', preset: 'claude_code' },
       cwd: AGENT_CWD,
       permissionMode: 'bypassPermissions',
@@ -1719,9 +1719,10 @@ export class AgentService {
           // A Codex lane is handed its identity (it walks no folders): the
           // shared CLAUDE.md plus his lane note and bio. A Claude CLI lane
           // gets the same layering from its session folder instead.
-          systemPromptText: laneCompanionId && runtimeDescriptor.runtimeId === 'codex-cli'
-            ? claudeMdContent + laneSectionFor(laneCompanionId)
-            : claudeMdContent,
+          // A shared turn (no lane) is handed every card of the house's brain.
+          systemPromptText: laneCompanionId
+            ? (runtimeDescriptor.runtimeId === 'codex-cli' ? claudeMdContent + laneSectionFor(laneCompanionId) : claudeMdContent)
+            : claudeMdContent + renderCastSection(),
           messages: recent,
           cwd: AGENT_CWD,
           abortSignal: activeAbortController?.signal,
