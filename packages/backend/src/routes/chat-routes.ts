@@ -7,6 +7,7 @@ import {
   createThread,
   requireThreadRoster,
   getMessages,
+  getLastMessagePreviews,
   getMessageContext,
   getMessage,
   markMessagesRead,
@@ -36,16 +37,10 @@ export function createChatRoutes(): Router {
     try {
       const threads = listThreads({ includeArchived: false, limit: 500 });
 
-      // Enhance with last message preview
-      const db = getDb();
+      // Enhance with last message preview (one query for the whole list)
+      const previews = getLastMessagePreviews(threads.map(t => t.id));
       const threadsWithPreview = threads.map(thread => {
-        const lastMsg = db.prepare(`
-          SELECT content, role, created_at
-          FROM messages
-          WHERE thread_id = ? AND deleted_at IS NULL
-          ORDER BY sequence DESC
-          LIMIT 1
-        `).get(thread.id) as { content: string; role: string; created_at: string } | undefined;
+        const lastMsg = previews.get(thread.id);
 
         return {
           id: thread.id,

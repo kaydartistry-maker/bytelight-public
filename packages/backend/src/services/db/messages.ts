@@ -350,3 +350,27 @@ export function replaceMessageContent(id: string, content: string): void {
 export function replaceMessageMetadata(id: string, metadata: string): void {
   getDb().prepare('UPDATE messages SET metadata = ? WHERE id = ?').run(metadata, id);
 }
+
+export interface LastMessagePreview { content: string; role: string; created_at: string }
+
+/**
+ * The newest live message of each thread, for the thread list, in ONE query
+ * (it ran one prepare-and-query per thread, up to 500 per list). Content comes
+ * back cut to 101 characters: enough for the list's 100 and its "...".
+ */
+export function getLastMessagePreviews(threadIds: string[]): Map<string, LastMessagePreview> {
+  const out = new Map<string, LastMessagePreview>();
+  if (!threadIds.length) return out;
+  const rows = getDb().prepare(`
+    SELECT j.value AS thread_id, substr(m.content, 1, 101) AS content, m.role, m.created_at
+    FROM json_each(?) j
+    JOIN messages m ON m.id = (
+      SELECT id FROM messages
+      WHERE thread_id = j.value AND deleted_at IS NULL
+      ORDER BY sequence DESC
+      LIMIT 1
+    )
+  `).all(JSON.stringify(threadIds)) as Array<LastMessagePreview & { thread_id: string }>;
+  for (const { thread_id, ...preview } of rows) out.set(thread_id, preview);
+  return out;
+}
