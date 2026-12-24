@@ -18,6 +18,7 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "fs";
 import { join } from "path";
 import { createRequire } from "module";
+import { createRollingLog } from "./rolling-log.js";
 import { getEmbedStats } from "./embeddings.js";
 import { getRecentActivity } from "./activity-ring.js";
 import { getMcpClientStats } from "./mcp-client.js";
@@ -25,6 +26,10 @@ import { getMcpClientStats } from "./mcp-client.js";
 const TRACE = join(process.cwd(), "data", "mem-trace.jsonl");
 const SAMPLE_MS = 15_000; // 15s — the July 8 detonations (384MB->1562MB) fit inside one 60s sample; finer grain narrows the trigger window.
 const MAX_LINES = 11_520; // ~48h at one sample/15s
+// Counts lines in memory and trims only when 10% over: reading the ~1 MB
+// trace back after every sample (and rewriting it every sample once full)
+// blocked the event loop ~2.8 ms per sample and wrote ~6 GB a day.
+const traceLog = createRollingLog(TRACE, MAX_LINES);
 const TRIM_ABOVE_MB = 600; // trim when RSS climbs past this. Tuned for byte-light's ~300MB working set (lowered from 1024 which was reference implementation's headroom — the leak plateaued at ~980MB, just under the old floor, and never tripped). Verified 2026-07-06 from mem-trace: a clean trim drops RSS 1028MB->317MB.
 
 // Burst tripwire: when RSS jumps this much between two samples, snapshot what
@@ -111,11 +116,7 @@ function sample(): void {
       external: mb(m.external),
       arrayBuffers: mb(m.arrayBuffers),
     };
-    appendFileSync(TRACE, JSON.stringify(row) + "\n");
-    const lines = readFileSync(TRACE, "utf8").trimEnd().split("\n");
-    if (lines.length > MAX_LINES) {
-      writeFileSync(TRACE, lines.slice(lines.length - MAX_LINES).join("\n") + "\n");
-    }
+    traceLog.append(JSON.stringify(row));
     if (prevRss !== null && rss - prevRss >= SPIKE_DELTA_MB) {
       recordSpike(row, prevRss);
     }
