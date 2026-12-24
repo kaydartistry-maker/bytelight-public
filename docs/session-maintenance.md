@@ -45,7 +45,7 @@ After updating to v1.4.0+, run the indexer to reconstruct history for existing s
 # Set AGENT_CWD to your companion's working directory
 # Set DB_PATH to your database location
 
-AGENT_CWD=/path/to/companion DB_PATH=./data/resonant.db node scripts/index-sessions.mjs
+AGENT_CWD=/path/to/companion DB_PATH=./data/bytelight.db node scripts/index-sessions.mjs
 ```
 
 On first run this will:
@@ -68,11 +68,11 @@ Add to your `ecosystem.config.cjs`:
 {
   name: 'session-indexer',
   script: 'scripts/index-sessions.mjs',
-  cwd: '/path/to/resonant',
+  cwd: '/path/to/byte-light',
   cron_restart: '0 5 * * *', // daily at 5 AM
   autorestart: false,
   env: {
-    DB_PATH: './data/resonant.db',
+    DB_PATH: './data/bytelight.db',
     AGENT_CWD: '/path/to/companion',
   },
 }
@@ -84,7 +84,7 @@ Then: `pm2 start ecosystem.config.cjs --only session-indexer && pm2 save`
 
 ```bash
 # crontab -e
-0 5 * * * cd /path/to/resonant && AGENT_CWD=/path/to/companion DB_PATH=./data/resonant.db node scripts/index-sessions.mjs >> logs/session-indexer.log 2>&1
+0 5 * * * cd /path/to/byte-light && AGENT_CWD=/path/to/companion DB_PATH=./data/bytelight.db node scripts/index-sessions.mjs >> logs/session-indexer.log 2>&1
 ```
 
 **Option C: Manual**
@@ -102,7 +102,7 @@ const fs = require('fs');
 const path = require('path');
 const homedir = require('os').homedir();
 
-const DB_PATH = process.env.DB_PATH || './data/resonant.db';
+const DB_PATH = process.env.DB_PATH || './data/bytelight.db';
 const AGENT_CWD = process.env.AGENT_CWD || process.cwd();
 
 // Derive sessions directory

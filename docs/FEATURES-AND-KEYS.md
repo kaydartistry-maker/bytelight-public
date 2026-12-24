@@ -19,7 +19,7 @@ byte-light can run as a basic local companion with no third-party API keys beyon
 | Telegram bot | Telegram bot token | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ENABLED=true` | Owner-only Telegram chat, media, voice notes | Optional |
 | Push notifications | VAPID keypair | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_CONTACT` | Browser/PWA push notifications | Optional |
 | GIPHY | GIPHY API key | `GIPHY_API_KEY` | Telegram GIF/reaction search features | Optional |
-| life_api / Pulse Feed | External endpoint | `integrations.life_api_url` in `resonant.yaml` | Live context like meals, mood, sleep, routines | Optional |
+| life_api / Pulse Feed | External endpoint | `integrations.life_api_url` in `bytelight.yaml` | Live context like meals, mood, sleep, routines | Optional |
 | Semantic search | None | Local model download | Search old chats by meaning | Optional, local |
 | Old windows | None | Local model download; Config DB key `history.old_windows` (on unless `false`); index at `data/history-index.db` (or `HISTORY_INDEX_PATH`); imported words kept in the brain when one is connected (Neuralis `mind_api_url` + `mind_api_key`, history door version 3 or later), otherwise at `data/history-passages.db` (or `HISTORY_PASSAGES_PATH`) | Pieces of imported chats (ChatGPT, Claude and other exports) are indexed on this machine; when you say something close to a moment in them, one piece rides into your companions' turn in the words actually said. At most one a turn, only above 0.55 similarity, never on a guest's turn or a wake, never twice a session, labelled as history. Works with no Cortex. Switch and **Bring in old chats** (Claude, ChatGPT, Grok, Gemini Takeout, Copilot CSV, Letta .af), sent from the phone in pieces so a multi-gigabyte export gets through a tunnel (the house needs room for the export plus 1 GB; half-finished uploads in `data/uploads/history-import` are swept after a day), and **Read old chats** (every chat brought in, by app or by searching its words, opened word for word) on **Memory → Blocks → Old windows**. | Optional, local |
 | Packing for this room | None | Stored per thread in `threads.packing` (JSON, only what differs from the house) | A thread's ⋮ menu → **Packing for this room**: each part of the per-message context that a room can do without (your life and mood, presence, device, statuses, promises, where we left off, watchers, weekly digest, house skills, house stickers, recent reactions) is **Packing** or **Staying home** for that room. The rest always comes. | Built in |
@@ -185,7 +185,7 @@ GIPHY_API_KEY=your_key_here
 
 life_api is not a vendor key — it's a URL to your own external status service that provides live context (meals, mood, sleep, routines, calendar).
 
-Set in `resonant.yaml`:
+Set in `bytelight.yaml`:
 ```yaml
 integrations:
   life_api_url: "https://your-status-service.example.com/mcp"
@@ -226,7 +226,7 @@ Current code expects a JSON-RPC-style endpoint that can answer the `vale_status`
 ### Pulse Feed Setup
 
 - [ ] Build or connect a `life_api` endpoint
-- [ ] Add `integrations.life_api_url` to `resonant.yaml`
+- [ ] Add `integrations.life_api_url` to `bytelight.yaml`
 - [ ] Confirm it returns concise life context
 
 ---

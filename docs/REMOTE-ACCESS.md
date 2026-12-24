@@ -193,4 +193,4 @@ Regardless of which method you choose:
 - [ ] **Use HTTPS** for any access outside your local network (Tailscale encrypts automatically, Cloudflare Tunnel provides HTTPS)
 - [ ] **Don't expose port 3002 directly** to the internet via port forwarding — use a tunnel instead
 - [ ] **Keep Node.js updated** for security patches
-- [ ] **Check PM2 logs** periodically: `pm2 logs resonant`
+- [ ] **Check PM2 logs** periodically: `pm2 logs bytelight`

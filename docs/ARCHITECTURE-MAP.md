@@ -70,7 +70,7 @@ Durable editable artifacts (markdown, code, text, HTML).
 Scanned from `.claude/skills/*/SKILL.md` with YAML frontmatter.
 
 ### life_api
-Live pulse feed. Expected as JSON-RPC `vale_status` endpoint. **Bug:** Currently not injected into autonomous wakes due to `!ctx.isAutonomous` check in hooks.ts.
+Live pulse feed. Expected as JSON-RPC `vale_status` endpoint. Injected into interactive and autonomous turns alike (`hooks.ts`, the `!ctx.isAutonomous` check is gone).
 
 ### File Checkpoint / Rewind
 Exists for active Claude sessions. Claude-session-shaped.
@@ -79,6 +79,8 @@ Exists for active Claude sessions. Claude-session-shaped.
 WebSocket protocol supports: `mcp_reconnect`, `mcp_toggle`, `mcp_status_updated`. Agent service tracks MCP status from active query.
 
 ### Message Delivery Contract
+This contract holds for the classic web UI (`/classic`). The phone app, which is the front door at `/`, sends without a `clientId` and keeps unsent messages in memory only (`packages/phone/src/bytelight/socket.ts`).
+
 Every browser-originated message has a stable `clientId`. The frontend session outbox retains the full send until a `message_ack` arrives; reconnects resend every unacknowledged item without clearing it first. SQLite stores the id in `messages.client_id` behind a unique partial index, so retries across backend restarts resolve to the original message and receive a `duplicate` acknowledgement without a second broadcast or agent turn. `delivered_at` means durably accepted by byte-light; `read_at` is not set at acceptance time.
 
 ### Discord Gateway
@@ -123,8 +125,8 @@ an outcome it can't deliver — a queue timeout, silence, an error — is logged
 never posted into the chat. Check-ins still stand down while the owner is
 active in a conversation.
 
-### life_api not injected into autonomous wakes
-Bug in hooks.ts: `if (!ctx.isAutonomous && config.integrations.life_api_url)` blocks autonomous context.
+### life_api reaches autonomous wakes
+Fixed: `hooks.ts` no longer skips it for autonomous turns (`if (config.integrations.life_api_url || config.command_center.enabled)`).
 
 ### Skills scan path
 Currently scans `.claude/skills/*/SKILL.md`.
@@ -246,7 +248,7 @@ Generalize Discord rules into room policy system for constellation.
 
 1. How to make ToolPolicyService provider-neutral?
 2. Which specific rituals route to which channels?
-3. life_api bug fix — remove the `!ctx.isAutonomous` check?
+3. ~~life_api bug fix — remove the `!ctx.isAutonomous` check?~~ Done: the check is gone from `hooks.ts`.
 4. Skills scan path alignment with Claude Code expectations?
 
 ---

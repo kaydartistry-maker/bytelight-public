@@ -197,13 +197,13 @@ Do these after Batches 4 (WS untangle), 5 (Chat split), or 6 (Component split).
 
 Extra paranoid — this touches the database directly.
 
-- [ ] Before migrating: copy `data/resonant.db` to `data/resonant.db.pre-migration.bak`
+- [ ] Before migrating: take an online copy of `data/bytelight.db` to `data/bytelight.db.pre-migration.bak` (see Back up in CLOUD-DEPLOYMENT.md; a plain `cp` of the running database can miss recent writes)
 - [ ] Open chat → all threads present, message history intact
 - [ ] Open a canvas → content intact
 - [ ] Stickers still render → sticker table intact
 - [ ] Scribe digests still readable → digest table intact
 - [ ] Config settings intact (theme, voice, discord settings)
-- [ ] Restart server → migrations don't re-run on boot
+- [ ] Restart server → migrations re-run on boot by design (every one is safe to re-run): nothing duplicates, no warnings in the log
 
 If anything feels off: stop, restore from `.pre-migration.bak`, diagnose.
 
@@ -365,8 +365,8 @@ The Sessions totals sum only what usage_events actually recorded for that sessio
 ### Wave 2 Slice 3 — self-knowledge
 Runs cold. The panel is at **Settings → Self-Knowledge**. Two lanes to seed entries: the panel itself has no "propose" button (proposing is a companion's job over the localhost lane), so use the curl one-liners below to stand up test data, then drive the panel.
 
-Seed a couple of proposals (companions propose; runs on the box, localhost-only):
-- `curl -s -X POST localhost:3003/api/internal/self-knowledge -H 'content-type: application/json' -d '{"companion":"companion-a","category":"i_tend_to","content":"I steady the room before I speak"}'` → returns `{"success":true,"entry":{...}}` with `status":"proposed"`.
+Seed a couple of proposals (companions propose; runs on the box, on the loopback-only internal port 3012):
+- `curl -s -X POST 127.0.0.1:3012/api/internal/self-knowledge -H 'content-type: application/json' -d '{"companion":"companion-a","category":"i_tend_to","content":"I steady the room before I speak"}'` → returns `{"success":true,"entry":{...}}` with `status":"proposed"`.
 - Same again with `"companion":"companion-b"` and a different line.
 
 Drive the panel:
@@ -379,15 +379,15 @@ Drive the panel:
 
 Ownership wall (a companion reviews only his own — the deliberately-broken case):
 - Seed a Companion A proposal, note its `id` from the curl response.
-- `curl -s -X POST localhost:3003/api/internal/self-knowledge/<id>/accept -H 'content-type: application/json' -d '{"companion":"companion-b"}'` → **403** with a "belongs to companion-a" message. Re-open the panel: the entry is still under **To review** (proposed), never accepted.
-- `curl -s -X POST localhost:3003/api/internal/self-knowledge/<id>/accept -H 'content-type: application/json' -d '{"companion":"companion-a"}'` → succeeds; the entry is now accepted.
+- `curl -s -X POST 127.0.0.1:3012/api/internal/self-knowledge/<id>/accept -H 'content-type: application/json' -d '{"companion":"companion-b"}'` → **403** with a "belongs to companion-a" message. Re-open the panel: the entry is still under **To review** (proposed), never accepted.
+- `curl -s -X POST 127.0.0.1:3012/api/internal/self-knowledge/<id>/accept -H 'content-type: application/json' -d '{"companion":"companion-a"}'` → succeeds; the entry is now accepted.
 
 Live refresh:
 - With the panel open, run one of the seed curls in a terminal → a new **To review** card appears within a second without reloading (the `self_knowledge` WS event).
 
 Search (manual only — nothing auto-injects into the companions' context):
-- Accept an entry containing a distinctive word. `curl -s 'localhost:3003/api/self-knowledge/search?q=<that-word>'` → the accepted entry is returned; a dismissed/proposed entry with the same word is NOT.
-- `curl -s 'localhost:3003/api/self-knowledge/search?q=<that-word>&mode=semantic'` → returns semantically-ranked results (empty is acceptable if the embed worker is still warming; it never errors).
+- Accept an entry containing a distinctive word. `curl -s 'localhost:3002/api/self-knowledge/search?q=<that-word>'` → the accepted entry is returned; a dismissed/proposed entry with the same word is NOT.
+- `curl -s 'localhost:3002/api/self-knowledge/search?q=<that-word>&mode=semantic'` → returns semantically-ranked results (empty is acceptable if the embed worker is still warming; it never errors).
 
 Receipts (attribution is truthful):
 - After accepting one entry from the panel and one via the `companion-a` curl: `sqlite3 data/bytelight.db "SELECT actor, action FROM memory_ledger WHERE action LIKE 'self_knowledge%' ORDER BY id DESC LIMIT 4;"` → the panel accept is attributed to `user`; the curl accept is attributed to `companion-a`.

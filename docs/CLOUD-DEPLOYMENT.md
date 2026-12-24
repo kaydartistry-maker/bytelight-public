@@ -140,7 +140,7 @@ server:
   internal_port: 3012  # Loopback-only door for the companions' tools — never point a tunnel or proxy here
 
 agent:
-  cwd: "/root/resonant"  # Or wherever you cloned it — absolute path
+  cwd: "/root/byte-light"  # Or wherever you cloned it — absolute path
 ```
 
 ### Environment for PM2
@@ -153,7 +153,7 @@ module.exports = {
   apps: [{
     name: 'bytelight',
     script: 'packages/backend/dist/server.js',
-    cwd: '/root/resonant',
+    cwd: '/root/byte-light',
     env: {
       NODE_ENV: 'production',
       CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat01-YOUR_TOKEN_HERE',
@@ -180,7 +180,7 @@ pm2 startup    # Auto-start on reboot
 **Verify it's running:**
 
 ```bash
-pm2 logs resonant --lines 20 --nostream
+pm2 logs bytelight --lines 20 --nostream
 ```
 
 You should see:
@@ -277,7 +277,7 @@ Access at `http://YOUR_VPS_IP:3002`. **Not secure** — no encryption.
 ### Update byte-light
 
 ```bash
-cd /root/resonant
+cd /root/byte-light
 git pull
 npm run build
 pm2 restart bytelight
@@ -286,8 +286,8 @@ pm2 restart bytelight
 ### View Logs
 
 ```bash
-pm2 logs resonant              # Live tail
-pm2 logs resonant --lines 50 --nostream  # Last 50 lines
+pm2 logs bytelight              # Live tail
+pm2 logs bytelight --lines 50 --nostream  # Last 50 lines
 ```
 
 ### Restart
@@ -308,14 +308,54 @@ pm2 status
 pm2 monit    # Live CPU/memory monitor
 ```
 
-### Backup Database
+### Back up
+
+Run this from the byte-light folder. It is safe while the house is running.
 
 ```bash
-cp /root/resonant/data/resonant.db /root/resonant-backup-$(date +%Y%m%d).db
-cp ~/.config/bytelight/secrets.key /root/secrets-key-backup-$(date +%Y%m%d)
+STAMP=$(date +%Y%m%d-%H%M)
+DEST=~/bytelight-backups/$STAMP
+mkdir -p "$DEST"
+
+# 1. The databases, copied online. Never `cp` a running database: it runs in
+#    WAL mode, and a plain copy can miss everything written since the last
+#    checkpoint (tested: a plain copy of a live database lost every recent row;
+#    the online copy kept all of them).
+for f in bytelight history-passages history-index; do
+  [ -f data/$f.db ] && node -e "require('better-sqlite3')('data/$f.db',{readonly:true}).backup('$DEST/$f.db').then(()=>console.log('$f ok'))"
+done
+
+# 2. Everything else in data/: chat attachments, avatars and read-aloud audio
+#    (files/), the Studio gallery and its index (generated-images/), letters,
+#    cards, stickers, emojis, app assets, the heartbeat transcripts, fleet.json
+#    and codex-auth.json. The database files themselves came from step 1.
+tar -czf "$DEST/data-files.tgz" --exclude='data/*.db' --exclude='data/*.db-wal' --exclude='data/*.db-shm' data
+
+# 3. Settings, your own house files, and the key file.
+cp bytelight.yaml .env ecosystem.config.cjs .mcp.json CLAUDE.md "$DEST"/ 2>/dev/null
+[ -d prompts ] && cp -r prompts "$DEST"/
+[ -f memory.md ] && cp memory.md "$DEST"/
+cp ~/.config/bytelight/secrets.key "$DEST"/secrets.key
 ```
 
-The saved keys in the database are sealed under `~/.config/bytelight/secrets.key`; keep a copy of that file with the database backup, or a restore elsewhere comes back with every saved key unset.
+The saved keys in the database are sealed under `~/.config/bytelight/secrets.key`. Keep that file with the backup it belongs to, or a restore comes back with every saved key unset. The gallery and files can be large, so keep backups outside the repo folder and copy them off the VM.
+
+### Restore
+
+```bash
+pm2 stop bytelight
+SRC=~/bytelight-backups/<the backup to restore>
+mv data data.before-restore            # keep what was there until the restore checks out
+tar -xzf "$SRC/data-files.tgz"         # recreates data/ with files, gallery and the rest
+cp "$SRC"/*.db data/                   # the databases (no -wal/-shm files: the online copy is complete)
+cp "$SRC"/bytelight.yaml "$SRC"/.env "$SRC"/ecosystem.config.cjs "$SRC"/.mcp.json "$SRC"/CLAUDE.md . 2>/dev/null
+[ -d "$SRC/prompts" ] && cp -r "$SRC/prompts" .
+[ -f "$SRC/memory.md" ] && cp "$SRC/memory.md" .
+cp "$SRC"/secrets.key ~/.config/bytelight/secrets.key
+pm2 start bytelight
+```
+
+Then check in the app: your threads and their latest messages are there, a gallery picture opens, and a saved key still works (read a message aloud). Once it all checks out, remove `data.before-restore`. Migrations re-run on every start and are safe to re-run, so an older backup is brought up to date by starting the house.
 
 ## Troubleshooting
 

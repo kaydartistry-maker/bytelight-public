@@ -48,7 +48,7 @@ set the database config key `semantic_search.auto_embed` to the exact value
 To index existing messages explicitly:
 
 ```bash
-# From your byte-light root directory (where resonant.yaml is)
+# From your byte-light root directory (where bytelight.yaml is)
 node tools/sc.mjs backfill 100    # process 100 messages at a time
 ```
 

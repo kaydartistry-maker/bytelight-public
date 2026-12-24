@@ -13,7 +13,7 @@
 // prefix is an older plain value and still reads, and the house seals it at
 // the next start (sealPlainSecrets). This house has no sealed backup that
 // opens them again, so a copy of the database restored on another machine
-// needs this key file beside it (docs/KEYS.md says so).
+// needs this key file beside it (docs/CLOUD-DEPLOYMENT.md, Back up, says so).
 
 import { randomBytes, createCipheriv, createDecipheriv } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';

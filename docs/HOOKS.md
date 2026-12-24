@@ -31,7 +31,7 @@ Your companion's personality and instructions live in `CLAUDE.md`. For long-term
 
 ### URL-Based Context Sources
 
-For dynamic data (APIs, dashboards, home automation), configure `integrations.life_api_url` in `resonant.yaml`:
+For dynamic data (APIs, dashboards, home automation), configure `integrations.life_api_url` in `bytelight.yaml`:
 
 ```yaml
 integrations:
@@ -65,7 +65,7 @@ These fire automatically on every query:
 
 ### Pre-Tool Use
 - **Destructive command blocking** — prevents `rm -rf /`, `DROP TABLE`, `format C:` etc.
-- **Workspace enforcement** — file writes restricted to safe prefixes (configurable in `resonant.yaml`)
+- **Workspace enforcement** — file writes restricted to safe prefixes (configurable in `bytelight.yaml`)
 - **Tool use streaming** — broadcasts tool activity to the frontend in real-time
 
 ### Post-Tool Use
