@@ -3,15 +3,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { mkdtempSync, readFileSync } = await import('node:fs');
+const { mkdtempSync, readFileSync, writeFileSync } = await import('node:fs');
 const { tmpdir } = await import('node:os');
 const { join } = await import('node:path');
 const { loadConfig } = await import('../../config.js');
-loadConfig(join(mkdtempSync(join(tmpdir(), 'cast-test-')), 'no-config.yaml'));
+// A CLAUDE.md of the test's own, never the house's.
+const home = mkdtempSync(join(tmpdir(), 'cast-test-'));
+const mdPath = join(home, 'CLAUDE.md');
+writeFileSync(mdPath, '# House\n\nNo marks yet.\n');
+writeFileSync(join(home, 'config.yaml'), `agent:\n  claude_md_path: "${mdPath}"\n`);
+loadConfig(join(home, 'config.yaml'));
 
 const { initDb, getDb } = await import('../db/init.js');
 const { renderCastSection, laneIdentityFor } = await import('./lane-identity.js');
 const { provisionSessionDir } = await import('./provision.js');
+const cards = await import('../identity-cards.js');
 
 function fresh(bios: Record<string, string | null>): void {
   initDb(':memory:');
@@ -64,4 +70,41 @@ test('a changed card recycles the shared lane', () => {
   assert.equal(provisionSessionDir(dir, null, { laneKey: 'primary', mcpJsonServers: {} }).templateChanged, false);
   getDb().prepare("UPDATE companions SET bio = 'Teacup, rewritten.' WHERE id = 'teacup'").run();
   assert.equal(provisionSessionDir(dir, null, { laneKey: 'primary', mcpJsonServers: {} }).templateChanged, true);
+});
+
+test('the house writes the cards between the marks, and leaves a CLAUDE.md without marks alone', () => {
+  fresh({ teacup: 'Teacup, written.', lantern: 'Lantern, written.' });
+  writeFileSync(mdPath, '# House\n\nNo marks yet.\n');
+  assert.equal(cards.syncCardsIntoClaudeMd(mdPath), false);
+  assert.equal(readFileSync(mdPath, 'utf8'), '# House\n\nNo marks yet.\n');
+
+  writeFileSync(mdPath, `# House\n\nBefore.\n\n${cards.CARDS_START}\nold words\n${cards.CARDS_END}\n\nAfter.\n`);
+  assert.equal(cards.syncCardsIntoClaudeMd(mdPath), true);
+  const md = readFileSync(mdPath, 'utf8');
+  assert.match(md, /Before\.[\s\S]*### Teacup[\s\S]*Lantern, written\.[\s\S]*cards:end[\s\S]*After\./);
+  assert.doesNotMatch(md, /old words/);
+  assert.equal(cards.syncCardsIntoClaudeMd(mdPath), false, 'nothing changed, nothing written');
+});
+
+test('with the cards in CLAUDE.md, lanes add no second copy, and a changed card still recycles', () => {
+  fresh({ teacup: 'Teacup, written.', lantern: 'Lantern, written.' });
+  writeFileSync(mdPath, `# House\n\n${cards.CARDS_START}\n${cards.CARDS_END}\n`);
+  cards.syncCardsIntoClaudeMd(mdPath);
+
+  const shared = mkdtempSync(join(tmpdir(), 'cast-live-primary-'));
+  provisionSessionDir(shared, null, { laneKey: 'primary', mcpJsonServers: {} });
+  const sharedMd = readFileSync(join(shared, 'CLAUDE.md'), 'utf8');
+  assert.doesNotMatch(sharedMd, /Teacup, written\./, 'the walk-up already reads the cards');
+  assert.match(sharedMd, /<!-- cards [0-9a-f]{16} -->/);
+
+  const own = mkdtempSync(join(tmpdir(), 'cast-live-teacup-'));
+  provisionSessionDir(own, laneIdentityFor('teacup'), { laneKey: 'teacup', mcpJsonServers: {} });
+  const ownMd = readFileSync(join(own, 'CLAUDE.md'), 'utf8');
+  assert.match(ownMd, /## Your lane: Teacup/);
+  assert.doesNotMatch(ownMd, /Teacup, written\./);
+
+  assert.equal(provisionSessionDir(shared, null, { laneKey: 'primary', mcpJsonServers: {} }).templateChanged, false);
+  getDb().prepare("UPDATE companions SET bio = 'Teacup, rewritten.' WHERE id = 'teacup'").run();
+  assert.equal(provisionSessionDir(shared, null, { laneKey: 'primary', mcpJsonServers: {} }).templateChanged, true);
+  writeFileSync(mdPath, '# House\n\nNo marks yet.\n');
 });

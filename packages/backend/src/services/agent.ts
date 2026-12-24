@@ -12,6 +12,7 @@ import { getThreadRoster } from './db/rooms.js';
 import { isHeartbeatLaneWarm } from './heartbeat/supervisor.js';
 import { laneTagFor } from './heartbeat/constants.js';
 import { roomBiosReady, laneIdentityFor, renderCastSection, renderLaneSection } from './heartbeat/lane-identity.js';
+import { hasCardsBlock, syncCardsIntoClaudeMd } from './identity-cards.js';
 
 /**
  * The Room's history freeze: leave out companion replies written since the
@@ -63,7 +64,12 @@ function roomUserName(): string {
 /** A companion's lane section, or '' when there is no lane identity for him. */
 function laneSectionFor(companionId: string): string {
   const lane = laneIdentityFor(companionId);
-  return lane ? renderLaneSection(lane) : '';
+  return lane ? renderLaneSection(lane, { withBio: !hasCardsBlock(freshClaudeMd()) }) : '';
+}
+
+/** The cards for a shared turn, unless CLAUDE.md already carries them (identity-cards.ts). */
+function castFor(md: string): string {
+  return hasCardsBlock(md) ? '' : renderCastSection();
 }
 import type { NormalizedImage, NormalizedMessage, ToolDefinition } from './runtimes/types.js';
 import { sidecarProviderFor } from './agent/sidecar.js';
@@ -96,7 +102,7 @@ import type { MessageSegment, ThoughtKind } from '@bytelight/shared';
 import type { PushService } from './push.js';
 import { getBytelightConfig } from '../config.js';
 import crypto from 'crypto';
-import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'fs';
 import { join, dirname } from 'path';
 import { capImageBlocks, fileToImageBlock, isEmbeddableImage, normalizedImagesToImageBlocks, MAX_IMAGES_PER_TURN, type ImageBlock } from './visual-blocks.js';
 import { describeInlineVisuals, houseInlineVisualLookups, inlineVisualImages, resolveInlineVisuals, type InlineVisual } from './inline-visuals.js';
@@ -113,6 +119,25 @@ import { extractThinkingSummary } from './thinking-summary.js';
 // Lazy-init: config isn't available at import time — defer until first use
 let _initialized = false;
 let claudeMdContent = '';
+let claudeMdPath = '';
+let claudeMdMtime = 0;
+
+/**
+ * CLAUDE.md as it is on disk now. The house rewrites its cards block when a
+ * card is saved (identity-cards.ts), and the owner edits it by hand, so a
+ * changed file is read again instead of waiting for a restart.
+ */
+function freshClaudeMd(): string {
+  if (!claudeMdPath) return claudeMdContent;
+  try {
+    const m = statSync(claudeMdPath).mtimeMs;
+    if (m !== claudeMdMtime) {
+      claudeMdContent = readFileSync(claudeMdPath, 'utf-8');
+      claudeMdMtime = m;
+    }
+  } catch { /* keep what we have */ }
+  return claudeMdContent;
+}
 let AGENT_CWD = '';
 const mcpServersFromConfig: Record<string, McpServerConfig> = {};
 
@@ -186,7 +211,10 @@ function ensureInit() {
     if (seen.has(candidate)) continue;
     seen.add(candidate);
     if (existsSync(candidate)) {
+      syncCardsIntoClaudeMd(candidate);
       claudeMdContent = readFileSync(candidate, 'utf-8');
+      claudeMdPath = candidate;
+      try { claudeMdMtime = statSync(candidate).mtimeMs; } catch { /* first turn re-reads */ }
       console.log(`Loaded CLAUDE.md from: ${candidate} (${claudeMdContent.length} chars)`);
       break;
     }
@@ -1333,7 +1361,7 @@ export class AgentService {
     const options: Options = {
       model,
       systemPrompt: claudeMdContent
-        ? { type: 'preset', preset: 'claude_code', append: laneCompanionId ? claudeMdContent : claudeMdContent + renderCastSection() }
+        ? { type: 'preset', preset: 'claude_code', append: laneCompanionId ? freshClaudeMd() : freshClaudeMd() + castFor(freshClaudeMd()) }
         : { type: 'preset', preset: 'claude_code' },
       cwd: AGENT_CWD,
       permissionMode: 'bypassPermissions',
@@ -1721,8 +1749,8 @@ export class AgentService {
           // gets the same layering from its session folder instead.
           // A shared turn (no lane) is handed every card of the house's brain.
           systemPromptText: laneCompanionId
-            ? (runtimeDescriptor.runtimeId === 'codex-cli' ? claudeMdContent + laneSectionFor(laneCompanionId) : claudeMdContent)
-            : claudeMdContent + renderCastSection(),
+            ? (runtimeDescriptor.runtimeId === 'codex-cli' ? freshClaudeMd() + laneSectionFor(laneCompanionId) : freshClaudeMd())
+            : freshClaudeMd() + castFor(freshClaudeMd()),
           messages: recent,
           cwd: AGENT_CWD,
           abortSignal: activeAbortController?.signal,

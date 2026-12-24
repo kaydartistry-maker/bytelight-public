@@ -29,6 +29,7 @@
 
 import { mkdirSync, writeFileSync, readFileSync, existsSync, unlinkSync } from 'fs';
 import { renderCastSection, renderLaneSection, type LaneIdentity } from './lane-identity.js';
+import { cardsFingerprint, cardsLiveInClaudeMd } from '../identity-cards.js';
 import { join, resolve } from 'path';
 import { createHash } from 'crypto';
 import { formatBlocksForPrompt, SHARED_SCOPE, companionScopes } from '../memory-blocks.js';
@@ -1382,6 +1383,20 @@ function renderCoreMemorySection(): string {
 }
 
 /**
+ * Who this lane is. When the root CLAUDE.md carries every card (the walk-up
+ * reads it), the lane only adds its note, plus a fingerprint of the cards so
+ * a changed card still recycles the session. Otherwise the lane carries the
+ * words itself: a companion lane his own card, the shared lane every card.
+ */
+function laneIdentitySection(lane: LaneIdentity | null, laneKey: string | undefined): string {
+  if (!lane && laneKey !== 'primary') return '';
+  if (cardsLiveInClaudeMd()) {
+    return (lane ? renderLaneSection(lane, { withBio: false }) : '') + `\n\n<!-- cards ${cardsFingerprint()} -->`;
+  }
+  return lane ? renderLaneSection(lane) : renderCastSection();
+}
+
+/**
  * Ensure the session directory exists with hooks, settings, io/, and an
  * up-to-date CLAUDE.md (heartbeat operational contract — identity-blind).
  *
@@ -1418,7 +1433,7 @@ export function provisionSessionDir(
   // words actually reach them.
   const operational = heartbeatOperationSection() + neuralisOperationSection()
     + (opts.laneKey ? houseKitOperationSection() : '')
-    + (lane ? renderLaneSection(lane) : opts.laneKey === 'primary' ? renderCastSection() : '');
+    + laneIdentitySection(lane, opts.laneKey);
   const memorySection = renderCoreMemorySection();
   const claudeMd = operational + memorySection;
   const claudeMdPath = join(dir, 'CLAUDE.md');

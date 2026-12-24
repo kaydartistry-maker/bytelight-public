@@ -26,6 +26,7 @@
 import { Router } from 'express';
 import { getThread } from '../services/db.js';
 import { getOwnerSlug, ownerDisplayName } from '../services/db/owner-name.js';
+import { syncCardsIntoClaudeMd } from '../services/identity-cards.js';
 import {
   listCompanions,
   getThreadRoster,
@@ -126,6 +127,8 @@ export function createRoomsRoutes(): Router {
         res.status(404).json({ error: 'Companion not found' });
         return;
       }
+      // A changed card reaches CLAUDE.md, so every lane reads the new words.
+      if ('bio' in updates || 'display_name' in updates) syncCardsIntoClaudeMd();
       // For the voices that also have a speaker profile (the chat bubbles'
       // name/emoji/photo), keep that copy in step, or the phone's overlay
       // would paint the old emoji/photo back over the one just saved.

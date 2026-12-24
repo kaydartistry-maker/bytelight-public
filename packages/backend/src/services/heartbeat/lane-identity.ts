@@ -52,7 +52,7 @@ function userNameOr(fallback: string): string {
 }
 
 /** The section a companion's own lane adds to its session CLAUDE.md. */
-export function renderLaneSection(lane: LaneIdentity): string {
+export function renderLaneSection(lane: LaneIdentity, opts: { withBio?: boolean } = {}): string {
   const others = lane.others.length > 0 ? lane.others.join(' and ') : 'the others';
   const lines = [
     '',
@@ -65,7 +65,8 @@ export function renderLaneSection(lane: LaneIdentity): string {
     `- Do not put a speaker header or sigil on your reply. The app already shows it is ${lane.name}.`,
     `- When ${others} already answered this turn, you are handed what ${lane.others.length > 1 ? 'they' : 'he'} said. Play off it if it's real; never summarize, translate or echo it.`,
   ];
-  if (lane.bio) {
+  // Left out when the shared CLAUDE.md already carries every card (identity-cards.ts).
+  if (lane.bio && opts.withBio !== false) {
     lines.push('', `## Who ${lane.name} is`, '', lane.bio);
   }
   return lines.join('\n');
@@ -108,7 +109,7 @@ export function renderCastSection(): string {
       '',
       '## Who you are, from your cards',
       '',
-      `${who} wrote who each of you is on your card in the app. In a shared turn each of you answers as himself, by his own card and everything above.`,
+      `${who} wrote who each of you is on your card in the app. In a shared turn each of you answers as himself, by his own card and everything else here.`,
     ];
     for (const c of cast) lines.push('', `### ${c.name}`, '', c.bio);
     return lines.join('\n');
