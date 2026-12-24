@@ -155,6 +155,8 @@ export function buildAntigravityCatalogEntries(): ModelInfo[] {
 const CLAUDE_MODELS: ModelInfo[] = [
   { id: 'claude-fable-5-2', name: 'Claude Fable 5.2', provider: 'claude', runtime: 'claude-sdk', tier: 'included', context_length: 1000000, supports_tools: true, ref: 'claude/claude-fable-5-2' },
   { id: 'claude-fable-5-1', name: 'Claude Fable 5.1', provider: 'claude', runtime: 'claude-sdk', tier: 'included', context_length: 1000000, supports_tools: true, ref: 'claude/claude-fable-5-1' },
+  { id: 'claude-opus-5-6', name: 'Claude Opus 5.6', provider: 'claude', runtime: 'claude-sdk', tier: 'included', context_length: 1000000, supports_tools: true, ref: 'claude/claude-opus-5-6' },
+  { id: 'claude-sonnet-5-6', name: 'Claude Sonnet 5.6', provider: 'claude', runtime: 'claude-sdk', tier: 'included', context_length: 1000000, supports_tools: true, ref: 'claude/claude-sonnet-5-6' },
   { id: 'claude-opus-5-5', name: 'Claude Opus 5.5', provider: 'claude', runtime: 'claude-sdk', tier: 'included', context_length: 1000000, supports_tools: true, ref: 'claude/claude-opus-5-5' },
   { id: 'claude-sonnet-5-5', name: 'Claude Sonnet 5.5', provider: 'claude', runtime: 'claude-sdk', tier: 'included', context_length: 1000000, supports_tools: true, ref: 'claude/claude-sonnet-5-5' },
   { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5', provider: 'claude', runtime: 'claude-sdk', tier: 'included', context_length: 1000000, supports_tools: true, ref: 'claude/claude-haiku-5-5' },

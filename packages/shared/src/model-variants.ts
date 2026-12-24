@@ -25,6 +25,8 @@ export const MODEL_VARIANTS: ModelVariant[] = [
   { id: 'fable-5-1',     label: 'Fable 5.1',       modelApiId: 'claude-fable-5-1',            contextWindow: 1_000_000, betas: [], family: 'fable' },
   // Fable 5's 1M context window is the model's default — no [1m] variant split.
   { id: 'fable-5',       label: 'Fable 5',         modelApiId: 'claude-fable-5',              contextWindow: 1_000_000, betas: [], family: 'fable' },
+  // Opus 5.6 and Sonnet 5.6 (released Dec 21, 2026; 1M context by default).
+  { id: 'opus-5-6',      label: 'Opus 5.6',        modelApiId: 'claude-opus-5-6',             contextWindow: 1_000_000, betas: [], family: 'opus' },
   { id: 'opus-5-5',      label: 'Opus 5.5',        modelApiId: 'claude-opus-5-5',             contextWindow: 1_000_000, betas: [], family: 'opus' },
   // Opus 5 also ships with 1M context by default — there is no smaller/[1m] split.
   { id: 'opus-5',        label: 'Opus 5',          modelApiId: 'claude-opus-5',               contextWindow: 1_000_000, betas: [], family: 'opus' },
@@ -35,6 +37,7 @@ export const MODEL_VARIANTS: ModelVariant[] = [
   { id: 'opus-4-6-1m',   label: 'Opus 4.6 (1M)',   modelApiId: 'claude-opus-4-6[1m]',         contextWindow: 1_000_000, betas: [], family: 'opus' },
   { id: 'opus-4-6',      label: 'Opus 4.6',        modelApiId: 'claude-opus-4-6',             contextWindow:   200_000, betas: [], family: 'opus' },
   { id: 'opus-4-5',      label: 'Opus 4.5',        modelApiId: 'claude-opus-4-5-20251101',    contextWindow:   200_000, betas: [], family: 'opus' },
+  { id: 'sonnet-5-6',    label: 'Sonnet 5.6',      modelApiId: 'claude-sonnet-5-6',           contextWindow: 1_000_000, betas: [], family: 'sonnet' },
   { id: 'sonnet-5-5',    label: 'Sonnet 5.5',      modelApiId: 'claude-sonnet-5-5',           contextWindow: 1_000_000, betas: [], family: 'sonnet' },
   { id: 'sonnet-5-1m',   label: 'Sonnet 5 (1M)',   modelApiId: 'claude-sonnet-5[1m]',         contextWindow: 1_000_000, betas: [], family: 'sonnet' },
   { id: 'sonnet-5',      label: 'Sonnet 5',        modelApiId: 'claude-sonnet-5',             contextWindow:   200_000, betas: [], family: 'sonnet' },
