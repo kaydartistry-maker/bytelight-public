@@ -1354,6 +1354,33 @@ export async function openartCall(
   return text;
 }
 
+/**
+ * The wait step of a paid OpenArt run. By the time it is called the credits
+ * are spent, so a network blip, a 5xx or a token refresh that fails here must
+ * not fail the job: the wait only reads, so asking again can never start a
+ * second run. Up to `maxErrors` failures in a row are retried with a short
+ * back-off; after that the error names the run, so the finished file can be
+ * found in the OpenArt library instead of paid for again.
+ */
+export async function openartWaitCall(
+  call: (name: string, args: Record<string, unknown>) => Promise<string>,
+  sleep: (ms: number) => Promise<void>,
+  historyId: string,
+  maxErrors = 3,
+): Promise<string> {
+  for (let errors = 0; ; errors++) {
+    try {
+      return await call('openart_creation_wait', { historyId, timeoutSeconds: 90 });
+    } catch (err) {
+      if (errors >= maxErrors) {
+        const why = err instanceof Error ? err.message : String(err);
+        throw new ImageGenError(`${why} OpenArt already started this run (${historyId}), so it may still finish in your OpenArt library. Check there before running it again.`);
+      }
+      await sleep(2_000 * (errors + 1));
+    }
+  }
+}
+
 /** Tool replies mix a JSON payload with prose instructions; dig the JSON out. */
 export function parseFirstJson(text: string): Record<string, unknown> | null {
   try { return JSON.parse(text); } catch { /* fall through to per-line */ }
@@ -1601,9 +1628,9 @@ async function generateViaOpenArt(input: GenerateInput): Promise<GenerateResult>
   let done: WaitStatus | null = null;
   let blanks = 0;
   while (Date.now() - start < timeoutMs) {
-    const w = parseFirstJson(await openartCall('openart_creation_wait', {
-      historyId: gen.historyId, timeoutSeconds: 90,
-    })) as WaitStatus | null;
+    const w = parseFirstJson(await openartWaitCall(
+      openartCall, (ms) => new Promise((r) => setTimeout(r, ms)), gen.historyId,
+    )) as WaitStatus | null;
     if (!w) {
       if (++blanks >= 3) throw new ImageGenError('OpenArt stopped returning parseable status.');
       continue;
@@ -1614,7 +1641,7 @@ async function generateViaOpenArt(input: GenerateInput): Promise<GenerateResult>
       throw new ImageGenError(`OpenArt generation ${w.status.toLowerCase()}: ${w.error || 'no reason given'}`);
     }
   }
-  if (!done) throw new ImageGenError(`OpenArt generation timed out (${Math.round(timeoutMs / 60000)} min).`);
+  if (!done) throw new ImageGenError(`OpenArt generation timed out (${Math.round(timeoutMs / 60000)} min). It may still finish in your OpenArt library (run ${gen.historyId}), so check there before running it again.`);
   const url = done.resources?.[0]?.url;
   if (!url) throw new ImageGenError('OpenArt finished but returned no resource URL.');
 

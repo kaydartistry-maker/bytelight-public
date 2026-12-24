@@ -8,6 +8,7 @@ import {
   parseSoundSetup,
   priceOpenArtSound,
   resourceKind,
+  runOpenArtAudioTool,
   setSoundDeps,
   soundLabel,
 } from './studio-sound.js';
@@ -196,5 +197,41 @@ describe('ElevenLabs Music setups', () => {
     assert.equal(song.prompt?.length, 3000);
     assert.deepEqual([song.variants, song.lyrics, song.plan?.sections[0].lines], [undefined, undefined, ['hey']]);
     assert.equal((parseSoundSetup({ room: 'song', prompt: long }) as SoundSetup).prompt?.length, 1800);
+  });
+});
+
+describe('runOpenArtAudioTool: the wait after OpenArt has started (and charged for) a run', () => {
+  it('rides out a blip on the wait and never starts the run twice', async () => {
+    const calls: string[] = [];
+    let waits = 0;
+    setSoundDeps({
+      sleep: async () => {},
+      call: async (name) => {
+        calls.push(name);
+        if (name === 'openart_run_audio_tool') return JSON.stringify({ historyId: 'h-blip', status: 'PENDING' });
+        waits++;
+        if (waits === 1) throw new Error('OpenArt MCP openart_creation_wait: HTTP 502.');
+        return JSON.stringify({ status: 'COMPLETED', resources: [{ url: 'https://cdn/take.wav' }] });
+      },
+    });
+    const resources = await runOpenArtAudioTool('text-to-sfx', { prompt: 'rain' });
+    assert.equal(resources.length, 1);
+    assert.equal(calls.filter((n) => n === 'openart_run_audio_tool').length, 1);
+    assert.equal(calls.filter((n) => n === 'openart_creation_wait').length, 2);
+  });
+
+  it('after four failed waits in a row, the error names the run so it can be found instead of paid for again', async () => {
+    const calls: string[] = [];
+    setSoundDeps({
+      sleep: async () => {},
+      call: async (name) => {
+        calls.push(name);
+        if (name === 'openart_run_audio_tool') return JSON.stringify({ historyId: 'h-lost', status: 'PENDING' });
+        throw new Error('fetch failed');
+      },
+    });
+    await assert.rejects(runOpenArtAudioTool('text-to-sfx', { prompt: 'rain' }), /h-lost.*OpenArt library/);
+    assert.equal(calls.filter((n) => n === 'openart_run_audio_tool').length, 1);
+    assert.equal(calls.filter((n) => n === 'openart_creation_wait').length, 4);
   });
 });

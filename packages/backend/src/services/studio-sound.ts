@@ -22,6 +22,7 @@ import {
   getGalleryMeta,
   newGalleryName,
   openartCall,
+  openartWaitCall,
   parseFirstJson,
   recordGalleryMeta,
   startStudioJob,
@@ -347,9 +348,7 @@ export async function runOpenArtAudioTool(
   }
   let blanks = 0;
   while (Date.now() - start < timeoutMs) {
-    const w = parseFirstJson(await deps.call('openart_creation_wait', {
-      historyId: run.historyId, timeoutSeconds: 90,
-    })) as WaitStatus | null;
+    const w = parseFirstJson(await openartWaitCall(deps.call, deps.sleep, run.historyId)) as WaitStatus | null;
     if (!w) {
       if (++blanks >= 3) throw new ImageGenError('OpenArt stopped returning parseable status.');
       await deps.sleep(2_000);
@@ -368,7 +367,7 @@ export async function runOpenArtAudioTool(
       throw new ImageGenError(`OpenArt ${tool} ${w.status.toLowerCase()}: ${w.error || 'no reason given'}`);
     }
   }
-  throw new ImageGenError(`OpenArt ${tool} timed out (${Math.round(timeoutMs / 60000)} min).`);
+  throw new ImageGenError(`OpenArt ${tool} timed out (${Math.round(timeoutMs / 60000)} min). It may still finish in your OpenArt library (run ${run.historyId}), so check there before running it again.`);
 }
 
 /** Download one OpenArt file into the gallery and file its card. */
