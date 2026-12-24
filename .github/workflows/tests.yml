@@ -1,0 +1,68 @@
+# Advisory tests: type check and every workspace's tests, on pull requests and
+# from the Actions tab (Tests → Run workflow). It reports and never blocks a
+# merge; nothing is required in branch protection.
+#
+# A run is red only when something NEW fails: a test not listed in
+# .github/known-failing-tests.txt, a type check that fails, or a suite that
+# stops without finishing. Known failures show on the run page but stay green.
+#
+# Safe by construction: a fresh runner with an empty data folder, no secrets or
+# variables read, no database but the throwaway ones the tests make, and no
+# provider keys, so nothing can call a paid service. About 10 minutes a run.
+name: Tests
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # onnxruntime-node's install otherwise tries to download its GPU build.
+      ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Type check
+        id: check
+        continue-on-error: true
+        run: npm run check
+
+      - name: Tests
+        run: |
+          set +e   # a failing suite is recorded, not a stop
+          for w in shared backend phone; do
+            (cd "packages/$w" && npm test) > "test-$w.log" 2>&1
+            echo $? > "test-$w.exit"
+            tail -n 12 "test-$w.log"
+          done
+
+      - name: Compare with known failures
+        env:
+          CHECK_OUTCOME: ${{ steps.check.outcome }}
+        run: node scripts/ci-test-report.mjs shared backend phone
+
+      - name: Keep the test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs
+          path: test-*.log
+          retention-days: 7

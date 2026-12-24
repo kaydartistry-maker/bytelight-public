@@ -1,0 +1,5 @@
+# Tests that already fail on main. The advisory test run on GitHub reports
+# these as known, and only a failure that is NOT listed here turns the run red.
+# When one is fixed, delete its line. None are recorded for this edition yet:
+# after a first run, list any that fail on a clean main here.
+# Format: <workspace>: <top-level test name>
