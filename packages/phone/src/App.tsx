@@ -83,6 +83,7 @@ import {
   addReaction,
   removeReaction,
   toPhoneMessage,
+  markSeen,
   fetchWholeThread,
   stopGeneration,
   syncEmojis,
@@ -465,9 +466,12 @@ export default function App() {
 
   const messages = useMemo<Message[]>(
     () =>
-      ksMessages
-        .filter((m) => !m.deleted_at && !(m.role === 'companion' && m.content === '[No response]'))
-        .map(toPhoneMessage),
+      // Two checks under her message only once we have answered after it.
+      markSeen(
+        ksMessages
+          .filter((m) => !m.deleted_at && !(m.role === 'companion' && m.content === '[No response]'))
+          .map(toPhoneMessage),
+      ),
     [ksMessages],
   );
 

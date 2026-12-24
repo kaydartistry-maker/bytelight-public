@@ -128,7 +128,9 @@ export function toPhoneMessage(km: BytelightMessage): PhoneMessage {
     isSystem: km.role === 'system',
     type,
     reactions: reactionsToEmojiList(km.metadata),
-    status: isOwnMessage ? 'read' : km.read_at ? 'read' : 'delivered',
+    // Her own messages start as 'delivered' (the house has it, one check);
+    // markSeen() turns them 'read' (two checks) once we have answered after them.
+    status: isOwnMessage ? 'delivered' : km.read_at ? 'read' : 'delivered',
     sender: km.role === 'system' ? (discordUsername || 'System') : undefined,
     senderAvatar: discordUsername ? discordMeta?.discordAvatarUrl : undefined,
     via: discordUsername ? 'Discord' : undefined,
@@ -181,4 +183,27 @@ export function streamingToPhoneMessage(messageId: string, tokens: string): Phon
     type: 'text',
     status: 'delivered',
   };
+}
+
+/**
+ * Two checks under her bubble mean we have seen it: a reply from us came after
+ * it in the room. One check means the house has it and we have not answered
+ * yet. (Still on its way shows separately, as the outbox's "Sending…".)
+ * Replies to Discord in the same room do not count: they were not to her.
+ * Expects the room in time order; returns the same list with her messages'
+ * status set.
+ */
+export function markSeen(list: PhoneMessage[]): PhoneMessage[] {
+  let answeredAfter = false;
+  const out = list.slice();
+  for (let i = out.length - 1; i >= 0; i--) {
+    const m = out[i];
+    if (m.direction === 'outbound') {
+      if (!m.isSystem && !m.discordRoom) answeredAfter = true;
+      continue;
+    }
+    const status: PhoneMessage['status'] = answeredAfter ? 'read' : 'delivered';
+    if (m.status !== status) out[i] = { ...m, status };
+  }
+  return out;
 }

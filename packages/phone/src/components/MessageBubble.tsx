@@ -1497,7 +1497,7 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
           )}
           {isUser && (
             <span className="flex items-center">
-              {message.status === 'read' || message.read === 1 ? (
+              {message.status === 'read' ? (
                 <CheckCheck size={12} style={{ color: colors.accent }} />
               ) : (
                 <Check size={12} />
