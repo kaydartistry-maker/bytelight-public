@@ -195,6 +195,15 @@ export function deleteThread(threadId: string): string[] {
     } catch { /* skip unparseable */ }
   }
 
+  // Read-aloud audio cached for this thread's messages goes with it. Its
+  // rows declare ON DELETE CASCADE, but this house never turns foreign keys
+  // on, so nothing removed them and the files stayed "in use" for Files ->
+  // Clean orphans forever.
+  const ttsFiles = db.prepare(
+    'SELECT file_id FROM message_tts WHERE message_id IN (SELECT id FROM messages WHERE thread_id = ?)',
+  ).all(threadId) as Array<{ file_id: string }>;
+  for (const row of ttsFiles) if (row.file_id) fileIds.push(row.file_id);
+
   // Cascading delete in a transaction
   const deleteAll = db.transaction(() => {
     db.prepare('DELETE FROM triggers WHERE thread_id = ?').run(threadId);
@@ -205,6 +214,13 @@ export function deleteThread(threadId: string): string[] {
     db.prepare('DELETE FROM session_history WHERE thread_id = ?').run(threadId);
     db.prepare('DELETE FROM message_embeddings WHERE message_id IN (SELECT id FROM messages WHERE thread_id = ?)').run(threadId);
     db.prepare('DELETE FROM starred_messages WHERE message_id IN (SELECT id FROM messages WHERE thread_id = ?)').run(threadId);
+    // The rows the schema says cascade (foreign keys are off, so by hand),
+    // plus any turn lease left for a cut-off turn in this thread.
+    db.prepare('DELETE FROM message_tts WHERE message_id IN (SELECT id FROM messages WHERE thread_id = ?)').run(threadId);
+    db.prepare('DELETE FROM thread_companions WHERE thread_id = ?').run(threadId);
+    db.prepare('DELETE FROM thread_provider_sessions WHERE thread_id = ?').run(threadId);
+    db.prepare("DELETE FROM companion_settings WHERE scope = 'thread' AND thread_id = ?").run(threadId);
+    db.prepare('DELETE FROM turn_leases WHERE thread_id = ?').run(threadId);
     db.prepare('DELETE FROM messages WHERE thread_id = ?').run(threadId);
     db.prepare('DELETE FROM threads WHERE id = ?').run(threadId);
   });
