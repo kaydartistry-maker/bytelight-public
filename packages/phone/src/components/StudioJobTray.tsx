@@ -3,6 +3,7 @@ import { useEffect, useState, useRef } from 'react';
 import { Loader2, Paintbrush, X } from 'lucide-react';
 import { apiFetch } from '../bytelight';
 import { cn } from '../lib/utils';
+import { trayPollDelay } from '../lib/tray-poll';
 
 type StudioJob = {
   id: string;
@@ -68,7 +69,10 @@ export function StudioJobTray({ onOpen, inStudio = false }: { onOpen: () => void
   useEffect(() => {
     let alive = true;
     let timer: number | undefined;
+    let polling = false;
     const poll = async () => {
+      polling = true;
+      timer = undefined;
       try {
         const response = await apiFetch('/api/studio/jobs');
         if (!response.ok || !alive) return;
@@ -118,10 +122,24 @@ export function StudioJobTray({ onOpen, inStudio = false }: { onOpen: () => void
         prevStatusRef.current = newJob?.status ?? null;
         setJob(newJob);
       } catch { /* Studio is optional; a quiet tray is preferable to a toast storm. */ }
-      finally { if (alive) timer = window.setTimeout(poll, 2000); }
+      finally {
+        polling = false;
+        // While the app is off screen the tray isn't seen, so it stops
+        // asking; it asks at once when the app comes back (below).
+        const delay = trayPollDelay(document.hidden);
+        if (alive && delay !== null) timer = window.setTimeout(poll, delay);
+      }
     };
+    const onVisible = () => {
+      if (alive && !document.hidden && !polling && timer === undefined) void poll();
+    };
+    document.addEventListener('visibilitychange', onVisible);
     void poll();
-    return () => { alive = false; if (timer) window.clearTimeout(timer); };
+    return () => {
+      alive = false;
+      if (timer) window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, []);
 
   useEffect(() => {
