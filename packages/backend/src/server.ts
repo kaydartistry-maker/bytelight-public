@@ -11,7 +11,7 @@ import { createServer } from 'http';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { existsSync, mkdirSync } from 'fs';
-import { loadConfig, getBytelightConfig, PROJECT_ROOT } from './config.js';
+import { loadConfig, getBytelightConfig, PROJECT_ROOT, DATA_ROOT } from './config.js';
 import { initDb, deleteExpiredSessions, sweepStalePendingImages } from './services/db.js';
 import { seedDefaultBlocks, ensureCompanionBlocks, ensureHumanBlock } from './services/memory-blocks.js';
 import { getSecret, sealPlainSecrets } from './services/secrets.js';
@@ -308,12 +308,12 @@ if (config.command_center.enabled) {
 app.use('/mcp/belt', mcpBeltRouter);
 
 // Serve sticker files
-const stickersDir = join(PROJECT_ROOT, 'data', 'stickers');
+const stickersDir = join(DATA_ROOT, 'stickers');
 mkdirSync(stickersDir, { recursive: true });
 app.use('/stickers', express.static(stickersDir, { maxAge: '1d', fallthrough: true }));
 
 // Serve custom emoji files (ported from full-sweep)
-const emojisDir = join(PROJECT_ROOT, 'data', 'emojis');
+const emojisDir = join(DATA_ROOT, 'emojis');
 mkdirSync(emojisDir, { recursive: true });
 app.use('/emojis', express.static(emojisDir, { maxAge: '1d', fallthrough: true }));
 

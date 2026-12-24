@@ -3,7 +3,7 @@
 import crypto from 'crypto';
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
-import { getBytelightConfig, PROJECT_ROOT } from '../../config.js';
+import { getBytelightConfig, DATA_ROOT } from '../../config.js';
 import { getDb } from './state.js';
 import { createThread, getThread, requireThreadRoster } from './threads.js';
 import { createMessage, getMessages } from './messages.js';
@@ -63,7 +63,7 @@ export function fleetFromOverride(raw: unknown, base: ShipSpec[] = DEFAULT_BATTL
 }
 
 function loadFleet(): ShipSpec[] {
-  const path = join(PROJECT_ROOT, 'data/fleet.json');
+  const path = join(DATA_ROOT, 'fleet.json');
   if (!existsSync(path)) return DEFAULT_BATTLESHIP_FLEET;
   try {
     return fleetFromOverride(JSON.parse(readFileSync(path, 'utf-8')));

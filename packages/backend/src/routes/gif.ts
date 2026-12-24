@@ -10,13 +10,13 @@ import { mkdirSync, existsSync, readFileSync, readdirSync, renameSync, unlinkSyn
 import { randomUUID, createHash } from 'crypto';
 import multer from 'multer';
 import sharp from 'sharp';
-import { getBytelightConfig, PROJECT_ROOT } from '../config.js';
+import { getBytelightConfig, PROJECT_ROOT, DATA_ROOT } from '../config.js';
 import { copyToGallery } from '../services/image-gen.js';
 import { isPlainName, escapeDrawtextValue, drawtextTextFileOption, isDrawtextColor, isDrawtextSize } from '../services/gif-safety.js';
 
 const router = Router();
 // PORT ADAPTATION: npm workspaces run this backend below the repo root, so anchor shared data/tools to PROJECT_ROOT.
-const DATA_DIR = join(PROJECT_ROOT, 'data');
+const DATA_DIR = DATA_ROOT;
 const TOOLS_DIR = join(PROJECT_ROOT, 'tools');
 const GIF_WORK_DIR = join(DATA_DIR, 'gif-work');
 const UPLOAD_DIR = join(GIF_WORK_DIR, 'uploads');

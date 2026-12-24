@@ -2,23 +2,17 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mkdtempSync } from 'node:fs';
 
 const root = mkdtempSync(join(tmpdir(), 'letters-test-'));
-process.env.RESONANT_HOME = root;
-const projectData = join(process.cwd(), '..', '..', 'data');
-const mirrorDir = join(root, 'letters');
-let madeProjectData = false;
-
-if (!existsSync(projectData)) {
-  mkdirSync(projectData, { recursive: true });
-  madeProjectData = true;
-}
+// Under the test runner the house's data folder is a temp folder of its own,
+// so the letters mirror is written there and never into the live data/.
+const { DATA_ROOT } = await import('../../config.js');
+const mirrorDir = join(DATA_ROOT, 'letters');
 mkdirSync(mirrorDir, { recursive: true });
-symlinkSync(mirrorDir, join(projectData, 'letters'), 'dir');
 
 // Place seals ask the house for today's date, so the house needs its settings.
 const { loadConfig } = await import('../../config.js');
@@ -29,8 +23,6 @@ const letters = await import('./letters.js');
 before(() => initDb(join(root, 'test.db')));
 after(() => {
   getDb().close();
-  rmSync(join(projectData, 'letters'), { force: true });
-  if (madeProjectData) rmSync(projectData, { recursive: true, force: true });
   rmSync(root, { recursive: true, force: true });
 });
 

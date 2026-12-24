@@ -5,14 +5,13 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-// The job engine persists to data/studio-image-jobs.json under PROJECT_ROOT
-// and restores it at module load — so the fixture file must be staged before
-// the import, and any real jobs file is preserved and put back afterwards.
-const { PROJECT_ROOT } = await import('../config.js');
-const DATA_DIR = join(PROJECT_ROOT, 'data');
+// The job engine persists to studio-image-jobs.json in the data folder and
+// restores it at module load — so the fixture file must be staged before the
+// import. Under the test runner the data folder is a temp folder of its own.
+const { DATA_ROOT } = await import('../config.js');
+const DATA_DIR = DATA_ROOT;
 const JOBS_FILE = join(DATA_DIR, 'studio-image-jobs.json');
 mkdirSync(DATA_DIR, { recursive: true });
-const realJobsFile = existsSync(JOBS_FILE) ? readFileSync(JOBS_FILE, 'utf8') : null;
 
 const now = Date.now();
 const hours = (n: number) => n * 60 * 60 * 1000;
@@ -32,8 +31,6 @@ initDb(join(tmpRoot, 'test.db'));
 const { getJobStatus, getImageGenSettings, listImageJobs, pruneFinishedJobs, startGenerateJob } = await import('./image-gen.js');
 
 after(() => {
-  if (realJobsFile === null) rmSync(JOBS_FILE, { force: true });
-  else writeFileSync(JOBS_FILE, realJobsFile);
   rmSync(tmpRoot, { recursive: true, force: true });
 });
 

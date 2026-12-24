@@ -1,5 +1,6 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
-import { readFileSync, writeFileSync, existsSync } from 'fs';
+import { readFileSync, writeFileSync, existsSync, mkdtempSync, rmSync } from 'fs';
+import { tmpdir } from 'os';
 import { join, resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import yaml from 'js-yaml';
@@ -10,6 +11,27 @@ import type { ThinkingEffort } from '@bytelight/shared';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 export const PROJECT_ROOT = resolve(__dirname, '..', '..', '..');
+
+/**
+ * Where the house keeps its files (pictures, stickers, lanes, gallery index…).
+ *
+ * - Under the node test runner (`NODE_TEST_CONTEXT` is set in every test
+ *   process): a fresh temp folder, removed on exit. A test run in the live
+ *   checkout used to write pictures, the gallery index and lane notes into the
+ *   real data/ folder.
+ * - Otherwise: `<repo>/data`, as always. (No setting moves it: the lanes'
+ *   hooks find the repo as three folders above data/heartbeat/<lane>.)
+ */
+export function resolveDataRoot(env: NodeJS.ProcessEnv = process.env, projectRoot: string = PROJECT_ROOT): string {
+  if (env.NODE_TEST_CONTEXT) {
+    const dir = mkdtempSync(join(tmpdir(), 'bytelight-test-data-'));
+    process.once('exit', () => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ } });
+    return dir;
+  }
+  return join(projectRoot, 'data');
+}
+export const DATA_ROOT = resolveDataRoot();
+const DEFAULTS_DB_PATH = './data/bytelight.db';
 
 export interface BytelightConfig {
   identity: {
@@ -178,7 +200,7 @@ const DEFAULTS: BytelightConfig = {
     port: 3002,
     host: '127.0.0.1',
     internal_port: 3012,
-    db_path: './data/bytelight.db',
+    db_path: DEFAULTS_DB_PATH,
   },
   auth: {
     password: '',
@@ -352,7 +374,11 @@ export function loadConfig(configPath?: string): BytelightConfig {
 
   // Resolve relative paths against the project root (not cwd)
   const resolveFromRoot = (p: string) => resolve(PROJECT_ROOT, p);
-  merged.server.db_path = resolveFromRoot(merged.server.db_path);
+  // The stock path follows DATA_ROOT, so a test run's database and everything
+  // filed beside it (digests, theater, library…) stays in its temp folder.
+  merged.server.db_path = merged.server.db_path === DEFAULTS_DB_PATH
+    ? join(DATA_ROOT, 'bytelight.db')
+    : resolveFromRoot(merged.server.db_path);
   merged.agent.cwd = resolveFromRoot(merged.agent.cwd);
   merged.agent.claude_md_path = resolveFromRoot(merged.agent.claude_md_path);
   merged.agent.mcp_json_path = resolveFromRoot(merged.agent.mcp_json_path);

@@ -2,9 +2,9 @@
 import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync, statSync, unlinkSync } from 'fs';
 import { join, extname } from 'path';
 import crypto from 'crypto';
-import { PROJECT_ROOT } from '../config.js';
+import { DATA_ROOT } from '../config.js';
 
-const FILES_DIR = join(PROJECT_ROOT, 'data', 'files');
+const FILES_DIR = join(DATA_ROOT, 'files');
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 // A companion's window clip is a short video; only video gets the larger cap.
 const MAX_VIDEO_SIZE = 25 * 1024 * 1024; // 25MB

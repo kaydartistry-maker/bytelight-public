@@ -26,7 +26,7 @@ import {
 import { randomUUID } from 'crypto';
 import { homedir } from 'os';
 import { join } from 'path';
-import { PROJECT_ROOT } from '../../config.js';
+import { DATA_ROOT } from '../../config.js';
 import { getConfig } from '../db/config.js';
 import { atomicWrite } from './atomic-write.js';
 import { laneMcpArgs, provisionSessionDir } from './provision.js';
@@ -1007,7 +1007,7 @@ export class HeartbeatSession {
   constructor(key: string) {
     this.key = key;
     // Companion ids are slugs in byte-light, but stay safe for UUIDs/odd input
-    this.dir = join(PROJECT_ROOT, 'data', 'heartbeat', laneDirName(key));
+    this.dir = join(DATA_ROOT, 'heartbeat', laneDirName(key));
     // Before anything can launch. The launch this protects is the FIRST one
     // after a restart, so the bank has to already be in hand by then — hydrate
     // it here rather than lazily, or the gap simply moves a few lines later.

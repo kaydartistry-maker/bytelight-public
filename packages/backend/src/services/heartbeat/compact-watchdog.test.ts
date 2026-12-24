@@ -12,7 +12,7 @@ import { join } from 'node:path';
 // Read once at import, so they are set before the supervisor loads.
 process.env.HEARTBEAT_WATCHDOG_TIMEOUT = '1';
 process.env.HEARTBEAT_WATCHDOG_WORKING_TIMEOUT = '5';
-const { PROJECT_ROOT } = await import('../../config.js');
+const { DATA_ROOT } = await import('../../config.js');
 const { HeartbeatSession } = await import('./supervisor.js');
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -30,7 +30,7 @@ function lane(name: string) {
   const path = process.env.PATH;
   process.env.PATH = `${bin}:${path}`;
   const key = `compact-watchdog-${name}-${process.pid}`;
-  const dir = join(PROJECT_ROOT, 'data', 'heartbeat', key);
+  const dir = join(DATA_ROOT, 'heartbeat', key);
   const session = new HeartbeatSession(key);
   session.ensure('claude-test-model');
   const pid = (session as any).child.pid as number;

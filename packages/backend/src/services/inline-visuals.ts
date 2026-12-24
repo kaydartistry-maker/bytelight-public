@@ -308,7 +308,7 @@ export async function fetchGifBytes(url: string, fetchImpl: typeof fetch = fetch
 
 /** The house's own lookups: sticker packs and custom emoji on disk, GIF links from Giphy/Tenor. */
 export async function houseInlineVisualLookups(): Promise<InlineVisualLookups> {
-  const [{ PROJECT_ROOT }, { getStickerByRef }, { getEmojiByName }] = await Promise.all([
+  const [{ DATA_ROOT }, { getStickerByRef }, { getEmojiByName }] = await Promise.all([
     import('../config.js'),
     import('./stickers.js'),
     import('./db/emojis.js'),
@@ -316,11 +316,11 @@ export async function houseInlineVisualLookups(): Promise<InlineVisualLookups> {
   return {
     stickerPath: (packName, stickerName) => {
       const sticker = getStickerByRef(packName, stickerName);
-      return sticker ? join(PROJECT_ROOT, 'data', 'stickers', sticker.pack_id, sticker.filename) : null;
+      return sticker ? join(DATA_ROOT, 'stickers', sticker.pack_id, sticker.filename) : null;
     },
     emojiPath: (name) => {
       const emoji = getEmojiByName(name);
-      return emoji ? join(PROJECT_ROOT, 'data', 'emojis', emoji.filename) : null;
+      return emoji ? join(DATA_ROOT, 'emojis', emoji.filename) : null;
     },
     fetchGif: (url) => fetchGifBytes(url),
   };

@@ -1,9 +1,9 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'fs';
 import { join, resolve } from 'path';
-import { PROJECT_ROOT } from '../config.js';
+import { DATA_ROOT } from '../config.js';
 
-const STICKERS_ROOT = resolve(PROJECT_ROOT, 'data', 'stickers');
+const STICKERS_ROOT = resolve(DATA_ROOT, 'stickers');
 
 function assertInsideStickersRoot(filePath: string): void {
   if (!filePath.startsWith(STICKERS_ROOT)) {
@@ -24,7 +24,7 @@ export function sanitizeStickerFilename(name: string, mimeType: string): string 
 }
 
 export function ensureStickerPackDir(packId: string): string {
-  const packDir = resolve(PROJECT_ROOT, 'data', 'stickers', packId);
+  const packDir = resolve(DATA_ROOT, 'stickers', packId);
   mkdirSync(packDir, { recursive: true });
   return packDir;
 }
@@ -37,7 +37,7 @@ export function writeStickerFile(packId: string, filename: string, buffer: Buffe
 }
 
 export function deleteStickerPackFiles(packId: string): void {
-  const packDir = resolve(PROJECT_ROOT, 'data', 'stickers', packId);
+  const packDir = resolve(DATA_ROOT, 'stickers', packId);
   assertInsideStickersRoot(packDir);
   if (existsSync(packDir)) {
     rmSync(packDir, { recursive: true, force: true });
@@ -45,7 +45,7 @@ export function deleteStickerPackFiles(packId: string): void {
 }
 
 export function deleteStickerFile(packId: string, filename: string): void {
-  const filePath = resolve(PROJECT_ROOT, 'data', 'stickers', packId, filename);
+  const filePath = resolve(DATA_ROOT, 'stickers', packId, filename);
   assertInsideStickersRoot(filePath);
   if (existsSync(filePath)) {
     rmSync(filePath);

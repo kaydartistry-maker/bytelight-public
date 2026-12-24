@@ -12,20 +12,21 @@
 
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PROJECT_ROOT } from '../../config.js';
-import { isHeartbeatLane } from '../compaction-log.js';
+import { isHeartbeatLane, lanesRoot } from '../compaction-log.js';
 import { getCarriedBlocks } from '../memory-blocks.js';
 import {
   BASELINE_FILE, LIVE_WALLS_FILE, driftAgainstBaseline, driftFitsInline, liveWallsText, renderDrift,
 } from './block-drift.js';
 
-export function staleBlockText(lane: unknown, projectRoot: string = PROJECT_ROOT): string {
+/** `projectRoot` is a test seam (a folder holding data/heartbeat); the house
+ *  itself reads its own lanes folder. */
+export function staleBlockText(lane: unknown, projectRoot?: string): string {
   try {
     if (!isHeartbeatLane(lane, projectRoot)) return '';
     // NOT the lane's CLAUDE.md: the backend regenerates that, so it follows
     // the live blocks and can never disagree with them. The baseline is the
     // hash file the supervisor writes at launch.
-    const io = join(projectRoot, 'data', 'heartbeat', lane, 'io');
+    const io = join(projectRoot === undefined ? lanesRoot() : join(projectRoot, 'data', 'heartbeat'), lane, 'io');
     const path = join(io, BASELINE_FILE);
     if (!existsSync(path)) return '';
     const baseline = JSON.parse(readFileSync(path, 'utf8')) as Record<string, string>;

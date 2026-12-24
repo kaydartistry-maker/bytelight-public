@@ -11,7 +11,7 @@
 import { closeSync, existsSync, openSync, readFileSync, readdirSync, readSync, statSync } from 'fs';
 import { homedir } from 'os';
 import { dirname, join, resolve } from 'path';
-import { PROJECT_ROOT } from '../config.js';
+import { DATA_ROOT } from '../config.js';
 import { laneDirName } from './heartbeat/lane-dir.js';
 import { HOUSE_MCP_FILENAME, NEURALIS_MCP_FILENAME, HOUSE_KIT_MCP_NAME } from './heartbeat/provision.js';
 import { latestTranscriptFile } from './heartbeat/transcript-usage.js';
@@ -51,7 +51,7 @@ export const diskReader: FileReader = {
 
 /** The folder a warm Claude lane runs in (its cwd), same rule as the supervisor. */
 export function warmLaneDir(key: string): string {
-  return join(PROJECT_ROOT, 'data', 'heartbeat', laneDirName(key));
+  return join(DATA_ROOT, 'heartbeat', laneDirName(key));
 }
 
 // ---------------------------------------------------------------------------

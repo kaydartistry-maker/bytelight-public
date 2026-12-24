@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { initDb } from '../db/init.js';
 import { getAllBlocks, initMemoryBlocks, setBlock } from '../memory-blocks.js';
-import { PROJECT_ROOT } from '../../config.js';
+import { DATA_ROOT } from '../../config.js';
 import { BASELINE_FILE, DRIFT_TEXT_BUDGET, LIVE_WALLS_FILE, baselineFrom } from './block-drift.js';
 import { provisionSessionDir } from './provision.js';
 import { staleBlockText } from './stale-walls.js';
@@ -75,7 +75,7 @@ test('a real launch writes the baseline from the live blocks, and leaves it alon
   process.env.PATH = `${bin}:${realPath}`;
   const key = `stale-walls-test-${process.pid}`;
   const session = new HeartbeatSession(key);
-  const io = join(PROJECT_ROOT, 'data', 'heartbeat', key, 'io');
+  const io = join(DATA_ROOT, 'heartbeat', key, 'io');
   try {
     session.ensure('claude-test-model');
     const path = join(io, BASELINE_FILE);
@@ -84,17 +84,17 @@ test('a real launch writes the baseline from the live blocks, and leaves it alon
     assert.deepEqual(opened, baselineFrom(getAllBlocks()));
 
     setBlock('shared', 'wall', 'edited mid-room');
-    provisionSessionDir(join(PROJECT_ROOT, 'data', 'heartbeat', key));
+    provisionSessionDir(join(DATA_ROOT, 'heartbeat', key));
     assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), opened, 'the regenerated CLAUDE.md does not touch it');
     assert.match(staleBlockText(key), /edited mid-room/);
     // The session log opens on its own clock; let it land before the folder goes.
-    const log = join(PROJECT_ROOT, 'data', 'heartbeat', key, 'session.log');
+    const log = join(DATA_ROOT, 'heartbeat', key, 'session.log');
     while (!existsSync(log)) await new Promise((r) => setTimeout(r, 5));
   } finally {
     session.stop();
     process.env.PATH = realPath;
     rmSync(bin, { recursive: true, force: true });
-    rmSync(join(PROJECT_ROOT, 'data', 'heartbeat', key), { recursive: true, force: true });
+    rmSync(join(DATA_ROOT, 'heartbeat', key), { recursive: true, force: true });
   }
 });
 

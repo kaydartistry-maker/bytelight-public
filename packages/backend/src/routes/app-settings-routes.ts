@@ -3,7 +3,7 @@ import { Router, raw } from 'express';
 import { createHash } from 'crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from 'fs';
 import { join, resolve } from 'path';
-import { PROJECT_ROOT } from '../config.js';
+import { DATA_ROOT } from '../config.js';
 import { getConfig, setConfig } from '../services/db.js';
 
 // ============================================================================
@@ -46,7 +46,7 @@ const configStore: AppSettingsStore = {
 
 export function createAppSettingsRoutes(opts: { store?: AppSettingsStore; assetsDir?: string; now?: () => number } = {}): Router {
   const store = opts.store ?? configStore;
-  const assetsDir = opts.assetsDir ?? join(PROJECT_ROOT, 'data', 'app-assets');
+  const assetsDir = opts.assetsDir ?? join(DATA_ROOT, 'app-assets');
   const now = opts.now ?? Date.now;
   const router = Router();
 

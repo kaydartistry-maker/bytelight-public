@@ -27,7 +27,7 @@ import { join, extname, basename, dirname } from 'path';
 import { mageGenerate, resolveMageModel, MageError } from './mage.js';
 import { homedir } from 'os';
 import crypto from 'crypto';
-import { PROJECT_ROOT, getBytelightConfig } from '../config.js';
+import { DATA_ROOT, getBytelightConfig } from '../config.js';
 import { residents } from './residents.js';
 import { openartAuth as sharedOpenartAuth, OpenArtAuthError } from './openart-auth.js';
 import { getConfig, setConfig, getConfigBool, getConfigNumber, getDb, recordUsageEvent } from './db.js';
@@ -58,7 +58,7 @@ function defaultDrawers(): Array<{ slug: string; label: string }> {
   return drawers.filter((d) => d.slug);
 }
 
-const DATA_DIR = join(PROJECT_ROOT, 'data');
+const DATA_DIR = DATA_ROOT;
 export const REFS_DIR = join(DATA_DIR, 'image-refs');
 export const GALLERY_DIR = join(DATA_DIR, 'generated-images');
 export const STUDIO_UPLOADS_DIR = join(DATA_DIR, 'studio-one-off-refs');

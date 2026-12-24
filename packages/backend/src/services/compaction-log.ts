@@ -49,7 +49,7 @@ import { open, readdir, stat, type FileHandle } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
-import { PROJECT_ROOT } from '../config.js';
+import { DATA_ROOT } from '../config.js';
 import { projectKeyForDir } from './heartbeat/transcript-usage.js';
 
 export interface CompactionEvent {
@@ -74,7 +74,7 @@ export function transcriptRoot(): string {
 
 /** Where the lanes live. Overridable for the same reason. */
 export function lanesRoot(): string {
-  return process.env.BYTELIGHT_LANES_ROOT || join(PROJECT_ROOT, 'data', 'heartbeat');
+  return process.env.BYTELIGHT_LANES_ROOT || join(DATA_ROOT, 'heartbeat');
 }
 
 /** One rule for what a lane is. */
@@ -88,8 +88,8 @@ function isLaneFolder(root: string, lane: unknown): lane is string {
  * with an io folder in it. Claude Code keeps project folders for every session
  * on the box (the system tmp folder, terminal sessions); none of those are ours.
  */
-export function isHeartbeatLane(lane: unknown, projectRoot: string): lane is string {
-  return isLaneFolder(join(projectRoot, 'data', 'heartbeat'), lane);
+export function isHeartbeatLane(lane: unknown, projectRoot?: string): lane is string {
+  return isLaneFolder(projectRoot === undefined ? lanesRoot() : join(projectRoot, 'data', 'heartbeat'), lane);
 }
 
 /** Every lane folder in the house, by the same rule, in a fixed order. */

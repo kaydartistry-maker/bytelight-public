@@ -40,7 +40,7 @@ import type {
 import { extractLatestUserPrompt } from '../runtimes/latest-user-prompt.js';
 import { buildEmojiSightBlock } from './emoji-sight.js';
 import { getEmojiByName } from '../db/emojis.js';
-import { PROJECT_ROOT } from '../../config.js';
+import { DATA_ROOT } from '../../config.js';
 import { BUSY_FRESH_MS, laneTagFor } from './constants.js';
 import { laneDirName } from './lane-dir.js';
 import { thinNudgeForTurn } from './thin-nudge.js';
@@ -579,7 +579,7 @@ function persistOwed(key: string, state: LaneState, session: HeartbeatSession): 
  * watcher, so a reply landing before anyone speaks is still delivered (to the
  * thread it was asked in). Lanes with nothing owed stay lazy, as before.
  */
-export function resumeOwedHeartbeatLanes(root = join(PROJECT_ROOT, 'data', 'heartbeat')): string[] {
+export function resumeOwedHeartbeatLanes(root = join(DATA_ROOT, 'heartbeat')): string[] {
   if (!isHeartbeatEnabled()) return [];
   const resumed: string[] = [];
   let dirs: string[] = [];
@@ -1802,7 +1802,7 @@ export class InteractiveCliRuntime implements AgentRuntime {
     const recallChars = whisperBlock.length + unfiledBlock.length;
 
     // Her custom emojis arrive as shortcode text; name the file so we can look.
-    const emojiBlock = buildEmojiSightBlock(userContent, getEmojiByName, join(PROJECT_ROOT, 'data', 'emojis'));
+    const emojiBlock = buildEmojiSightBlock(userContent, getEmojiByName, join(DATA_ROOT, 'emojis'));
     // The turn's content around two swappable parts: the history re-prime and
     // the orientation. A line re-sent to a fresh room is rebuilt from the same
     // parts as a fresh turn (see the set-aside handling below).

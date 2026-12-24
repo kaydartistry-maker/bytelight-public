@@ -11,8 +11,8 @@ import { join } from 'node:path';
 process.env.GIF_SESSION_TTL_HOURS = '48';
 process.env.GIF_SESSION_MAX_MB = '64';
 
-const { PROJECT_ROOT } = await import('../config.js');
-const WORK_DIR = join(PROJECT_ROOT, 'data', 'gif-work');
+const { DATA_ROOT } = await import('../config.js');
+const WORK_DIR = join(DATA_ROOT, 'gif-work');
 const UPLOAD_DIR = join(WORK_DIR, 'uploads');
 const STALE = 'test-stale-session';
 const FRESH = 'test-fresh-session';

@@ -23,7 +23,7 @@ import { existsSync, readdirSync, statSync } from 'fs';
 import { homedir } from 'os';
 import { join, dirname } from 'path';
 import { MODEL_VARIANTS } from '@bytelight/shared';
-import { PROJECT_ROOT } from '../../config.js';
+import { PROJECT_ROOT, DATA_ROOT } from '../../config.js';
 import { laneDirName } from './lane-dir.js';
 
 /** Fallback window when the transcript doesn't identify the model. */
@@ -60,7 +60,7 @@ export function projectKeyForDir(dir: string): string {
  */
 export function latestTranscriptFile(sessionKey: string): { path: string; size: number; mtime: number } | null {
   const projectsDir = join(homedir(), '.claude', 'projects');
-  const sessionDir = join(PROJECT_ROOT, 'data', 'heartbeat', laneDirName(sessionKey));
+  const sessionDir = join(DATA_ROOT, 'heartbeat', laneDirName(sessionKey));
   const heartbeatProjectDir = join(projectsDir, projectKeyForDir(sessionDir));
   if (!existsSync(heartbeatProjectDir)) return null;
 

@@ -16,7 +16,8 @@
     "start": "npm run start --workspace=packages/backend",
     "check:prepare": "npm run build --workspace=packages/shared",
     "check": "npm run check:prepare && npm run check --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present",
+    "test": "npm run test:extras && npm run test --workspaces --if-present",
+    "test:extras": "node --test packages/phone/scripts/build-safe.test.mjs packages/theater-ear/tests/lib.test.mjs && node workers/spotify-mcp/test.mjs \"$(pwd)/workers/spotify-mcp/index.js\"",
     "dev:phone": "npm run dev --workspace=packages/phone"
   },
   "engines": {

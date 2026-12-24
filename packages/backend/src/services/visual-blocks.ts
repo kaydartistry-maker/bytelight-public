@@ -12,7 +12,7 @@ import { existsSync, readFileSync, statSync } from 'fs';
 import { extname, join } from 'path';
 import { getStickerByRef } from './stickers.js';
 import { STICKER_TOKEN, resolveStickerRef } from './sticker-ref.js';
-import { PROJECT_ROOT } from '../config.js';
+import { DATA_ROOT } from '../config.js';
 import type { NormalizedImage } from './runtimes/types.js';
 
 export type ImageBlock = {
@@ -72,7 +72,7 @@ export function stickerRefsToImageBlocks(text: string): ImageBlock[] {
     seen.add(full);
     const sticker = resolveStickerRef(match[1], getStickerByRef);
     if (!sticker) continue;
-    const path = join(PROJECT_ROOT, 'data', 'stickers', sticker.pack_id, sticker.filename);
+    const path = join(DATA_ROOT, 'stickers', sticker.pack_id, sticker.filename);
     const block = fileToImageBlock(path);
     if (block) out.push(block);
   }

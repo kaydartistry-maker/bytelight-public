@@ -10,7 +10,7 @@ import crypto from 'crypto';
 import { mkdirSync, writeFileSync, appendFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import { getDb } from './init.js';
-import { PROJECT_ROOT } from '../../config.js';
+import { DATA_ROOT } from '../../config.js';
 import { getPlace, visitCountSince, registerPlaceHook, type PlacePrompt } from './places.js';
 import { listCompanions } from './rooms.js';
 
@@ -22,7 +22,7 @@ export type LetterSeal = 'open' | 'date' | 'on_open' | 'place';
 const KINDS: LetterKind[] = ['vow', 'confession', 'letter', 'keepsake'];
 const SEALS: LetterSeal[] = ['open', 'date', 'on_open', 'place'];
 
-const LETTERS_DIR = join(PROJECT_ROOT, 'data', 'letters');
+const LETTERS_DIR = join(DATA_ROOT, 'letters');
 
 export interface Letter {
   id: string;

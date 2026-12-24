@@ -12,9 +12,9 @@ import { existsSync, mkdirSync, statSync } from 'fs';
 import { rename } from 'fs/promises';
 import { basename, extname, join, resolve } from 'path';
 import sharp from 'sharp';
-import { PROJECT_ROOT } from '../config.js';
+import { DATA_ROOT } from '../config.js';
 
-export const THUMBS_DIR = join(PROJECT_ROOT, 'data', 'thumbs');
+export const THUMBS_DIR = join(DATA_ROOT, 'thumbs');
 
 /** The only widths the phone asks for; anything else gets the original. */
 export const THUMB_WIDTHS = [256, 480, 768] as const;

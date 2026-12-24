@@ -60,7 +60,7 @@ import {
   type SpotifySkipDirection,
   type SpotifyTrack,
 } from '@bytelight/shared';
-import { getBytelightConfig, PROJECT_ROOT } from '../config.js';
+import { getBytelightConfig, DATA_ROOT } from '../config.js';
 import { atomicWrite } from './heartbeat/atomic-write.js';
 import { listMcpServers, type McpServerRow } from './db/mcp-servers.js';
 
@@ -764,7 +764,7 @@ export function defaultCoverFile(): string {
   try {
     return join(dirname(getBytelightConfig().server.db_path), 'spotify-covers.json');
   } catch {
-    return join(PROJECT_ROOT, 'data', 'spotify-covers.json');
+    return join(DATA_ROOT, 'spotify-covers.json');
   }
 }
 

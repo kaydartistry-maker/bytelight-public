@@ -8,7 +8,7 @@
 
 import { existsSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { PROJECT_ROOT } from '../../config.js';
+import { DATA_ROOT } from '../../config.js';
 import crypto from 'node:crypto';
 import { getDb } from './state.js';
 import {
@@ -371,7 +371,7 @@ export const LOOP_MAX_BYTES = 40 * 1024 * 1024;
 const LOOP_EXT: Record<LoopType, string> = { 'video/mp4': '.mp4', 'video/webm': '.webm', 'image/gif': '.gif', 'image/webp': '.webp' };
 
 /** Where loops live. A function so tests can point it somewhere temporary. */
-let loopsDir = join(PROJECT_ROOT, 'data', 'familiar-loops');
+let loopsDir = join(DATA_ROOT, 'familiar-loops');
 export function setFamiliarLoopsDir(dir: string): void { loopsDir = dir; }
 
 /** What the bytes say they are: an mp4 or webm clip, or a gif or webp picture. */

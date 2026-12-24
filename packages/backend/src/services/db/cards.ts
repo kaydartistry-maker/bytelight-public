@@ -13,7 +13,7 @@
 import crypto from 'crypto';
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
-import { PROJECT_ROOT } from '../../config.js';
+import { PROJECT_ROOT, DATA_ROOT } from '../../config.js';
 import { getDb } from './state.js';
 import { createThread, getThread, requireThreadRoster } from './threads.js';
 import { createMessage } from './messages.js';
@@ -22,7 +22,7 @@ import { createMessage } from './messages.js';
 import { listCompanions } from './rooms.js';
 import { getOwnerSlug, ownerDisplayName } from './owner-name.js';
 
-export const CARDS_DIR = join(PROJECT_ROOT, 'data/cards');
+export const CARDS_DIR = join(DATA_ROOT, 'cards');
 
 /**
  * A plain deck that ships WITH the code, drawn by tools/make-placeholder-cards.py.

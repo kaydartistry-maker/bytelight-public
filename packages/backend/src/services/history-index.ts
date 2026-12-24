@@ -19,10 +19,10 @@
 import Database from 'better-sqlite3';
 import { copyFileSync, existsSync, renameSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import { PROJECT_ROOT } from '../config.js';
+import { DATA_ROOT } from '../config.js';
 
 /** Where the house keeps the index. */
-export const HISTORY_INDEX_PATH = process.env.HISTORY_INDEX_PATH || join(PROJECT_ROOT, 'data', 'history-index.db');
+export const HISTORY_INDEX_PATH = process.env.HISTORY_INDEX_PATH || join(DATA_ROOT, 'history-index.db');
 
 /** About this long, cut where a reader would pause. */
 export const PIECE_TARGET = 950;

@@ -26,13 +26,13 @@ import multer from 'multer';
 import { mkdirSync } from 'node:fs';
 import { extname, isAbsolute, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { PROJECT_ROOT } from '../config.js';
+import { DATA_ROOT } from '../config.js';
 import { embed } from '../services/embeddings.js';
 import { HOUSE_VOICE, importStatus, previewExport, startImport } from '../services/history-import.js';
 import { openHistoryStore, type HistoryStore } from '../services/history-store.js';
 import { PIECE_BYTES, pieceState, startPieces, UploadError, writePiece } from '../services/history-upload.js';
 
-const UPLOAD_DIR = join(PROJECT_ROOT, 'data', 'uploads', 'history-import');
+const UPLOAD_DIR = join(DATA_ROOT, 'uploads', 'history-import');
 const UPLOAD_NAME = /^export-[a-f0-9]{16}\.(zip|json|af|csv)$/;
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024;
 const MONTH = /^\d{4}-\d{2}$/;

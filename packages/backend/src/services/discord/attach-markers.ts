@@ -19,10 +19,10 @@
 import { existsSync, readFileSync, readdirSync } from 'fs';
 import { extname, join } from 'path';
 import { AttachmentBuilder } from 'discord.js';
-import { PROJECT_ROOT } from '../../config.js';
+import { DATA_ROOT } from '../../config.js';
 import { isNameSidecar, NAME_SIDECAR_EXT, safeDisplayName } from '../file-names.js';
 
-export const DISCORD_FILES_DIR = join(PROJECT_ROOT, 'data/files');
+export const DISCORD_FILES_DIR = join(DATA_ROOT, 'files');
 export const ATTACH_MARKER_REGEX = /\[discord-attach:([a-f0-9-]+)\]/gi;
 
 /**

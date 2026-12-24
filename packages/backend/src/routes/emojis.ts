@@ -21,7 +21,7 @@ import {
   deleteEmojiPack,
   getPacksWithEmojis,
 } from '../services/db/emojis.js';
-import { PROJECT_ROOT } from '../config.js';
+import { DATA_ROOT } from '../config.js';
 
 const router = Router();
 
@@ -57,7 +57,7 @@ function uploadWithErrors(req: import('express').Request, res: import('express')
 // it sits beside data/stickers under PROJECT_ROOT, the same folder server.ts
 // serves at /emojis.
 function getEmojiDir(): string {
-  const dir = join(PROJECT_ROOT, 'data', 'emojis');
+  const dir = join(DATA_ROOT, 'emojis');
   if (!existsSync(dir)) {
     mkdirSync(dir, { recursive: true });
   }

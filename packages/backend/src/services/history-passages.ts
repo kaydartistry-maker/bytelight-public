@@ -12,10 +12,10 @@
 
 import Database from 'better-sqlite3';
 import { join } from 'node:path';
-import { PROJECT_ROOT } from '../config.js';
+import { DATA_ROOT } from '../config.js';
 import type { HistoryPage } from './history-index.js';
 
-export const HISTORY_PASSAGES_PATH = process.env.HISTORY_PASSAGES_PATH || join(PROJECT_ROOT, 'data', 'history-passages.db');
+export const HISTORY_PASSAGES_PATH = process.env.HISTORY_PASSAGES_PATH || join(DATA_ROOT, 'history-passages.db');
 
 /** One message on the way in. `id` and `prev` are the export's own ids. */
 export interface PassageIn {
