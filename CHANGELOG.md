@@ -6,6 +6,42 @@ byte-light is a fork of [Resonant](https://github.com/codependentai/resonant), t
 
 ---
 
+## 2026-12-23 (part three) — the Artifacts drawer grows up, Gemini and Mage in the Studio, messages that wait for signal
+
+Things you'll notice:
+
+- **The Artifacts drawer has a memory, a voice and a toolbox** (migration 082). A page your companions make can save and load its own data (`window.house.save/load`), send a line to chat after you say yes, and play your house audio. Pages can use icons, charts, Tailwind, three.js, d3, Tone.js sound and confetti, all kept in the house (stock them with `node tools/drawer-tools.mjs`). A page made in chat shows as a card you tap open. Companions get `artifact_guide`, `artifact_list`, `artifact_show`, `artifact_make` and `artifact_update`; nothing they hold deletes a page.
+- **On Set.** Improv gets its own room in the Library: a take is dealt as a call sheet (where, who, the twist and the props), your companions play it line for line, and "Cut!" ends it with a curtain call. The Library also folds away the shelves you aren't using.
+- **A sound on a companion's Window** (migration 083). In the Studio gallery, Use sound puts a sound on a companion's profile clip; tap the speaker on their card to hear it.
+- **An outbox.** A message sent with no signal waits on the phone, shows as pending, and goes out by itself when the connection comes back.
+- **Seen checks say what they mean.** One check: the house has your message. Two checks: a companion has answered after it.
+- **Your face has one home.** The avatar in Settings and the photo on your own contact card are the same picture now (your speaker profile), so they can't disagree.
+- **Rooms.** Home can't be archived until another room is made Home. Archiving or deleting a room moves its pending timers, armed triggers and watchers, and open promises to Home first, so nothing waiting is lost. Deleting the Treehouse gives you a fresh, empty one right away.
+- **Doubles & Dice rolls a real d20.** The die tumbles and lands on the number the house rolled (with a sound, and a small knock on the landing), and nothing spoils the result before it lands. The round timer buzzes at 0:00, or sends a notification when the dice screen is closed.
+- **Who your companions are, written once.** A shared turn now reads every companion card on the house's brain, on every engine. If you put the two marks `<!-- cards:start — written by the house from the companion cards; edit the cards in the app, not here -->` and `<!-- cards:end -->` in your root `CLAUDE.md`, the house writes the cards between them at boot and on every card save. Without the marks, nothing in your `CLAUDE.md` is touched.
+- **Opus 5.6 and Sonnet 5.6** are on the model shelf.
+- Long rows (Studio controls, Command Center) scroll inside their cards instead of running off the screen. Turning push off in the Android app really stops it.
+
+Studio:
+
+- **Gemini** (through the Antigravity CLI on your own machine) gets the current model ids, so the phone and the house agree, and it can now read the reference and setting pictures it's handed. Each house runs it under its own Antigravity sign-in. The terms as read on 2026-12-23 are in `docs/notes/antigravity-terms-2026-12-23.md`.
+- **Mage** is a new Studio engine. Each house adds its own Mage API key under Keys (it is only ever sent to api.mage.space); renders are paid in that account's Gems, and the picker shows the live model list, the price and the balance before you tap.
+- OpenArt's chat tools sign in with the same Codex pass the Studio uses. A double tap on Generate sends one paid run, not two. The Studio keeps watching its jobs after one failed check, a network blip while waiting on a paid OpenArt run no longer loses it, and a job keeps OpenArt's run id so a restart can say where to look. The OpenAI picture monthly budget now counts real spend and trips when it's reached.
+
+Reliability and speed:
+
+- One failing step in the house's 60-second tick can no longer crash the house.
+- Read-aloud, balance and voice-note calls stop waiting on a provider that hangs. A chat picture cut off by a restart no longer leaves a "generating" bubble forever. The login guess limiter is actually plugged in.
+- The phone opens on a startup script about a third the size: app screens load the first time you open them (and are fetched quietly in the background a few seconds after start). A reconnect reads only the messages it missed; loading older messages no longer redraws every bubble; a custom accent or text colour no longer rebuilds every bubble while a reply streams; the Studio job tray stops asking while the app is off screen. The thread list reads its previews in one query.
+- The memory monitor stops rewriting its 1 MB trace file every 15 seconds. Deleting a thread also clears its roster, sessions, leases and read-aloud audio.
+
+For builders:
+
+- **`npm run backup`** makes a backup that is safe on a running house (the databases copied online, plus the files and settings), and **`npm run backup:verify`** proves a backup restores. `docs/CLOUD-DEPLOYMENT.md` has the backup and a tested restore, step by step.
+- **Advisory tests on GitHub.** `.github/workflows/tests.yml` runs the type check and every workspace's tests on pull requests and from Actions → Tests → Run workflow. It never blocks a merge. Failures already on main go in `.github/known-failing-tests.txt` (empty in this edition; add any your first run shows).
+- **Tests never write into your `data/` folder.** Under the node test runner the house's data folder is a temp folder, removed on exit.
+- Migrations 082 and 083 are new; 080-081 stay reserved numbers in this edition.
+
 ## 2026-12-23 (part two) — the Android app builds from your own GitHub
 
 - **Phone APK button.** `.github/workflows/phone-apk.yml` is in: fork the house, set `PHONE_SERVER_URL` (and, if you like, a signing key and Firebase), then Actions → **Phone APK** → Run workflow, and install the APK from the run's artifacts. See `docs/ANDROID-APP.md`.
