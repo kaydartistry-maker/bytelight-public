@@ -103,7 +103,7 @@ import { searchVectors, getCacheStats, type SearchFilter } from '../services/vec
 import { getMemorySnapshot } from '../services/memory-profiler.js';
 import { saveFileInternal, saveFile, getFile } from '../services/files.js';
 import { buildImageReactPrompt } from '../services/image-react-prompt.js';
-import { generateImage, recordGalleryMeta, getImageGenSettings, chatGalleryMeta, type SpellLineage } from '../services/image-gen.js';
+import { IMAGE_GEN_ENGINE, generateImage, recordGalleryMeta, getImageGenSettings, chatGalleryMeta, type SpellLineage } from '../services/image-gen.js';
 import { lookLine, readSpell, saveSource, sourcePath, sourceExtFor, SpellbookError } from '../services/spellbook.js';
 import { ensureSpellbookReady, getSpell, insertSpell, listSpells, markCast, missingLookNote, resolveLook, surpriseSpell, type Spell, type SpellFilter } from '../services/spellbook-store.js';
 import { castSeats, parseCast, prepareCast } from '../services/spellbook-cast.js';
@@ -421,7 +421,7 @@ export function createInternalRoutes(): Router {
       try {
         const job = await prepare();
         const { prompt, subjects, size, extraRefs, styleRefs, caption } = job;
-        const result = await generateImage({ prompt, subjects, size, extraRefs, styleRefs });
+        const result = await generateImage({ prompt, subjects, size, extraRefs, styleRefs, recordSpend: false });
         const buffer = readFileSync(result.path);
         const fileMeta = saveFileInternal(buffer, result.filename);
         const now = new Date().toISOString();
@@ -474,6 +474,10 @@ export function createInternalRoutes(): Router {
             toolCalls: [{ name: 'generate_image', count: 1 }],
             costUsd: result.costUsd,
             durationMs: result.durationMs,
+            // Tagged so the monthly picture budget counts it (this row is the
+            // only one for a chat picture: generateImage was told not to add one).
+            provider: result.backend,
+            runtime: IMAGE_GEN_ENGINE,
           });
         } catch (e) {
           console.warn('[image-gen] usage record failed:', e instanceof Error ? e.message : e);

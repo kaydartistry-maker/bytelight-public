@@ -28,7 +28,7 @@ import { homedir } from 'os';
 import crypto from 'crypto';
 import { PROJECT_ROOT, getBytelightConfig } from '../config.js';
 import { residents } from './residents.js';
-import { getConfig, setConfig, getConfigBool, getConfigNumber, getDb } from './db.js';
+import { getConfig, setConfig, getConfigBool, getConfigNumber, getDb, recordUsageEvent } from './db.js';
 import { errMessage } from '../util/errors.js';
 import { MAX_STYLE_REFS, styleReferenceBlock, styleReferencePathBlock } from './style-reference.js';
 import { catalogModes, getOpenArtCatalog, pickOpenArtMode } from './openart-catalog.js';
@@ -659,6 +659,9 @@ export async function deleteGalleryItem(filename: string): Promise<boolean> {
 // ─── Generation ──────────────────────────────────────────────────────
 
 export interface GenerateInput {
+  /** False when the caller records its own usage row for this render (the
+   *  companion chat path), so an OpenAI picture is never counted twice. */
+  recordSpend?: boolean;
   /** Says what each attached picture is, in order, in place of the usual
    *  "keep the subject consistent" line (Face transplant, Smash & Mash). */
   refGuidance?: string;
@@ -1799,7 +1802,9 @@ export async function generateImage(input: GenerateInput): Promise<GenerateResul
   }
 
   if (effectiveBackend === 'openai') {
-    return generateViaOpenAi(input);
+    const result = await generateViaOpenAi(input);
+    if (input.recordSpend !== false) recordOpenAiImageSpend(result);
+    return result;
   }
   if (effectiveBackend === 'cloudflare') return generateViaCloudflare(input);
   if (effectiveBackend === 'antigravity') {
@@ -1832,6 +1837,38 @@ export function monthlyImageSpendUsd(): Promise<number> {
   return monthlySpendUsd();
 }
 
+/**
+ * One usage row per paid OpenAI picture, tagged runtime='image-gen' so the
+ * monthly budget can find it. (The old query asked for an `engine` column
+ * usage_events never had, and Studio never wrote a row at all, so the cap
+ * never tripped and Spent read $0.00.)
+ */
+export function recordOpenAiImageSpend(
+  result: Pick<GenerateResult, 'model' | 'costUsd' | 'durationMs'>,
+  where: { threadId?: string | null; messageId?: string | null } = {},
+): void {
+  if (!(result.costUsd > 0)) return;
+  try {
+    recordUsageEvent({
+      id: crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
+      threadId: where.threadId ?? null,
+      messageId: where.messageId ?? null,
+      mode: 'interactive',
+      model: result.model,
+      inputTokens: 0,
+      outputTokens: 0,
+      toolCalls: [{ name: 'generate_image', count: 1 }],
+      costUsd: result.costUsd,
+      durationMs: result.durationMs,
+      provider: 'openai',
+      runtime: IMAGE_GEN_ENGINE,
+    });
+  } catch (err) {
+    console.warn('[image-gen] could not record picture spend:', errMessage(err));
+  }
+}
+
 async function monthlySpendUsd(): Promise<number> {
   try {
     const monthStart = new Date();
@@ -1840,11 +1877,12 @@ async function monthlySpendUsd(): Promise<number> {
     const row = getDb()
       .prepare(
         `SELECT COALESCE(SUM(cost_usd), 0) AS spent FROM usage_events
-         WHERE engine = ? AND created_at >= ?`,
+         WHERE runtime = ? AND created_at >= ?`,
       )
       .get(IMAGE_GEN_ENGINE, monthStart.toISOString()) as { spent: number } | undefined;
     return row?.spent ?? 0;
-  } catch {
+  } catch (err) {
+    console.warn('[image-gen] could not read this month\'s picture spend:', errMessage(err));
     return 0;
   }
 }
