@@ -17,6 +17,7 @@ import { copyStudioText, filterGallery, galleryItemToImage, toggleFavorite } fro
 import type { GeneratedImage, RefDrawer, StudioFolder, ThemeMode } from './types';
 import { ZoomableImage } from '../ZoomableImage';
 import { VideoThumb } from './VideoThumb';
+import { UseSoundSheet } from './UseSoundSheet';
 
 interface StudioGalleryViewProps {
   /** Rendered as the first thing inside the scroller — Studio hands its nav
@@ -117,6 +118,7 @@ export function StudioGalleryView({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [viewing, setViewing] = useState<GeneratedImage | null>(null);
+  const [usingSound, setUsingSound] = useState<string | null>(null);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [showFolderCreator, setShowFolderCreator] = useState(false);
@@ -548,6 +550,17 @@ export function StudioGalleryView({
             <div className="flex gap-2 overflow-x-auto">
               <button type="button" onClick={() => onUsePrompt(viewing)} disabled={!viewing.prompt} className="shrink-0 rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-40" style={{ backgroundColor: colors.accent, color: ACCENT_TEXT_COLOR_BY_THEME[themeMode] }}>Use prompt</button>
               <button type="button" onClick={() => onReuseSetup(viewing)} disabled={!viewing.prompt} className="shrink-0 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold disabled:opacity-40">Reuse setup</button>
+              {viewing.mediaType === 'audio' && (
+                <button
+                  type="button"
+                  onClick={() => setUsingSound(viewing.id)}
+                  className="flex shrink-0 items-center gap-1 rounded-xl px-3 py-2 text-xs font-semibold"
+                  style={{ backgroundColor: colors.accent, color: ACCENT_TEXT_COLOR_BY_THEME[themeMode] }}
+                  title="Put this sound somewhere in the house"
+                >
+                  <Music2 className="h-3.5 w-3.5" /> Use sound
+                </button>
+              )}
               {onAddSound && viewing.mediaType === 'video' && (
                 <button
                   type="button"
@@ -589,6 +602,7 @@ export function StudioGalleryView({
               </select>
               <MoreHorizontal className="h-4 w-4 text-white/30" />
             </div>
+            {usingSound && <UseSoundSheet filename={usingSound} accent={colors.accent} onClose={() => setUsingSound(null)} />}
             <p className="text-[10px] uppercase tracking-wide text-white/45">
               {viewing.backend} · {viewing.model.split('/').pop()}
               {viewing.references?.length ? ` · ${viewing.references.map(labelFor).join(', ')}` : ''}

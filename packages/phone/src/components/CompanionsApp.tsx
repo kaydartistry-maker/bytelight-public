@@ -13,7 +13,7 @@ import { cn } from '../lib/utils';
 import { normalizeCompanionRow, normalizeCompanionRows } from '../lib/companion-row';
 import { loadProfiles } from '../bytelight/profiles';
 import { ModelPill } from './ModelPill';
-import { WINDOW_SLOTS, type WindowClipFields, type WindowClipKey } from '../lib/window-slot';
+import { WINDOW_SLOTS, WINDOW_SOUND_FOR, type WindowClipFields, type WindowClipKey } from '../lib/window-slot';
 
 interface CompanionsAppProps {
   onClose: () => void;
@@ -35,6 +35,12 @@ interface Companion {
   window_afternoon_url?: string | null;
   window_evening_url?: string | null;
   window_latenight_url?: string | null;
+  /** A sound for each clip (083), attached from the Studio (Use sound). */
+  window_sound_url?: string | null;
+  window_morning_sound_url?: string | null;
+  window_afternoon_sound_url?: string | null;
+  window_evening_sound_url?: string | null;
+  window_latenight_sound_url?: string | null;
   phone: string | null;
   bio: string | null;
   status: string | null;
@@ -493,6 +499,19 @@ export function CompanionsApp({
                             )}
                             <span className={cn('text-xs', colors.textMuted)}>{url ? slot.set : slot.unset}</span>
                           </div>
+                          {(c as WindowClipFields)[WINDOW_SOUND_FOR[slot.key]] && (
+                            <div className="flex flex-wrap items-center gap-2 mt-1.5">
+                              <span className={cn('text-xs', colors.textMain)}>♪ Its own sound</span>
+                              <audio src={(c as WindowClipFields)[WINDOW_SOUND_FOR[slot.key]] ?? undefined} controls preload="none" className="h-7 max-w-[11rem]" />
+                              <button
+                                type="button"
+                                onClick={() => updateCompanion(c.id, { [WINDOW_SOUND_FOR[slot.key]]: null })}
+                                className={cn('px-3 py-1.5 rounded-lg border text-xs transition-opacity hover:opacity-80', colors.panelBorder, colors.textMuted)}
+                              >
+                                Remove sound
+                              </button>
+                            </div>
+                          )}
                         </div>
                       );
                     })}

@@ -26,6 +26,7 @@ function companion(id: string, name: string): Companion {
   return {
     id, display_name: name, avatar: null, brain: 'test', model: null, sort_order: 0, created_at: '',
     bio: null, status: null, phone: null, emoji: null, color: null, window_url: null, window_morning_url: null, window_afternoon_url: null, window_evening_url: null, window_latenight_url: null,
+    window_sound_url: null, window_morning_sound_url: null, window_afternoon_sound_url: null, window_evening_sound_url: null, window_latenight_sound_url: null,
   };
 }
 

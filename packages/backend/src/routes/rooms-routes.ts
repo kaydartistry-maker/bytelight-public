@@ -60,8 +60,14 @@ const CARD_FIELDS: Record<keyof CompanionCardUpdate, number> = {
   window_afternoon_url: 80,
   window_evening_url: 80,
   window_latenight_url: 80,
+  // A sound for each clip (083), the same /api/files rule.
+  window_sound_url: 80,
+  window_morning_sound_url: 80,
+  window_afternoon_sound_url: 80,
+  window_evening_sound_url: 80,
+  window_latenight_sound_url: 80,
 };
-const WINDOW_KEYS = new Set(['window_url', 'window_morning_url', 'window_afternoon_url', 'window_evening_url', 'window_latenight_url']);
+const WINDOW_KEYS = new Set(['window_url', 'window_morning_url', 'window_afternoon_url', 'window_evening_url', 'window_latenight_url', 'window_sound_url', 'window_morning_sound_url', 'window_afternoon_sound_url', 'window_evening_sound_url', 'window_latenight_sound_url']);
 
 export function createRoomsRoutes(): Router {
   const router = Router();
@@ -119,7 +125,7 @@ export function createRoomsRoutes(): Router {
         (updates as Record<string, string | null>)[key] = trimmed || null;
       }
       if (Object.keys(updates).length === 0) {
-        res.status(400).json({ error: 'nothing to update (display_name, bio, status, phone, avatar, emoji, color, window_url, window_morning_url, window_afternoon_url, window_evening_url, window_latenight_url)' });
+        res.status(400).json({ error: 'nothing to update (display_name, bio, status, phone, avatar, emoji, color, window_url, window_morning_url, window_afternoon_url, window_evening_url, window_latenight_url, and a sound for each window)' });
         return;
       }
       const companion = updateCompanionCard(req.params.id, updates);

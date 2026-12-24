@@ -88,6 +88,19 @@ describe('companion card', () => {
     assert.equal(listCompanions().find((c) => c.id === 'companion-b')?.avatar, before.avatar);
   });
 
+  it('each window clip takes its own sound and clears it, leaving the clips alone (migration 083)', () => {
+    const clip = '/api/files/11111111-2222-4333-8444-555555555555';
+    updateCompanionCard('companion-a', { window_url: clip });
+    for (const key of ['window_sound_url', 'window_morning_sound_url', 'window_afternoon_sound_url', 'window_evening_sound_url', 'window_latenight_sound_url'] as const) {
+      const sound = '/api/files/aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+      const set = updateCompanionCard('companion-a', { [key]: sound });
+      assert.equal(set?.[key], sound);
+      assert.equal(set?.window_url, clip, 'the clip stays put');
+      assert.equal(updateCompanionCard('companion-a', { [key]: null })?.[key], null);
+    }
+    updateCompanionCard('companion-a', { window_url: null });
+  });
+
   it('an unknown companion is null, not a crash', () => {
     assert.equal(updateCompanionCard('nobody', { bio: 'x' }), null);
   });

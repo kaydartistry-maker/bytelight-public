@@ -12,9 +12,25 @@ export type WindowClipFields = {
   window_afternoon_url?: string | null;
   window_evening_url?: string | null;
   window_latenight_url?: string | null;
+  /** A sound for each clip (083). */
+  window_sound_url?: string | null;
+  window_morning_sound_url?: string | null;
+  window_afternoon_sound_url?: string | null;
+  window_evening_sound_url?: string | null;
+  window_latenight_sound_url?: string | null;
 };
 
-export type WindowClipKey = keyof WindowClipFields;
+export type WindowClipKey = 'window_url' | 'window_morning_url' | 'window_afternoon_url' | 'window_evening_url' | 'window_latenight_url';
+export type WindowSoundKey = 'window_sound_url' | 'window_morning_sound_url' | 'window_afternoon_sound_url' | 'window_evening_sound_url' | 'window_latenight_sound_url';
+
+/** Each clip column and the sound column that goes with it. */
+export const WINDOW_SOUND_FOR: Record<WindowClipKey, WindowSoundKey> = {
+  window_url: 'window_sound_url',
+  window_morning_url: 'window_morning_sound_url',
+  window_afternoon_url: 'window_afternoon_sound_url',
+  window_evening_url: 'window_evening_sound_url',
+  window_latenight_url: 'window_latenight_sound_url',
+};
 
 /** The four slots in day order, with the column each one lives in. */
 export const WINDOW_SLOTS: ReadonlyArray<{ slot: WindowSlot; key: WindowClipKey; label: string; hours: string }> = [
@@ -37,4 +53,13 @@ export function pickWindowClip(row: WindowClipFields | null | undefined, hour: n
   if (!row) return null;
   const key = WINDOW_SLOTS.find((s) => s.slot === slotForHour(hour))!.key;
   return row[key] || row.window_url || null;
+}
+
+/** The sound for the clip that plays: that clip's own sound, else the
+ *  any-time sound. Nothing when no clip plays. Pure, like pickWindowClip. */
+export function pickWindowSound(row: WindowClipFields | null | undefined, hour: number): string | null {
+  if (!row || !pickWindowClip(row, hour)) return null;
+  const key = WINDOW_SLOTS.find((s) => s.slot === slotForHour(hour))!.key;
+  const playing: WindowClipKey = row[key] ? key : 'window_url';
+  return row[WINDOW_SOUND_FOR[playing]] || row.window_sound_url || null;
 }

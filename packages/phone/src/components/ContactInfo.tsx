@@ -1,6 +1,6 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import React, { useRef, useState, useCallback, useEffect } from 'react';
-import { X, Camera, User, Check, Edit2, Plus, Minus } from 'lucide-react';
+import { X, Camera, User, Check, Edit2, Plus, Minus, Volume2, VolumeX } from 'lucide-react';
 import { motion } from 'motion/react';
 import Cropper from 'react-easy-crop';
 import { ContactProfile, ThemeMode } from '../types';
@@ -11,7 +11,7 @@ import { getProfiles, loadProfiles, saveProfiles } from '../bytelight/profiles';
 import getCroppedImg from '../lib/cropImage';
 import { normalizeCompanionRows } from '../lib/companion-row';
 import { ModelPill } from './ModelPill';
-import { pickWindowClip, type WindowClipFields } from '../lib/window-slot';
+import { pickWindowClip, pickWindowSound, type WindowClipFields } from '../lib/window-slot';
 
 interface ContactInfoProps {
   themeConfig: ThemeConfig;
@@ -206,6 +206,19 @@ export const ContactInfo: React.FC<ContactInfoProps> = ({ themeConfig, themeMode
   const [openHour] = useState(() => new Date().getHours());
   const windowClip = !isOwnerCard ? pickWindowClip(row, openHour) : null;
   const showClip = !!windowClip && !reduceMotion && failedClip !== windowClip;
+  // The clip's own sound, if one was attached (Use sound → Attach to Window).
+  // It never starts on its own: a tap on the speaker plays it, looped with
+  // the clip, and it stops when the card closes.
+  const windowSound = showClip ? pickWindowSound(row, openHour) : null;
+  const soundRef = useRef<HTMLAudioElement | null>(null);
+  const [soundOn, setSoundOn] = useState(false);
+  useEffect(() => {
+    const a = soundRef.current;
+    if (!a) return;
+    if (soundOn) void a.play().catch(() => setSoundOn(false));
+    else a.pause();
+  }, [soundOn, windowSound]);
+  useEffect(() => () => { soundRef.current?.pause(); }, []);
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -431,6 +444,21 @@ export const ContactInfo: React.FC<ContactInfoProps> = ({ themeConfig, themeMode
               onPlaying={() => setPlayingClip(windowClip)}
               onError={() => setFailedClip(windowClip)}
             />
+          )}
+          {windowSound && playingClip === windowClip && (
+            <>
+              <audio ref={soundRef} src={windowSound} loop preload="auto" />
+              <button
+                type="button"
+                onClick={() => setSoundOn((on) => !on)}
+                aria-pressed={soundOn}
+                aria-label={soundOn ? 'Turn his window sound off' : 'Play his window sound'}
+                title={soundOn ? 'Sound off' : 'Play sound'}
+                className="absolute top-4 left-4 z-10 rounded-full bg-black/45 p-2 text-white backdrop-blur-md"
+              >
+                {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+              </button>
+            </>
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
           

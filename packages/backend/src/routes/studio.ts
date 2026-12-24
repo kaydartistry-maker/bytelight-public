@@ -5,10 +5,11 @@
 import { codexModelForRun } from '@bytelight/shared';
 import { Router } from 'express';
 import multer from 'multer';
-import { basename, join } from 'path';
+import { basename, extname, join } from 'path';
 import { existsSync } from 'fs';
 import { getConfig, setConfig, getThread, getDb, softDeleteMessage } from '../services/db.js';
-import { deleteFile } from '../services/files.js';
+import { deleteFile, saveFile } from '../services/files.js';
+import { listCompanions, updateCompanionCard, type CompanionCardUpdate } from '../services/db/rooms.js';
 import { registry } from '../services/registry.js';
 import {
   getImageGenSettings,
@@ -465,6 +466,39 @@ router.delete('/studio/gallery/:filename', async (req, res) => {
   } catch (error) {
     console.error('[studio] gallery delete error:', error);
     res.status(500).json({ error: 'Delete failed' });
+  }
+});
+
+// ─── Use sound → Attach to Window ────────────────────────────────────
+// A finished sound goes onto one or more of a companion's Window clips. The
+// house keeps its own copy in /api/files (the Window's rule), so deleting the
+// sound from the gallery later leaves the Window playing.
+export const WINDOW_SOUND_SLOTS: Record<string, keyof CompanionCardUpdate> = {
+  any: 'window_sound_url',
+  morning: 'window_morning_sound_url',
+  afternoon: 'window_afternoon_sound_url',
+  evening: 'window_evening_sound_url',
+  latenight: 'window_latenight_sound_url',
+};
+const SOUND_EXTS: Record<string, string> = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4', '.webm': 'audio/webm' };
+
+router.post('/studio/gallery/:filename/attach-window', async (req, res) => {
+  const b = (req.body ?? {}) as { companion?: unknown; slots?: unknown };
+  const file = join(GALLERY_DIR, basename(req.params.filename));
+  const mime = SOUND_EXTS[extname(file).toLowerCase()];
+  if (!existsSync(file) || !mime) { res.status(404).json({ error: 'That sound is not in the gallery.' }); return; }
+  const id = typeof b.companion === 'string' ? b.companion : '';
+  if (!id || !listCompanions().some((c) => c.id === id)) { res.status(404).json({ error: 'Companion not found' }); return; }
+  const slots = Array.isArray(b.slots) ? b.slots.filter((x): x is string => typeof x === 'string' && x in WINDOW_SOUND_SLOTS) : [];
+  if (!slots.length) { res.status(400).json({ error: 'Pick at least one Window clip.' }); return; }
+  try {
+    const saved = saveFile(await readFile(file), basename(file), mime);
+    const updates: CompanionCardUpdate = {};
+    for (const slot of slots) (updates as Record<string, string>)[WINDOW_SOUND_SLOTS[slot]] = saved.url;
+    const companion = updateCompanionCard(id, updates);
+    res.json({ companion, url: saved.url });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Could not attach the sound.' });
   }
 });
 

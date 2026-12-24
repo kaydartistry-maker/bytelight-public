@@ -544,6 +544,26 @@ export function initDb(dbPath: string): Database.Database {
       }
     }
   }
+  // 083: a sound for each Window clip, five more nullable addresses, each
+  // ALTER alone like 079.
+  const soundsSQL = migrationSql('migrations/083_companion_window_sounds.sql');
+  if (soundsSQL !== null) {
+    const stmts = soundsSQL
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('--'))
+      .join('\n')
+      .split(';')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (const stmt of stmts) {
+      try {
+        db.exec(stmt);
+      } catch (err: unknown) {
+        const msg = errMessage(err);
+        if (!msg.includes('duplicate column')) console.warn('Migration warning (083):', msg);
+      }
+    }
+  }
   // 082: each artifact's own saved space, reached through the phone's bridge (080-081 are reserved numbers here).
   runMigration(db, 'migrations/082_artifact_data.sql', { required: true });
   // Nullable columns, added once; nothing existing changes.
