@@ -24,16 +24,7 @@ import {
 } from "lucide-react";
 import { AppShell } from "./AppShell";
 import Cropper from "react-easy-crop";
-import { PushNotifications } from "@capacitor/push-notifications";
-import { turnOffNativePush, turnOnNativePush, type HousePost } from "../lib/native-push";
-
-const housePost: HousePost = (path, body) => fetch(path, {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  credentials: "include",
-  body: JSON.stringify(body),
-});
-const pushTokenStore = () => (typeof localStorage === "undefined" ? undefined : localStorage);
+import { connectPhonePush, disconnectPhonePush } from "../bytelight/phone-push";
 import { Capacitor } from "@capacitor/core";
 import { AppTheme, ThemeId, ThemeMode, AppSettings } from "../types";
 import { THEMES, themeRadiusPx, activeThemeFor, ACCENT_PALETTES, TYPOGRAPHY_PRESETS, fontStack } from "../lib/theme";
@@ -196,42 +187,28 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
     }
   };
 
+  /** Signs this phone up for the house's pushes. Null when it worked, or what went wrong. */
+  const turnOnPhonePush = async (): Promise<string | null> => {
+    setPushError(null);
+    const problem = await connectPhonePush();
+    if (problem) {
+      setPushError(problem);
+      // Still Off: nothing half signed up is left behind.
+      if (!appSettings.pushNotificationsEnabled) void disconnectPhonePush().catch(() => { /* it was never on */ });
+      return problem;
+    }
+    onSettingsChange({ pushNotificationsEnabled: true });
+    return null;
+  };
+
   const handlePushToggle = async () => {
     const isEnabling = !appSettings.pushNotificationsEnabled;
 
     if (isEnabling) {
       if (Capacitor.isNativePlatform()) {
-        try {
-          let permStatus = await PushNotifications.checkPermissions();
-
-          if (permStatus.receive !== "granted") {
-            permStatus = await PushNotifications.requestPermissions();
-          }
-
-          if (permStatus.receive === "granted") {
-            // The house holds the Firebase credentials and does the sending,
-            // so the token is registered there (lib/native-push.ts).
-            await turnOnNativePush({
-              plugin: PushNotifications,
-              post: housePost,
-              store: pushTokenStore(),
-              deviceLabel: Capacitor.getPlatform(),
-              onRefused: () => setPushError("The house couldn't register this phone for push. Check the Firebase service account in Secrets."),
-            });
-          } else {
-            console.warn(
-              "Push Notification permissions denied by user.",
-            );
-            return; // They denied, don't enable it internally
-          }
-        } catch (err: any) {
-          if (err?.message?.includes('FirebaseApp is not initialized')) {
-            console.error('Push Setup Failed: Missing google-services.json file for Android. Please check the Developer console documentation on initializing FirebaseApp for Capacitor Push Notifications.');
-          } else {
-            console.error("Push Setup Failed: " + (err?.message || String(err)));
-          }
-          return;
-        }
+        // The house holds the Firebase credentials and does the sending, so
+        // this phone's token is registered there (bytelight/phone-push.ts).
+        if (await turnOnPhonePush()) return;
       } else {
         // Web push on main's /api/push through the phone's own worker
         // (public/sw.js, scope /). That worker only shows notifications
@@ -251,7 +228,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
     } else {
       // Off means off: the house forgets this phone and Firebase deletes its
       // token, so nothing more arrives here.
-      try { await turnOffNativePush({ plugin: PushNotifications, post: housePost, store: pushTokenStore() }); } catch { /* the flag still flips */ }
+      try { await disconnectPhonePush(); } catch { /* the flag still flips */ }
     }
 
     onSettingsChange({ pushNotificationsEnabled: isEnabling });

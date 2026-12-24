@@ -36,25 +36,63 @@ export async function turnOnNativePush(opts: {
   store: TokenStore | undefined;
   deviceLabel: string;
   onRefused: () => void;
+  /** Told once the house has the token, or why it hasn't. */
+  onSettled?: (problem: string | null) => void;
 }): Promise<void> {
-  const { plugin, post, store, deviceLabel, onRefused } = opts;
+  const { plugin, post, store, deviceLabel, onRefused, onSettled } = opts;
   await dropOurListeners();
   // LISTENERS FIRST, THEN register(): on a phone that already holds a token
   // the "registration" event fires at once, before anything listens if
   // register() goes first.
   handles.push(await plugin.addListener('registration', async (token) => {
-    try { store?.setItem(FCM_TOKEN_KEY, token.value); } catch { /* storage off */ }
+    let before: string | null = null;
+    try { before = store?.getItem(FCM_TOKEN_KEY) ?? null; store?.setItem(FCM_TOKEN_KEY, token.value); } catch { /* storage off */ }
     try {
       const res = await post('/api/push/subscribe', { deviceToken: token.value, deviceLabel });
-      if (!res.ok) onRefused();
+      if (!res.ok) { onRefused(); onSettled?.('The house would not sign this phone up.'); return; }
+      onSettled?.(null);
     } catch (e) {
       console.error('[Bytelight] Failed to register push token:', e);
+      onSettled?.("The house didn't answer.");
+      return;
+    }
+    // Firebase gave this phone a new token: the old one goes, so nothing rings twice.
+    if (before && before !== token.value) {
+      try { await post('/api/push/unsubscribe', { deviceToken: before }); } catch { /* dead tokens drop out on the next send */ }
     }
   }));
   handles.push(await plugin.addListener('registrationError', (error) => {
     console.error('Push Registration Error: ' + error.error);
+    onSettled?.(`Google wouldn't sign this phone up: ${error.error}`);
   }));
   await plugin.register();
+}
+
+/** What refreshing needs from the plugin on top of the rest. */
+export interface PushPermission { checkPermissions(): Promise<{ receive: string }> }
+
+/**
+ * Each time the app opens. Firebase may change a phone's token whenever it
+ * likes, and the house throws away one that stopped working; the switch still
+ * reads On and nothing arrives. So while it is On, the phone signs itself up
+ * again, quietly: it never asks for a permission here. Answers whether it did.
+ */
+export async function refreshNativePush(opts: {
+  on: boolean;
+  plugin: PushPlugin & PushPermission;
+  post: HousePost;
+  store: TokenStore | undefined;
+  deviceLabel: string;
+}): Promise<boolean> {
+  if (!opts.on) return false;
+  try {
+    if ((await opts.plugin.checkPermissions()).receive !== 'granted') return false;
+    await turnOnNativePush({ ...opts, onRefused: () => console.warn('[Bytelight] The house would not sign this phone up for push.') });
+    return true;
+  } catch (e) {
+    console.warn('[Bytelight] Push sign-up not refreshed:', e);
+    return false;
+  }
 }
 
 /** This phone's token: the one kept at turn-on, or (for a phone switched on

@@ -133,6 +133,7 @@ import { deliverLastCrashReport } from './bytelight/pocket-voice';
 import { normalizeCompanionRow } from './lib/companion-row';
 import { buildSearchRequest, parseSearchPage, searchDelayMs, type SearchMode } from './lib/search-domain';
 import { pushJumpFromMessage, pushJumpFromSearch, stripPushJumpParams, type PushJump } from './bytelight/push-target';
+import { refreshPhonePush } from './bytelight/phone-push';
 import { NookPlayerProvider } from './lib/nook-player';
 import { nookReturnTo } from './lib/library-audiobook';
 import { NookNowPlaying } from './components/NookNowPlaying';
@@ -1173,6 +1174,13 @@ export default function App() {
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [osState, ksActiveThreadId, latestMessageId]);
+  // While Push Notifications is on, the phone signs itself up again at each
+  // open: Firebase changes tokens on its own, and a dead one is silent.
+  useEffect(() => {
+    if (!appSettings.pushNotificationsEnabled) return;
+    const t = window.setTimeout(() => void refreshPhonePush(true), 3_000);
+    return () => window.clearTimeout(t);
+  }, []);
   useEffect(() => {
     if (theme.mode === 'dark') {
       document.documentElement.classList.add('dark');
