@@ -10,7 +10,7 @@
 // choose-your-own-path books the companions write and run, backed by
 // /api/story-shelf. It is a shelf in here, not an app of its own.
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Library, Search, Loader2, Plus, X, ChevronLeft, ChevronRight, List, MessageCircleHeart, Bookmark, Headphones, Play, Pause, SkipBack, SkipForward, ChevronUp, Trash2, MoreHorizontal, Upload, Highlighter } from 'lucide-react';
+import { Library, Search, Loader2, Plus, X, ChevronDown, ChevronLeft, ChevronRight, List, MessageCircleHeart, Bookmark, Headphones, Play, Pause, SkipBack, SkipForward, ChevronUp, Trash2, MoreHorizontal, Upload, Highlighter } from 'lucide-react';
 import { AppShell } from './AppShell';
 import { ThemeConfig } from '../lib/theme';
 import { COLD_OPEN_GENRE } from '@bytelight/shared';
@@ -499,6 +499,8 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onOnSet, onRe
   const reviewBook = reviewFor ? shelf?.find((b) => b.id === reviewFor.id) ?? null : null;
   // Back from an opened shelf returns to the bookcase, not out of the Library.
   useBackHandler(filter !== null, () => setFilter(null));
+  // Planks she folded stay folded (only their name and count show).
+  const [folded, toggleFold] = useFoldedPlanks();
   const { labelOf } = useHouseRoster();
   // Where each companion has got to in a book, furthest first: "A ch. 22 · B ch. 14".
   const placesOf = (b: ShelfBook) => Object.entries(b.companionPlaces ?? {})
@@ -541,6 +543,8 @@ function ShelfView({ shelf, storyBooks, onOpen, onFind, onStories, onOnSet, onRe
           {SHELVES.filter((x) => x.id !== 'favorites' || count('favorites') > 0).map((x) => (
             <Plank
               key={x.id}
+              folded={folded.has(x.id)}
+              onFold={() => toggleFold(x.id)}
               label={`${x.emoji} ${x.label}`}
               count={x.id === 'stories' ? novels.length : x.id === 'onset' ? takes.length : count(x.id)}
               onOpenShelf={() => (x.id === 'stories' ? onStories() : x.id === 'onset' ? onOnSet() : setFilter(x.id))}
@@ -711,30 +715,62 @@ const RED_THREAD = 'oklch(0.58 0.2 25)';
 const SPINE_COVER = 24;
 const SPINE_COVER_RUN = SPINE_COVER + 6;
 
-function Plank({ label, count, onOpenShelf, children, themeConfig, themeMode }: {
+function Plank({ label, count, onOpenShelf, children, themeConfig, themeMode, folded = false, onFold }: {
   label: string;
   count: number;
   onOpenShelf: () => void;
   children: React.ReactNode;
   themeConfig: ThemeConfig;
   themeMode: 'light' | 'dark';
+  /** Folded: just the plank's name and count, no spines. She folds the ones she isn't using. */
+  folded?: boolean;
+  onFold?: () => void;
 }) {
   const colors = themeConfig[themeMode];
   return (
     <section className={cn('rounded-2xl border px-3 pt-2.5 backdrop-blur-md', colors.panelBg, colors.panelBorder)}>
-      <button onClick={onOpenShelf} className="flex w-full items-baseline justify-between gap-2 text-left">
-        <span className={cn('text-[11px] font-bold uppercase tracking-[0.12em]', colors.textMain)}>{label}</span>
-        <span className="text-[11px] font-semibold" style={{ color: colors.accent }}>{count > 0 ? `${count} · open ›` : 'open ›'}</span>
-      </button>
-      <div className="-mx-1 flex min-h-[64px] snap-x snap-proximity items-end gap-1.5 overflow-x-auto overscroll-x-contain px-1 pt-2 scrollbar-hide [touch-action:pan-x_pan-y] [&>*]:snap-start">
-        {count === 0
-          ? <span className={cn('mx-auto self-center pb-3 text-[11px] italic', colors.textMuted)} style={{ fontFamily: READER_FONT }}>Nothing here yet</span>
-          : children}
+      <div className="flex w-full items-center gap-1.5">
+        {onFold && (
+          <button
+            onClick={onFold}
+            aria-expanded={!folded}
+            aria-label={folded ? `Unfold ${label}` : `Fold ${label}`}
+            className={cn('-ml-1 rounded-full p-0.5 transition-transform', colors.textMuted, folded ? '-rotate-90' : '')}
+          >
+            <ChevronDown size={15} />
+          </button>
+        )}
+        <button onClick={onOpenShelf} className="flex flex-1 items-baseline justify-between gap-2 text-left">
+          <span className={cn('text-[11px] font-bold uppercase tracking-[0.12em]', colors.textMain)}>{label}</span>
+          <span className="text-[11px] font-semibold" style={{ color: colors.accent }}>{count > 0 ? `${count} · open ›` : 'open ›'}</span>
+        </button>
       </div>
-      <div aria-hidden className="h-[3px] rounded-full" style={{ background: PLANK_LEDGE, boxShadow: '0 4px 6px -3px oklch(0 0 0 / 0.45)' }} />
+      {!folded && (
+        <div className="-mx-1 flex min-h-[64px] snap-x snap-proximity items-end gap-1.5 overflow-x-auto overscroll-x-contain px-1 pt-2 scrollbar-hide [touch-action:pan-x_pan-y] [&>*]:snap-start">
+          {count === 0
+            ? <span className={cn('mx-auto self-center pb-3 text-[11px] italic', colors.textMuted)} style={{ fontFamily: READER_FONT }}>Nothing here yet</span>
+            : children}
+        </div>
+      )}
+      <div aria-hidden className={cn('h-[3px] rounded-full', folded ? 'mt-2' : '')} style={{ background: PLANK_LEDGE, boxShadow: '0 4px 6px -3px oklch(0 0 0 / 0.45)' }} />
       <div className="h-2.5" />
     </section>
   );
+}
+
+/** Which planks she has folded, kept on this phone. */
+const FOLDED_KEY = 'bytelight_library_folded';
+function useFoldedPlanks(): [Set<string>, (id: string) => void] {
+  const [folded, setFolded] = useState<Set<string>>(() => {
+    try { return new Set(JSON.parse(localStorage.getItem(FOLDED_KEY) || '[]')); } catch { return new Set(); }
+  });
+  const toggle = (id: string) => setFolded((prev) => {
+    const next = new Set(prev);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    try { localStorage.setItem(FOLDED_KEY, JSON.stringify([...next])); } catch { /* private mode: folds last this visit */ }
+    return next;
+  });
+  return [folded, toggle];
 }
 
 /** Dark ink on a light cover color, pale ink on a dark one. */
