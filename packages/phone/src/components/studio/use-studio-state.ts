@@ -5,6 +5,7 @@ import { apiFetch } from '../../bytelight';
 import { DRAW_CANVAS_BACKGROUND_BY_THEME, ANTIGRAVITY_DEFAULT_MODEL, OPENART_MODELS, clampDimension } from './constants';
 import { galleryItemToImage } from './gallery-utils';
 import { saveHref } from '../../lib/download';
+import { createSingleFlight } from '../../lib/single-flight';
 import type { ViewMode, Backend, AspectRatioValue, DrawTool, GeneratedImage, StudioFolder, RefDrawer, UseStudioStateParams } from './types';
 import { MAX_ONE_OFF_REFS, oneOffUploadError, parseOneOffRef, type OneOffRef } from './one-off-refs';
 import { openartKey, parseOpenArtKey } from './openart';
@@ -587,7 +588,10 @@ export function useStudioState({
     }
   };
 
-  const handleGenerate = async () => {
+  // A second tap while the first submit is still on its way is dropped:
+  // the server has no duplicate check, so it would queue a second paid run.
+  const generateFlight = useRef(createSingleFlight()).current;
+  const handleGenerate = () => generateFlight(async () => {
     if (!prompt.trim()) return;
     setError(null);
     setNotice(null);
@@ -643,7 +647,7 @@ export function useStudioState({
       setError(err.message || 'Failed to generate');
       setGenerating(false);
     }
-  };
+  });
 
   const handleDownload = (img: GeneratedImage) => {
     const a = document.createElement('a');
