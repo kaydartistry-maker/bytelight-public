@@ -1770,7 +1770,9 @@ export default function App() {
       ...msg,
       ...localMetadata[msg.id],
       isBookmarked: isStarredByMe(starredBy, msg.id),
-      status: (msg.direction === 'outbound' ? 'read' : (msg.read ? 'read' : 'delivered')) as 'read' | 'sent' | 'delivered'
+      // Her messages keep markSeen's answer: two checks only once we have
+      // replied after them (msg.read is HER having read the room, not us).
+      status: (msg.direction === 'outbound' ? 'read' : (msg.status === 'read' ? 'read' : 'delivered')) as 'read' | 'sent' | 'delivered'
     }));
   }, [messages, localMetadata, starredBy]);
 
