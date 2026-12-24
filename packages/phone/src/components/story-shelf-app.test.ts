@@ -43,7 +43,7 @@ test('it reads and moves through their person’s door, and never writes a scene
 test('a book opens at its bookmark, and back steps out one level at a time', () => {
   assert.match(app, /bookmarkPageId\(view\.book\)/);
   assert.match(app, /placeAtTop\(scroller\(\), pageRefs\.current\.get\(mark\)\)/, 'only the app body scrolls to it');
-  assert.match(app, /useBackHandler\(openId !== null, closeBook\)/);
+  assert.match(app, /useBackHandler\(openId !== null, (?:onlyBookId \? onClose : )?closeBook\)/);
   assert.match(app, /useBackHandler\(lightbox !== null, \(\) => setLightbox\(null\)\)/);
   assert.match(app, /onClose=\{handleBack\}/);
 });
