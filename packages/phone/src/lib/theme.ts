@@ -874,12 +874,21 @@ export function textOverrideColors(text: string): { main: string; muted: string 
   return { main: text, muted: applyOpacity(text, '60') };
 }
 
-/** Accent + text overrides together — the one way every screen builds its theme. */
+/** Accent + text overrides together — the one way every screen builds its theme.
+ *  The same choices hand back the same object: App's message list is memoised
+ *  on it, and a fresh object per render (with an accent or text color set)
+ *  rebuilt every bubble on every streamed token. */
+let lastThemeKey: string | null = null;
+let lastTheme: ThemeConfig | null = null;
 export function activeThemeFor(theme: { id: ThemeId; accentOverride?: string | null; accentPalette?: string | null; textOverride?: string | null }): ThemeConfig {
-  return withTextOverride(
+  const key = [theme.id, theme.accentOverride ?? '', theme.accentPalette ?? '', theme.textOverride ?? ''].join('\u0000');
+  if (lastTheme && key === lastThemeKey) return lastTheme;
+  lastTheme = withTextOverride(
     withAccentOverride(THEMES[theme.id] || THEMES['monochrome'], theme.accentOverride, theme.accentPalette),
     theme.textOverride,
   );
+  lastThemeKey = key;
+  return lastTheme;
 }
 
 
