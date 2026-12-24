@@ -22,6 +22,7 @@ import {
   getGalleryMeta,
   newGalleryName,
   openartCall,
+  noteProviderRun,
   openartWaitCall,
   parseFirstJson,
   recordGalleryMeta,
@@ -346,6 +347,7 @@ export async function runOpenArtAudioTool(
   if (!run?.historyId || run.status === 'FAILED') {
     throw new ImageGenError(`OpenArt did not start the ${tool} run: ${run?.error || runText.slice(0, 300)}`);
   }
+  noteProviderRun({ provider: 'openart', runId: run.historyId });
   let blanks = 0;
   while (Date.now() - start < timeoutMs) {
     const w = parseFirstJson(await openartWaitCall(deps.call, deps.sleep, run.historyId)) as WaitStatus | null;

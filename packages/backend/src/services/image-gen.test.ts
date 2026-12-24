@@ -18,6 +18,7 @@ const hours = (n: number) => n * 60 * 60 * 1000;
 writeFileSync(JOBS_FILE, JSON.stringify([
   { id: 'job_was_pending', status: 'pending', input: { prompt: 'p' }, createdAt: now },
   { id: 'job_was_running', status: 'running', input: { prompt: 'p' }, createdAt: now },
+  { id: 'job_openart_running', status: 'running', input: { prompt: 'p' }, createdAt: now, providerRef: { provider: 'openart', runId: 'hist_123' } },
   { id: 'job_done_fresh', status: 'completed', input: { prompt: 'p' }, createdAt: now - hours(1), completedAt: now - hours(1) },
   { id: 'job_done_stale', status: 'failed', input: { prompt: 'p' }, createdAt: now - hours(26), completedAt: now - hours(25) },
 ]));
@@ -28,7 +29,7 @@ const tmpRoot = mkdtempSync(join(tmpdir(), 'image-gen-test-'));
 const { initDb, setConfig } = await import('./db.js');
 initDb(join(tmpRoot, 'test.db'));
 
-const { getJobStatus, getImageGenSettings, listImageJobs, pruneFinishedJobs, startGenerateJob } = await import('./image-gen.js');
+const { getJobStatus, getImageGenSettings, listImageJobs, pruneFinishedJobs, startGenerateJob, startStudioJob, noteProviderRun } = await import('./image-gen.js');
 
 after(() => {
   rmSync(tmpRoot, { recursive: true, force: true });
@@ -42,6 +43,33 @@ describe('restart honesty (no silent rerun)', () => {
       assert.match(job?.error ?? '', /restarted/i);
       assert.ok(job?.completedAt, `${id} gets a completedAt so pruning can age it out`);
     }
+  });
+
+  it('a job OpenArt had already started names its run, so it is not paid for twice', () => {
+    const job = getJobStatus('job_openart_running');
+    assert.equal(job?.status, 'failed');
+    assert.match(job?.error ?? '', /hist_123/);
+    assert.match(job?.error ?? '', /OpenArt library/);
+    assert.doesNotMatch(job?.error ?? '', /Please run it again/);
+  });
+
+  it('the run id is kept on the job the moment OpenArt accepts the run', async () => {
+    let release!: () => void;
+    const hold = new Promise<void>((r) => { release = r; });
+    const id = startStudioJob({ prompt: 'p' } as never, async () => {
+      noteProviderRun({ provider: 'openart', runId: 'hist_live' });
+      await hold;
+      throw new Error('stopped here for the test');
+    });
+    while (getJobStatus(id)?.providerRef === undefined) await new Promise((r) => setTimeout(r, 5));
+    const onDisk = JSON.parse(readFileSync(JOBS_FILE, 'utf8')) as Array<{ id: string; providerRef?: { runId: string } }>;
+    assert.equal(onDisk.find((j) => j.id === id)?.providerRef?.runId, 'hist_live', 'saved to disk while the run is still going');
+    release();
+    while (getJobStatus(id)?.status !== 'failed') await new Promise((r) => setTimeout(r, 5));
+  });
+
+  it('noting a run outside a Studio job does nothing', () => {
+    assert.doesNotThrow(() => noteProviderRun({ provider: 'openart', runId: 'x' }));
   });
 
   it('leaves finished jobs untouched', () => {

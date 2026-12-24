@@ -27,6 +27,7 @@ import { join, extname, basename, dirname } from 'path';
 import { mageGenerate, resolveMageModel, MageError } from './mage.js';
 import { homedir } from 'os';
 import crypto from 'crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { DATA_ROOT, getBytelightConfig } from '../config.js';
 import { residents } from './residents.js';
 import { openartAuth as sharedOpenartAuth, OpenArtAuthError } from './openart-auth.js';
@@ -1640,6 +1641,7 @@ async function generateViaOpenArt(input: GenerateInput): Promise<GenerateResult>
   if (!gen?.historyId || gen.historyId === 'submit-failed' || gen.status === 'FAILED') {
     throw new ImageGenError(`OpenArt rejected the generation: ${gen?.error || genText.slice(0, 300)}`);
   }
+  noteProviderRun({ provider: 'openart', runId: gen.historyId });
 
   interface WaitStatus { status?: string; error?: string; resources?: Array<{ url?: string }> }
   let done: WaitStatus | null = null;
@@ -1915,9 +1917,32 @@ export interface ImageJob {
   error?: string;
   createdAt: number;
   completedAt?: number;
+  /** The provider's own id for the run, once it has started one (OpenArt's
+   *  historyId). Kept so a job cut off by a restart can say where to look. */
+  providerRef?: { provider: 'openart'; runId: string };
 }
 
 const jobs = new Map<string, ImageJob>();
+/** The Studio job whose run is executing, so the provider code can note its run id. */
+const currentJob = new AsyncLocalStorage<ImageJob>();
+
+/** Called by provider code once the provider has accepted a run: the job (if
+ *  this runs inside one) keeps the run id, saved to disk straight away. */
+export function noteProviderRun(ref: { provider: 'openart'; runId: string }): void {
+  const job = currentJob.getStore();
+  if (!job) return;
+  job.providerRef = ref;
+  persistJobs();
+}
+
+/** What a job cut off by a restart says. With a run id it says where the
+ *  picture may still turn up, so it is not paid for twice. */
+export function restartedJobError(job: Pick<ImageJob, 'providerRef'>): string {
+  if (job.providerRef?.provider === 'openart') {
+    return `The server restarted while OpenArt was still working on this (run ${job.providerRef.runId}). It may still finish in your OpenArt library, so check there before running it again.`;
+  }
+  return 'The server restarted before this image finished. Please run it again.';
+}
 let generationQueue: Promise<void> = Promise.resolve();
 
 function persistJobs(): void {
@@ -1936,7 +1961,7 @@ function restoreJobs(): void {
       if (!item?.id || !item.status) continue;
       if (item.status === 'pending' || item.status === 'running') {
         item.status = 'failed';
-        item.error = 'The server restarted before this image finished. Please run it again.';
+        item.error = restartedJobError(item);
         item.completedAt = Date.now();
       }
       jobs.set(item.id, item);
@@ -1993,7 +2018,7 @@ export function startStudioJob(
     job.status = 'running';
     persistJobs();
     try {
-      const result = await run();
+      const result = await currentJob.run(job, run);
       try {
         await onComplete?.(result);
       } catch (error) {
