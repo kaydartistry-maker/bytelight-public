@@ -21,6 +21,8 @@ import { resolveStickerRef, apiFetch } from '../bytelight';
 import { copyToClipboard } from '../lib/clipboard';
 import { fileBlockIsHref, houseFileLink, resolveMessageHref } from '../lib/message-links';
 import { cleanForTTS } from '../lib/tts';
+import { readAloudQueue, playQueue } from '../lib/read-aloud-queue';
+import { requestMessageTtsStream } from '../bytelight/voice-playback';
 import { STANDARD_EMOJIS as EXTRA_EMOJIS } from '../lib/emoji';
 import type { VoiceCompanion } from '../lib/voices';
 import { saveToDevice } from '../lib/download';
@@ -411,7 +413,7 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
       // directly. Hitting /api/messages/:id/tts on these would 400 with
       // "Only text messages can be read aloud", since the backend gates
       // that route on content_type === 'text'.
-      let audioUrl: string;
+      let audioUrls: string[];
       if (isVoice) {
         // textContent is the file URL after [VOICE]: strip — it may carry
         // a "speaker: " prefix on some legacy messages, in which case
@@ -422,44 +424,67 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
           ? textToSpeak.trim()
           : textContent.trim();
         if (!candidate) throw new Error('No audio URL on voice message');
-        audioUrl = candidate;
+        audioUrls = [candidate];
       } else {
         // Text message — route through the backend's read-aloud route so
         // the multi-voice splitter, per-companion voice IDs, and ffmpeg
         // stitching all apply. Browser-side ElevenLabs would only ever
         // produce one voice and read speaker labels out loud.
-        const csrfToken =
-          typeof document !== 'undefined'
-            ? document.cookie.match(/bytelight_csrf=([^;]*)/)?.[1] || ''
-            : '';
-        const ttsRes = await fetch(`/api/messages/${encodeURIComponent(message.id)}/tts`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: csrfToken ? { 'x-csrf-token': csrfToken } : undefined,
+        const wholeFile = async (): Promise<string> => {
+          const csrfToken =
+            typeof document !== 'undefined'
+              ? document.cookie.match(/bytelight_csrf=([^;]*)/)?.[1] || ''
+              : '';
+          const ttsRes = await fetch(`/api/messages/${encodeURIComponent(message.id)}/tts`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: csrfToken ? { 'x-csrf-token': csrfToken } : undefined,
+          });
+          if (!ttsRes.ok) {
+            const data = await ttsRes.json().catch(() => ({}));
+            throw new Error(data?.error || `TTS failed: HTTP ${ttsRes.status}`);
+          }
+          const data = (await ttsRes.json()) as { url?: string };
+          if (!data.url) throw new Error('TTS response missing url');
+          return data.url;
+        };
+        // One sound per speaker, made side by side: the first voice starts as
+        // soon as its own lines are ready, without waiting for everyone's to
+        // be made and glued into one file. The single file is the fallback.
+        audioUrls = await readAloudQueue(message.id, {
+          stream: (id) => requestMessageTtsStream(id),
+          whole: wholeFile,
         });
-        if (!ttsRes.ok) {
-          const data = await ttsRes.json().catch(() => ({}));
-          throw new Error(data?.error || `TTS failed: HTTP ${ttsRes.status}`);
-        }
-        const data = (await ttsRes.json()) as { url?: string };
-        if (!data.url) throw new Error('TTS response missing url');
-        audioUrl = data.url;
       }
 
-      const audio = new Audio(audioUrl);
-
-      audio.onended = () => {
-        setIsPlaying(false);
-      };
+      const audioUrl = audioUrls[0];
+      const audio = new Audio();
 
       setAudioElement(audio);
       setAudioBlobUrl((prev) => {
         if (prev && prev.startsWith('blob:')) URL.revokeObjectURL(prev);
         return audioUrl;
       });
-      audio.play().catch(e => {
-        console.error("Audio play error:", e);
-        setIsPlaying(false);
+      playQueue(audio, audioUrls, {
+        onDone: (wasQueue) => {
+          setIsPlaying(false);
+          // A queue ends on its last sound, so "play it again" would only
+          // replay the tail. Forget the player: by now the house has the whole
+          // message saved as one file, and the next tap gets that for free.
+          if (wasQueue) {
+            setAudioElement(null);
+            setAudioBlobUrl(null);
+          }
+        },
+        onHeld: () => {
+          console.error('Audio play error: the phone held the sound back');
+          setIsPlaying(false);
+        },
+        onBroken: () => {
+          setIsPlaying(false);
+          setAudioElement(null);
+          setAudioBlobUrl(null);
+        },
       });
       setIsPlaying(true);
       setIsLoadingAudio(false);
