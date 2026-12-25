@@ -33,11 +33,11 @@ const router = Router();
 // cheap: every producer job starts before the POST returns; each segment URL
 // can then be opened later and replays everything buffered so far.
 //
-// byte-light's VoiceService has no progressive streamTTS, so each segment is
-// rendered as one buffered ElevenLabs call (VoiceService.generateTTS) and
-// published as a single chunk — ordering and per-companion voice are preserved;
-// only within-segment progressive playback is not. Segments are stitched into
-// the cached read-aloud file via VoiceService.stitchTtsBuffers (no re-render).
+// Each segment is rendered by VoiceService.generateTTS on ElevenLabs'
+// streaming endpoint and published piece by piece as the audio arrives, so
+// ordering, per-companion voice and within-segment early playback all hold.
+// Segments are stitched into the cached read-aloud file via
+// VoiceService.stitchTtsBuffers (no re-render).
 // ----------------------------------------------------------------------------
 
 type MessageTtsRender = {
@@ -240,16 +240,17 @@ function failLiveTtsSegment(segment: LiveTtsSegment, error: unknown): void {
   for (const subscriber of segment.subscribers) flushLiveTtsSubscriber(segment, subscriber);
 }
 
-// byte-light's VoiceService renders whole buffers (no provider-level chunk
-// stream). Each segment is one buffered generateTTS call in its own companion
-// voice, then published as a single chunk so the replay/subscribe machinery is
-// identical to a streamed segment.
+// Each segment is one generateTTS call in its own companion voice. The
+// provider's audio is published piece by piece as it arrives, so a listener
+// hears the start of a line while ElevenLabs is still making the end of it.
 async function pumpLiveTtsSegment(segment: LiveTtsSegment, voiceService: VoiceService): Promise<void> {
   try {
     segment.state = 'streaming';
     for (const subscriber of segment.subscribers) flushLiveTtsSubscriber(segment, subscriber);
-    const buffer = await voiceService.generateTTS(segment.text, segment.voice);
-    publishLiveTtsChunk(segment, buffer);
+    await voiceService.generateTTS(segment.text, segment.voice, undefined, {
+      purpose: 'read_aloud',
+      onChunk: (chunk) => publishLiveTtsChunk(segment, chunk),
+    });
     completeLiveTtsSegment(segment);
   } catch (error) {
     failLiveTtsSegment(segment, error);
@@ -717,15 +718,15 @@ router.post('/messages/:id/tts', async (req, res) => {
     if (new Set(segments.map((s) => s.voice)).size > 1) {
       voiceUsed = 'multi';
       try {
-        buffer = await voiceService.generateMultiVoiceMp3(segments);
+        buffer = await voiceService.generateMultiVoiceMp3(segments, { purpose: 'read_aloud' });
       } catch (err) {
         console.warn('[Read-aloud] Multi-voice stitch failed, falling back to single:', (err as Error).message);
         voiceUsed = segments[0]?.voice ?? 'default';
-        buffer = await voiceService.generateTTS(message.content, segments[0]?.voice);
+        buffer = await voiceService.generateTTS(message.content, segments[0]?.voice, undefined, { purpose: 'read_aloud' });
       }
     } else {
       voiceUsed = segments[0]?.voice ?? 'default';
-      buffer = await voiceService.generateTTS(message.content, segments[0]?.voice);
+      buffer = await voiceService.generateTTS(message.content, segments[0]?.voice, undefined, { purpose: 'read_aloud' });
     }
 
     const fileMeta = saveFile(buffer, `read-aloud-${id}.mp3`, 'audio/mpeg');
