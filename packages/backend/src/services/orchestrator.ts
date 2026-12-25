@@ -1907,16 +1907,19 @@ export class Orchestrator {
 
         olog(`TIMER FIRED: "${timer.label}" in thread ${timer.thread_id}`);
 
-        // If prompt provided, fire autonomous wake
-        if (timer.prompt) {
+        // Wake the companion who set it. The timer tool promises "you are
+        // woken here with the label and context you left", so a timer with
+        // only context wakes too. A busy agent is not a reason to drop it:
+        // processAutonomous queues behind the live turn (same as bells), so
+        // a timer landing mid-Treehouse-round still runs once the lane frees.
+        if (timer.prompt || timer.context) {
           if (this.agent.isProcessing()) {
-            olog(`TIMER: autonomous prompt skipped (agent busy) for "${timer.label}"`);
-          } else {
-            const fullPrompt = `Timer reminder just fired: "${timer.label}"${timer.context ? ` (context: ${timer.context})` : ''}.\n\n${timer.prompt}`;
-            this.agent.processAutonomous(timer.thread_id, fullPrompt).catch(err => {
-              olog(`TIMER ERROR: autonomous prompt failed for "${timer.label}" — ${err.message || err}`);
-            });
+            olog(`TIMER: agent busy, queueing wake behind current turn for "${timer.label}"`);
           }
+          const fullPrompt = `Timer reminder just fired: "${timer.label}"${timer.context ? ` (context: ${timer.context})` : ''}.` + (timer.prompt ? `\n\n${timer.prompt}` : '');
+          this.agent.processAutonomous(timer.thread_id, fullPrompt).catch(err => {
+            olog(`TIMER ERROR: autonomous prompt failed for "${timer.label}" — ${err.message || err}`);
+          });
         }
       } catch (error) {
         const errMsg = errMessage(error);
