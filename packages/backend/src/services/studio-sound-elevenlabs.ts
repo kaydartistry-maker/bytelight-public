@@ -286,11 +286,58 @@ function strings(raw: unknown, maxItems: number, maxLen: number): string[] {
   return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string').map((x) => x.trim().slice(0, maxLen)).filter(Boolean).slice(0, maxItems) : [];
 }
 
+/** ElevenLabs Music v2.5 speaks in chunks: each one a block of text whose
+ *  first line may name the part ("[Verse 1]"), with its own styles and no
+ *  song-wide styles. The phone edits sections, so chunks are read into
+ *  sections here: styles every chunk shares become the song's styles, the
+ *  rest stay with their part. */
+function sectionsFromChunks(chunks: unknown[]): Record<string, unknown> {
+  const parts = chunks.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object');
+  const pos = parts.map((c) => strings(c.positive_styles, 40, 200));
+  const neg = parts.map((c) => strings(c.negative_styles, 40, 200));
+  const shared = (lists: string[][]) => (lists.length ? lists[0].filter((st) => lists.every((l) => l.includes(st))) : []);
+  const gPos = shared(pos);
+  const gNeg = shared(neg);
+  return {
+    positive_global_styles: gPos,
+    negative_global_styles: gNeg,
+    sections: parts.map((c, i) => {
+      const rows = (typeof c.text === 'string' ? c.text : '').split('\n').map((l) => l.trim()).filter(Boolean);
+      const head = rows[0]?.match(/^\[(.+)\]$/);
+      return {
+        section_name: head ? head[1] : '',
+        positive_local_styles: pos[i].filter((st) => !gPos.includes(st)),
+        negative_local_styles: neg[i].filter((st) => !gNeg.includes(st)),
+        duration_ms: c.duration_ms,
+        lines: head ? rows.slice(1) : rows,
+      };
+    }),
+  };
+}
+
+/** What ElevenLabs Music v2.5 takes as a composition plan: our sections
+ *  written back out as chunks, the song's styles carried on every chunk. */
+export function chunkPlan(plan: MusicPlan): { chunks: Array<Record<string, unknown>> } {
+  return {
+    chunks: plan.sections.map((sec) => ({
+      text: [`[${sec.section_name}]`, ...sec.lines].join('\n'),
+      duration_ms: sec.duration_ms,
+      positive_styles: [...plan.positive_global_styles, ...sec.positive_local_styles],
+      negative_styles: [...plan.negative_global_styles, ...sec.negative_local_styles],
+      context_adherence: 'high',
+      conditioning_ref: null,
+      condition_strength: null,
+    })),
+  };
+}
+
 /** A music plan from ElevenLabs or from the phone, checked and bounded.
- *  Null when it has no usable sections. */
-export function cleanMusicPlan(raw: unknown): MusicPlan | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const r = raw as Record<string, unknown>;
+ *  Takes the sections shape or v2.5's chunks. Null when it has no usable
+ *  sections. */
+export function cleanMusicPlan(input: unknown): MusicPlan | null {
+  if (!input || typeof input !== 'object') return null;
+  const raw = input as Record<string, unknown>;
+  const r = !Array.isArray(raw.sections) && Array.isArray(raw.chunks) ? sectionsFromChunks(raw.chunks) : raw;
   const sections = (Array.isArray(r.sections) ? r.sections : []).slice(0, 30).flatMap((x) => {
     if (!x || typeof x !== 'object') return [];
     const sec = x as Record<string, unknown>;
@@ -344,7 +391,7 @@ export async function makeElevenMusic(setup: SoundSetup): Promise<GenerateResult
   const plan = setup.plan ? cleanMusicPlan(setup.plan) : null;
   if (!plan && !words) throw new ImageGenError(`Describe the ${instrumental ? 'music' : 'song'} first.`);
   const body: Record<string, unknown> = plan
-    ? { composition_plan: instrumental ? { ...plan, sections: plan.sections.map((sec) => ({ ...sec, lines: [] })) } : plan, model_id: MUSIC_MODEL }
+    ? { composition_plan: chunkPlan(instrumental ? { ...plan, sections: plan.sections.map((sec) => ({ ...sec, lines: [] })) } : plan), model_id: MUSIC_MODEL }
     : {
         prompt: words.slice(0, MUSIC_MAX_PROMPT),
         music_length_ms: Math.round(musicSeconds(setup) * 1000),

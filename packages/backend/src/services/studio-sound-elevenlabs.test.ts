@@ -8,6 +8,7 @@ import {
   makeElevenMusic,
   musicSeconds,
   planElevenMusic,
+  chunkPlan,
   SAY_MODEL,
   chargedCredits,
   chatVoiceId,
@@ -281,9 +282,30 @@ describe('ElevenLabs Music', () => {
     await makeElevenMusic({ room: 'song', engine: 'elevenlabs', prompt: 'bossa nova', plan: PLAN });
     await makeElevenMusic({ room: 'music', engine: 'elevenlabs', prompt: 'lofi', duration: 45 });
     assert.deepEqual(Object.keys(bodies[0]).sort(), ['composition_plan', 'model_id']);
-    assert.deepEqual((bodies[0].composition_plan as typeof PLAN).sections[1].lines, ['sun on the water', 'slow afternoon']);
+    const sent = bodies[0].composition_plan as { chunks: Array<{ text: string; positive_styles: string[]; duration_ms: number }> };
+    assert.deepEqual(sent.chunks.map((c) => c.text), ['[Intro]', '[Verse]\nsun on the water\nslow afternoon']);
+    assert.deepEqual(sent.chunks[1].positive_styles, ['bossa nova', 'soft guitar', 'breathy vocal']);
+    assert.equal('sections' in sent, false);
     assert.deepEqual(bodies[1], { prompt: 'lofi', music_length_ms: 45000, model_id: 'music_v2_5', force_instrumental: true });
     assert.deepEqual([stored[0].meta.sound?.tool, stored[0].meta.sound?.charged, stored[0].meta.backend], ['music_v2_5', 950, 'elevenlabs']);
+  });
+
+  it('reads v2.5 chunks into sections and writes them back the same', () => {
+    const chunks = [
+      { text: '[Intro]', duration_ms: 12000, positive_styles: ['funk', 'sleigh bells', 'soft pad'], negative_styles: ['harsh'] },
+      { text: '[Verse 1]\nLittle light on your wrist\nLittle knock on glass', duration_ms: 22000, positive_styles: ['funk', 'sleigh bells', 'male lead'], negative_styles: ['harsh'] },
+      { text: 'no header line', duration_ms: 8000, positive_styles: ['funk', 'sleigh bells'], negative_styles: ['harsh'] },
+    ];
+    const plan = cleanMusicPlan({ chunks })!;
+    assert.deepEqual([plan.positive_global_styles, plan.negative_global_styles], [['funk', 'sleigh bells'], ['harsh']]);
+    assert.deepEqual(plan.sections.map((sec) => [sec.section_name, sec.lines, sec.positive_local_styles]), [
+      ['Intro', [], ['soft pad']],
+      ['Verse 1', ['Little light on your wrist', 'Little knock on glass'], ['male lead']],
+      ['Section', ['no header line'], []],
+    ]);
+    const back = chunkPlan(plan).chunks;
+    assert.deepEqual(back.slice(0, 2).map((c) => [c.text, c.duration_ms, c.positive_styles]), chunks.slice(0, 2).map((c) => [c.text, c.duration_ms, c.positive_styles]));
+    assert.equal(cleanMusicPlan({ chunks: [] }), null);
   });
 
   it('estimates from the plan or the length, labelled as an estimate', () => {
