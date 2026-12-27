@@ -1,7 +1,7 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkPosition, clientKey, distanceMeters, type WatchedPlace } from './places';
+import { checkPosition, clientKey, distanceMeters, loadNotNow, localDay, saveNotNow, type WatchedPlace } from './places';
 
 // Made-up places, made-up coordinates.
 const studio: WatchedPlace = { id: 'p1', name: 'Test Studio', kind: 'place', lat: 10.5, lng: -20.25, radius_m: 150, here: false };
@@ -52,4 +52,18 @@ test('two overlapping places: the nearer arrival comes first', () => {
 test('client keys differ by place, kind and moment', () => {
   assert.notEqual(clientKey('p1', 'arrive', 1), clientKey('p1', 'leave', 1));
   assert.notEqual(clientKey('p1', 'arrive', 1), clientKey('p1', 'arrive', 2));
+});
+
+test('not now: only today\'s answers survive a reopen', () => {
+  const store = new Map<string, string>();
+  const fake = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } };
+  saveNotNow({ 'p1:arrive': '2026-12-26', 'p2:arrive': '2026-12-27' }, fake);
+  assert.deepEqual(loadNotNow(fake, '2026-12-27'), { 'p2:arrive': '2026-12-27' });
+  assert.deepEqual(loadNotNow(fake, '2026-12-28'), {});
+});
+
+test('not now: a broken stored value reads as nothing', () => {
+  const fake = { getItem: () => '{not json' };
+  assert.deepEqual(loadNotNow(fake, '2026-12-27'), {});
+  assert.equal(localDay(new Date(2026, 11, 7)), '2026-12-07');
 });

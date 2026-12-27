@@ -13,7 +13,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MapPin, X } from 'lucide-react';
 import { ThemeConfig } from '../../lib/theme';
 import { cn } from '../../lib/utils';
-import { checkPosition, clientKey, type WatchedPlace } from '../../lib/places';
+import { checkPosition, clientKey, loadNotNow, localDay, saveNotNow, type NotNowList, type WatchedPlace } from '../../lib/places';
 import { placesCall, placesStyles, readPosition, type PlacePrompt } from './places-ui';
 import { setPortalTarget, targetFor } from '../../lib/portal-target';
 import { nativeArrivals, placeForTap, type ArrivalTap, type ArrivalsDriver, type WatchList } from '../../bytelight/portals-arrivals';
@@ -58,7 +58,8 @@ export function PlacesWatcher({ themeConfig, themeMode, paused, onOpen, arrivals
   const [card, setCard] = useState<Card | null>(null);
   const places = useRef<WatchedPlace[]>([]);
   const enabled = useRef(false);
-  const dismissed = useRef(new Set<string>());
+  // "Not now" holds across app reopens until the operator is clearly outside or the day turns.
+  const dismissed = useRef<NotNowList>(loadNotNow());
   const checking = useRef(false);
   const cardOpen = useRef(false);
   cardOpen.current = card !== null;
@@ -85,10 +86,18 @@ export function PlacesWatcher({ themeConfig, themeMode, paused, onOpen, arrivals
     try {
       const pos = await readPosition();
       const result = checkPosition(places.current, pos);
-      for (const id of result.clearlyOutside) {
-        dismissed.current.delete(`${id}:arrive`);
+      const today = localDay();
+      const kept: NotNowList = {};
+      for (const [k, day] of Object.entries(dismissed.current)) {
+        if (day !== today) continue;
+        if (result.clearlyOutside.some((id) => k === `${id}:arrive`)) continue;
+        kept[k] = day;
       }
-      const next = result.transitions.find((t) => !dismissed.current.has(`${t.place.id}:${t.kind}`));
+      if (Object.keys(kept).length !== Object.keys(dismissed.current).length) {
+        dismissed.current = kept;
+        saveNotNow(kept);
+      }
+      const next = result.transitions.find((t) => !(`${t.place.id}:${t.kind}` in dismissed.current));
       if (!next) return;
       const preview = await placesCall<{ visit: number; prompts: PlacePrompt[] }>(`/${encodeURIComponent(next.place.id)}/preview?kind=${next.kind}`);
       setCard({ place: next.place, kind: next.kind, visit: preview.visit, prompts: preview.prompts, key: clientKey(next.place.id, next.kind), stage: 'ask' });
@@ -145,7 +154,10 @@ export function PlacesWatcher({ themeConfig, themeMode, paused, onOpen, arrivals
   }, [loadList, check]);
 
   const notNow = () => {
-    if (card) dismissed.current.add(`${card.place.id}:${card.kind}`);
+    if (card) {
+      dismissed.current = { ...dismissed.current, [`${card.place.id}:${card.kind}`]: localDay() };
+      saveNotNow(dismissed.current);
+    }
     setCard(null);
   };
 

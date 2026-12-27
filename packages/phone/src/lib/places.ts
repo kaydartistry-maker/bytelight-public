@@ -85,3 +85,40 @@ export function clientKey(placeId: string, kind: 'arrive' | 'leave', now = Date.
 }
 
 export const RADIUS_CHOICES = [75, 150, 300, 500] as const;
+
+/**
+ * "Not now" answers that outlive a closed app. Each one holds until the operator is
+ * clearly outside that place, or until the end of the day it was given on
+ * (the phone's own day), whichever comes first.
+ */
+export type NotNowList = Record<string, string>; // `${placeId}:${kind}` -> YYYY-MM-DD
+
+const NOT_NOW_KEY = 'bytelight.places.notNow';
+
+export function localDay(now = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/** Keeps only today's answers. */
+export function freshNotNow(list: NotNowList, today = localDay()): NotNowList {
+  const out: NotNowList = {};
+  for (const [k, day] of Object.entries(list)) if (day === today) out[k] = day;
+  return out;
+}
+
+export function loadNotNow(store: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage, today = localDay()): NotNowList {
+  try {
+    const raw = store?.getItem(NOT_NOW_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? freshNotNow(parsed as NotNowList, today) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveNotNow(list: NotNowList, store: Pick<Storage, 'setItem'> | undefined = globalThis.localStorage): void {
+  try { store?.setItem(NOT_NOW_KEY, JSON.stringify(list)); } catch { /* private mode or full: it lives for this session only */ }
+}
