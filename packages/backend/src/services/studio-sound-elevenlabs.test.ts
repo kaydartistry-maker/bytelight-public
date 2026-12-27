@@ -306,6 +306,8 @@ describe('ElevenLabs Music', () => {
     const back = chunkPlan(plan).chunks;
     assert.deepEqual(back.slice(0, 2).map((c) => [c.text, c.duration_ms, c.positive_styles]), chunks.slice(0, 2).map((c) => [c.text, c.duration_ms, c.positive_styles]));
     assert.equal(cleanMusicPlan({ chunks: [] }), null);
+    const blank = { ...plan, sections: [{ ...plan.sections[0], section_name: '  ', lines: ['just words'] }] };
+    assert.equal(chunkPlan(blank).chunks[0].text, 'just words');
   });
 
   it('estimates from the plan or the length, labelled as an estimate', () => {

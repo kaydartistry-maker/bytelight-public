@@ -320,7 +320,7 @@ function sectionsFromChunks(chunks: unknown[]): Record<string, unknown> {
 export function chunkPlan(plan: MusicPlan): { chunks: Array<Record<string, unknown>> } {
   return {
     chunks: plan.sections.map((sec) => ({
-      text: [`[${sec.section_name}]`, ...sec.lines].join('\n'),
+      text: [...(sec.section_name.trim() ? [`[${sec.section_name.trim()}]`] : []), ...sec.lines].join('\n'),
       duration_ms: sec.duration_ms,
       positive_styles: [...plan.positive_global_styles, ...sec.positive_local_styles],
       negative_styles: [...plan.negative_global_styles, ...sec.negative_local_styles],
