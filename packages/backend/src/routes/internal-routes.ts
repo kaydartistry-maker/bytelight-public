@@ -67,6 +67,7 @@ import {
 } from '../services/db/self-knowledge.js';
 import { createJournalEntry, listJournalEntries, recallJournalEntry, anchorJournalEntry, updateJournalEntry, effectiveVividness, JournalRemoteError } from '../services/db/journal.js';
 import { listCompanions } from '../services/db/rooms.js';
+import { startOfDay } from '../util/time.js';
 import { sealLetter, listLetters, openLetter, unopenedLettersFor, LetterError } from '../services/db/letters.js';
 import { placeNames } from '../services/db/places.js';
 import { addFieldNote, listFieldNotes, fieldNotesLimit, FieldNoteError } from '../services/db/field-notes.js';
@@ -93,6 +94,25 @@ function isValidSelfKnowledgeOwner(slug: string): boolean {
 
 function isValidLetterActor(slug: string): boolean {
   return slug === 'user' || listCompanions().some((c) => c.id === slug);
+}
+
+/**
+ * Who a companion's letter goes to: ids, names, or the owner by name. Nobody
+ * said means the owner. A letter can never be changed, so a name nobody here
+ * has is refused instead of sealed to no one.
+ */
+function letterRecipients(raw: unknown): string[] {
+  const said = (Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : []).map((r) => String(r).trim()).filter(Boolean);
+  if (said.length === 0) return ['user'];
+  const owner = getBytelightConfig().identity.user_name.trim().toLowerCase();
+  const residents = listCompanions();
+  return [...new Set(said.map((name) => {
+    const n = name.toLowerCase();
+    const resident = residents.find((c) => c.id.toLowerCase() === n) ?? residents.find((c) => c.display_name.trim().toLowerCase() === n);
+    if (resident) return resident.id;
+    if (n === 'user' || n === owner) return 'user';
+    throw new LetterError(`Nobody here is called '${name.slice(0, 40)}'. Use one of: user (your person), ${residents.map((c) => c.id).join(', ')}.`);
+  }))];
 }
 
 // Ledger attribution: the internal routes are the CLI lane's hands (tools/sc.mjs
@@ -1447,14 +1467,16 @@ export function createInternalRoutes(): Router {
         res.status(400).json({ error: `Unknown author slug '${author}'` });
         return;
       }
+      // A plain day opens when that day starts where the owner lives, not in UTC.
+      const day = typeof openAt === 'string' ? startOfDay(openAt.trim()) : null;
       const letter = sealLetter({
         author,
-        recipients: Array.isArray(recipients) ? recipients : [],
+        recipients: letterRecipients(recipients),
         kind: kind ?? 'letter',
         title: title ?? null,
         content: content ?? '',
         seal: seal ?? 'open',
-        openAt: openAt ?? null,
+        openAt: day ? day.toISOString() : openAt ?? null,
         hidden: hidden === true,
         placeId: typeof placeId === 'string' ? placeId : typeof place_id === 'string' ? place_id : null,
         visit: visit ?? null,
@@ -1622,6 +1644,13 @@ export function createInternalRoutes(): Router {
     const letters = String(req.query.unopened) === '1'
       ? unopenedLettersFor(viewer)
       : listLetters(viewer);
+    // mine=1: only the ones they wrote or were written, newest first.
+    if (String(req.query.mine) === '1') {
+      const mine = letters.filter((l) => l.author === viewer || l.recipients.includes(viewer));
+      const limit = Math.max(1, Math.min(50, Math.floor(Number(req.query.limit)) || 10));
+      res.json({ total: mine.length, letters: mine.slice(0, limit) });
+      return;
+    }
     res.json({ letters });
   });
 

@@ -774,6 +774,46 @@ switch (cmd) {
     break;
   }
 
+  case 'letter': {
+    // Permanent letters. There is no edit and no delete, on purpose.
+    const sub = args[0];
+    const usage = 'Usage: sc letter write "<words>" --as <slug> [--to <slug,slug>] [--title "..."] [--kind letter|vow|confession|keepsake] [--sealed | --on YYYY-MM-DD [--hidden] | --place <place id> [--visit N]] | sc letter list --as <slug> [--limit N] | sc letter open <id> --as <slug>';
+    const as = flagValue(args, '--as');
+    const said = args[1] && !args[1].startsWith('--') ? args[1] : undefined;
+    const on = flagValue(args, '--on');
+    const place = flagValue(args, '--place');
+    // A seal with its day or place left out must not go out readable.
+    const halfSeal = (args.includes('--on') && (!on || on.startsWith('--'))) || (args.includes('--place') && (!place || place.startsWith('--')));
+    const seals = ['--sealed', '--on', '--place'].filter((f) => args.includes(f)).length;
+    if (sub === 'list' && as) {
+      await get(`letters?${new URLSearchParams({ companion: as, mine: '1', limit: flagValue(args, '--limit') ?? '10' })}`);
+    } else if (sub === 'open' && said && as) {
+      await post(`letters/${encodeURIComponent(said)}/open`, { companion: as });
+    } else if (sub === 'write' && said && as && !halfSeal && seals <= 1) {
+      await post('letters', {
+        companion: as, content: said, recipients: flagValue(args, '--to'), title: flagValue(args, '--title'), kind: flagValue(args, '--kind'),
+        seal: on ? 'date' : place ? 'place' : args.includes('--sealed') ? 'on_open' : 'open',
+        openAt: on, hidden: args.includes('--hidden'), placeId: place, visit: flagValue(args, '--visit'),
+      });
+    } else {
+      console.log(usage);
+    }
+    break;
+  }
+
+  case 'fieldnote': {
+    // A sentence or two about the day, on the Field Notes page.
+    const as = flagValue(args, '--as');
+    if (args[0] === 'list') {
+      await get(`field-notes?limit=${encodeURIComponent(flagValue(args, '--limit') ?? '10')}`);
+    } else if (args[0] === 'write' && args[1] && !args[1].startsWith('--') && as) {
+      await post('field-notes', { companion: as, text: args[1], day: flagValue(args, '--day') });
+    } else {
+      console.log('Usage: sc fieldnote write "<note>" --as <slug> [--day YYYY-MM-DD] | sc fieldnote list [--limit N]');
+    }
+    break;
+  }
+
   case 'status': {
     // What shows under your name on her Status widget. No flags = read
     // everyone's (hers included). An empty value clears that one.
@@ -851,7 +891,7 @@ switch (cmd) {
 
   default:
     console.log('sc — bytelight internal API CLI');
-    console.log('Commands: share, canvas, voice, discord, image, spellbook, schedule, timer, react, star, impulse, watch, tg, search, backfill, memory, library, battleship, places, spotify, status, intention, note, journal, artifact');
+    console.log('Commands: share, canvas, voice, discord, image, spellbook, schedule, timer, react, star, impulse, watch, tg, search, backfill, memory, library, battleship, places, spotify, status, intention, note, journal, letter, fieldnote, artifact');
     break;
 }
 

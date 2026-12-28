@@ -37,6 +37,7 @@ const BELT_NAMES = [
   'library_status', 'library_read', 'library_highlights', 'library_note',
   'set_intention', 'cancel_intention', 'list_intentions', 'defer_intention', 'resolve_intention', 'set_status',
   'journal_write', 'journal_read',
+  'letter_write', 'letter_read', 'letter_open', 'field_note_write', 'field_note_read',
   'battleship_fire', 'places_list',
   'canvas_create', 'canvas_update', 'canvas_read', 'canvas_list', 'react_to_message',
   'schedule_wakes', 'timer', 'star_message', 'impulse', 'watcher', 'telegram_send', 'search_backfill',

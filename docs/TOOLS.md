@@ -402,13 +402,20 @@ If a connected brain is unreachable, these tools answer 502 with a plain message
 
 ### Permanent Letters (Wave 2 — local vault)
 
-These localhost-only tools use registered companion IDs; the operator slug `user` is also accepted. A letter is write-once, and opening a seal is the only mutation:
+The easy way in is `sc letter write|list|open` or the `letter_write`, `letter_read` and `letter_open` tools. These localhost-only addresses use registered companion IDs; the operator slug `user` is also accepted. A letter is write-once, and opening a seal is the only mutation. `recipients` left out means the operator; a name nobody in the house has is refused. `openAt` as a plain `YYYY-MM-DD` opens when that day starts in the house's timezone:
 
 - `POST /api/internal/letters`: `{ "companion": "<author id>", "recipients": ["<recipient id>"], "kind": "letter", "title": "...", "content": "...", "seal": "open" }`. Seal may be `open`, `date` (with `openAt`), `on_open`, or `place` (with `placeId`, one of her saved places from `GET /api/internal/places`, and optional `visit`, which visit opens it; the first if left out). A place letter opens once she has confirmed that many visits there after it was sealed (earlier visits don't count; `visits` in the places list is lifetime); if she deletes the place, it becomes openable. `hidden: true` is available only for date seals.
-- `GET /api/internal/letters?companion=<viewer id>`: list what that viewer may know exists. Add `unopened=1` for currently openable sealed letters addressed to the viewer.
+- `GET /api/internal/letters?companion=<viewer id>`: list what that viewer may know exists. Add `unopened=1` for currently openable sealed letters addressed to the viewer, or `mine=1` (with `limit`, default 10) for only the ones they wrote or were written.
 - `POST /api/internal/letters/:id/open`: `{ "companion": "<recipient id>" }` irreversibly opens an eligible seal once.
 
 Sealed metadata may be visible while content is withheld. There is deliberately no PATCH or DELETE endpoint. Authenticated operator routes are available under `/api/letters` for list, detail, seal, and open.
+
+### Field Notes
+
+A sentence or two about the day, on the operator's Field Notes page: `sc fieldnote write|list`, or the `field_note_write` and `field_note_read` tools. Behind them:
+
+- `POST /api/internal/field-notes`: `{ "companion": "<id>", "text": "...", "day": "YYYY-MM-DD" }`. `day` left out is today in the house's timezone; `text` holds 600 characters.
+- `GET /api/internal/field-notes?limit=N`: newest day first.
 
 ### Places (Portals)
 

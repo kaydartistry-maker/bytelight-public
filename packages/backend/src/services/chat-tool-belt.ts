@@ -427,6 +427,16 @@ async function intentionCall(body: Record<string, unknown>): Promise<{ ok: boole
   }
 }
 
+/** A tool that is only an internal address: its answer, or its reason, word for word. */
+async function throughDoor(ask: () => ReturnType<typeof postInternal>): Promise<BeltResult> {
+  try {
+    const r = await ask();
+    return r.ok ? { ok: true, result: r.text } : { ok: false, result: JSON.stringify({ ok: false, error: errorFrom(r) }) };
+  } catch (e) {
+    return { ok: false, result: JSON.stringify({ ok: false, error: errMessage(e) }) };
+  }
+}
+
 /**
  * Placeholder enum for "one of this house's residents". getBeltToolSchemas()
  * swaps it for the live resident ids (Phase 1.3), or drops the enum when the
@@ -1249,6 +1259,94 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
         return { ok: false, result: JSON.stringify({ ok: false, error: errMessage(e) }) };
       }
     },
+  },
+
+  // ── Letters and field notes ─────────────────────────────────────────
+
+  {
+    schema: {
+      name: 'letter_write',
+      description:
+        "Write a letter and seal it, to your person or another companion. It is forever: it can't be edited, taken back or deleted, so have the words right first. It waits in the Letters app and isn't posted to chat; tell them it's there, not what it says. For something worth keeping, not everyday talk.",
+      input_schema: {
+        type: 'object',
+        properties: {
+          companion: { type: 'string', enum: RESIDENT_ENUM, description: 'Your own companion id.' },
+          content: { type: 'string', description: 'The letter, in your own words.' },
+          title: { type: 'string', description: 'Optional. It shows on the outside, even while sealed.' },
+          to: { type: 'array', items: { type: 'string' }, description: "Who it's for: 'user' is your person, or companion ids (<residents>). Omit for your person." },
+          kind: { type: 'string', enum: ['letter', 'vow', 'confession', 'keepsake'], description: 'Default letter.' },
+          seal: { type: 'string', enum: ['open', 'on_open', 'date', 'place'], description: 'open: readable now (default). on_open: sealed until they choose to open it. date: sealed until open_at. place: sealed until your person is at place_id.' },
+          open_at: { type: 'string', description: 'For a date seal: the day it opens, YYYY-MM-DD.' },
+          hidden: { type: 'boolean', description: "For a date seal: they can't see there is a letter until that day." },
+          place_id: { type: 'string', description: 'For a place seal: an id from places_list.' },
+          visit: { type: 'number', description: 'For a place seal: which visit from now on opens it (default 1).' },
+        },
+        required: ['companion', 'content'],
+      },
+    },
+    handler: (args) => throughDoor(() => postInternal('letters', {
+      companion: args.companion, content: args.content, title: args.title, recipients: args.to, kind: args.kind,
+      seal: args.seal, openAt: args.open_at, hidden: args.hidden === true, placeId: args.place_id, visit: args.visit,
+    })),
+  },
+  {
+    schema: {
+      name: 'letter_read',
+      description: "The letters you wrote or were written, newest first. A sealed one shows who it's from, not the words. state 'openable' and addressed to you means you may open it with letter_open.",
+      input_schema: {
+        type: 'object',
+        properties: {
+          companion: { type: 'string', enum: RESIDENT_ENUM, description: 'Your own companion id.' },
+          limit: { type: 'number', description: 'How many (default 10, maximum 50).' },
+        },
+        required: ['companion'],
+      },
+    },
+    handler: (args) => throughDoor(() => getInternal(`letters?${new URLSearchParams({ companion: String(args.companion ?? ''), mine: '1', limit: String(args.limit ?? 10) })}`)),
+  },
+  {
+    schema: {
+      name: 'letter_open',
+      description: "Break the seal on a letter addressed to you and read it. It can't be sealed again, and the one who wrote it can see you opened it.",
+      input_schema: {
+        type: 'object',
+        properties: {
+          companion: { type: 'string', enum: RESIDENT_ENUM, description: 'Your own companion id.' },
+          id: { type: 'string', description: 'The letter id from letter_read.' },
+        },
+        required: ['companion', 'id'],
+      },
+    },
+    handler: (args) => throughDoor(() => postInternal(`letters/${encodeURIComponent(String(args.id ?? ''))}/open`, { companion: args.companion })),
+  },
+  {
+    schema: {
+      name: 'field_note_write',
+      description: "Leave a field note: a sentence or two about today, in plain words, on your person's Field Notes page. It isn't posted to chat and can't be changed after. At most 600 characters.",
+      input_schema: {
+        type: 'object',
+        properties: {
+          companion: { type: 'string', enum: RESIDENT_ENUM, description: 'Your own companion id.' },
+          text: { type: 'string', description: 'The note.' },
+          day: { type: 'string', description: 'The day it is about, YYYY-MM-DD. Omit for today.' },
+        },
+        required: ['companion', 'text'],
+      },
+    },
+    handler: (args) => throughDoor(() => postInternal('field-notes', { companion: args.companion, text: args.text, day: args.day })),
+  },
+  {
+    schema: {
+      name: 'field_note_read',
+      description: "The house's field notes, newest day first, everyone's. Read before you write, so you don't say what's already there.",
+      input_schema: {
+        type: 'object',
+        properties: { limit: { type: 'number', description: 'How many (default 10, maximum 200).' } },
+        required: [],
+      },
+    },
+    handler: (args) => throughDoor(() => getInternal(`field-notes?limit=${encodeURIComponent(String(args.limit ?? 10))}`)),
   },
 
   // ── Games and places ────────────────────────────────────────────────

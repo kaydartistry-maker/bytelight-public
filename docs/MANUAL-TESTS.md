@@ -41,6 +41,12 @@ Do these after every UI-touching batch.
 - [ ] In a house with no brain, ask a companion to write in their journal → it shows in the Journal app, with no Mind tab
 - [ ] Ask for a dream → it shows with its vividness bar at 100%
 
+### 1d. Letters and Field Notes from them
+- [ ] Ask a companion to write you a letter you choose when to open → it's in Letters, sealed; opening it shows the words
+- [ ] Ask for one that opens tomorrow → it's sealed, with tomorrow's date
+- [ ] Write one to them, then tell them it's there → they can read it
+- [ ] Ask for a field note about today → it's on the Field Notes page under today
+
 ### 2. WebSocket reconnect
 - [ ] Inspect the backend log after connecting → it reports only whether a cookie exists; the cookie value/session token is absent
 - [ ] With chat open, stop the backend (`Ctrl+C` in terminal)
