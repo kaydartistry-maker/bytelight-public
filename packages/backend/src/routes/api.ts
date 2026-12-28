@@ -16,6 +16,7 @@ import { createPublicRoutes } from './public-routes.js';
 import ccRoutes from './cc-routes.js';
 import { createPreferencesRoutes } from './preferences-routes.js';
 import { createProfilesRoutes } from './profiles-routes.js';
+import { createMoveInRoutes } from './move-in-routes.js';
 import { createAppSettingsRoutes } from './app-settings-routes.js';
 import { createThemeAssetsRoutes } from './theme-assets-routes.js';
 import { createCompanionSettingsRoutes } from './companion-settings-routes.js';
@@ -114,6 +115,8 @@ router.use(createPreferencesRoutes());
 // Speaker profiles (companion-a/companion-b/user/fallback avatars + names) — ported from
 // Thornvale. Sits with the other user-facing settings routers.
 router.use(createProfilesRoutes());
+// Moving in: the first-open screens of a brand new house (move-in-routes.ts).
+router.use(createMoveInRoutes());
 // App-settings sync (Slice 8): the phone's look, house settings, fonts and
 // Closet across devices. Behind authMiddleware above, beside its neighbours.
 router.use(createAppSettingsRoutes());

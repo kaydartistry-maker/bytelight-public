@@ -2218,6 +2218,15 @@ export function __setHeartbeatSessionForTests(key: string, session: HeartbeatSes
   sessions.set(key, session);
 }
 
+/**
+ * Put every warm lane to sleep; each wakes as a new session on its next turn,
+ * reading CLAUDE.md as it is then. For when their instructions were just
+ * replaced (moving in). The caller makes sure no turn is running.
+ */
+export function restAllHeartbeats(): void {
+  for (const s of sessions.values()) s.stop();
+}
+
 export function shutdownAllHeartbeats(): void {
   for (const s of sessions.values()) {
     s.stop();

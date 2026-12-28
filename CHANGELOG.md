@@ -6,6 +6,16 @@ byte-light is a fork of [Resonant](https://github.com/codependentai/resonant), t
 
 ---
 
+## 2026-12-28 — moving in
+
+- **A new house opens on "Who's moving in?"** Paste each companion's instructions or add their files (or one file for all of them), add faces and your name, pick a look, and they say hello first, on your own engine. No file to open. Your place is kept on the house, so the phone and the laptop agree. A house you have already talked in never sees it.
+- Instructions go into `CLAUDE.md` word for word. If yours already has your own words, a copy goes to `data/claude-md-backups/` first.
+- The bells wait until the move-in is done, so the first thing you hear is their hello. If the engine isn't signed in, the screen says so and shows the fix.
+- A companion's photo can go straight to their Studio references for selfies.
+- A house with no brain connected is never told it has one.
+
+---
+
 ## 2026-12-23 (part three) — the Artifacts drawer grows up, Gemini and Mage in the Studio, messages that wait for signal
 
 Things you'll notice:

@@ -43,6 +43,27 @@ export function processNameFor(houseName) {
   return slug || 'bytelight';
 }
 
+/**
+ * The id of the house's own brain. It must never be a companion's id: replies
+ * the companions share are filed under the brain, so a house called Teacup
+ * with a Teacup in it would show everyone's words under Teacup's name.
+ *
+ * Running setup again keeps the id the house already has (`before`): everyone
+ * in it is seated on that brain, and a new id would leave them behind.
+ */
+export function brainIdFor(houseName, residentNames = [], before = null) {
+  if (before) return before;
+  const taken = new Set(residentNames.map(processNameFor));
+  let id = `${processNameFor(houseName)}-house`;
+  while (taken.has(id)) id += '-house';
+  return id;
+}
+
+/** The brain id in an existing bytelight.yaml, or null. */
+export function brainIdIn(yamlText = '') {
+  return /^\s*local_brain_id:\s*["']?([^"'\s#]+)/m.exec(yamlText)?.[1] ?? null;
+}
+
 /** "A", "A and B", "A, B and C". */
 export function joinNames(names) {
   const list = names.filter(Boolean);

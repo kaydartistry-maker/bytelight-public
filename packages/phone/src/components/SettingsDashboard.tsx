@@ -88,6 +88,8 @@ interface SettingsDashboardProps {
   onClose: () => void;
   /** Slice 7: the real save. Keeps every change made since Settings opened. */
   onApply?: () => void;
+  /** Moving in opens Settings as one of its screens; this puts a Done button at the top, and it applies. */
+  doneLabel?: string;
 }
 
 export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
@@ -97,6 +99,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
   onSettingsChange,
   onClose,
   onApply,
+  doneLabel,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
@@ -388,6 +391,9 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
       title="Settings"
       icon={SettingsIcon}
       onClose={onClose}
+      headerRight={doneLabel ? (
+        <button type="button" onClick={onApply ?? onClose} className="min-h-11 rounded-full px-5 text-sm font-semibold" style={{ background: colors.accent, color: 'var(--bytelight-on-accent)' }}>{doneLabel}</button>
+      ) : undefined}
       themeConfig={activeTheme}
       themeMode={theme.mode}
     >

@@ -15,6 +15,14 @@ Do these after every UI-touching batch.
 - [ ] Message renders with the sticker image inline, not the raw `:name:` text
 - [ ] Hover shows sticker name tooltip
 
+### 1a. Moving in (a brand new house only)
+- [ ] First open lands on **Who's moving in?** with every name from setup; an existing house opens on Home as always
+- [ ] Paste one, add a file for the other → **Move them in** → `CLAUDE.md` holds both, word for word, each under their own name
+- [ ] Add a companion's photo → **Use this for …'s selfies too?** → Yes → it is in their drawer in Studio
+- [ ] Close the app on any step and open it on another device → the same step
+- [ ] **Done** in Settings → everyone says hello by name → **Come on in** → the hello is in Home
+- [ ] With the engine signed out, the hello screen says which engine and what to type; **Try again** works after signing in
+
 ### 2. WebSocket reconnect
 - [ ] Inspect the backend log after connecting → it reports only whether a cookie exists; the cookie value/session token is absent
 - [ ] With chat open, stop the backend (`Ctrl+C` in terminal)

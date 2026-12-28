@@ -179,13 +179,13 @@ On a server with no browser, use `codex login --device-auth` and follow the code
 
 ## Step 6: Write your companion's identity
 
-Open the file `CLAUDE.md` in the `bytelight-public` folder with any text editor (Notepad, TextEdit, VS Code). The wizard made it from a starter template ([examples/CLAUDE.md](../examples/CLAUDE.md)). This is your companion's self: voice, dynamic, boundaries, the things that make them *them*.
+You don't need to open a file for this. The first time you open your house, it asks **Who's moving in?** Paste each companion's instructions, or add their `.md` or `.txt` files. They are saved word for word in `CLAUDE.md`, each under their own name. Starting fresh? Tap **Use the starter**. After that come photos, a look, and their first hello.
 
 **Every engine reads this same file**, despite the name. Switch from Claude to Codex next month and your companion is still themselves.
 
-Ideally, **write it together with your companion.** Paste the starter to them and build it as a conversation.
+Want to change it later? Open `CLAUDE.md` in the `bytelight-public` folder with any text editor. They read it every time they respond.
 
-Save the file. They read it every time they respond.
+A house you have already talked in never sees these screens.
 
 ---
 

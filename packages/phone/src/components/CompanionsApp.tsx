@@ -1,9 +1,9 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
-import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { Users, Plus, ChevronDown, ChevronUp, Camera, Minus, Check } from 'lucide-react';
-import Cropper from 'react-easy-crop';
-import getCroppedImg from '../lib/cropImage';
+import React, { useEffect, useState, useRef } from 'react';
+import { Users, Plus, ChevronDown, ChevronUp, Camera } from 'lucide-react';
+import { HOUSE_WORDS } from '@bytelight/shared';
 import { AppShell } from './AppShell';
+import { PhotoCrop } from './PhotoCrop';
 
 import { HexColorPicker } from 'react-colorful';
 import { apiFetch } from '../bytelight';
@@ -74,9 +74,6 @@ export function CompanionsApp({
   // Image cropping state
   const [cropImageSrc, setCropImageSrc] = useState<string | null>(null);
   const [cropTargetId, setCropTargetId] = useState<string | null>(null);
-  const [crop, setCrop] = useState({ x: 0, y: 0 });
-  const [zoom, setZoom] = useState(1);
-  const [croppedAreaPixels, setCroppedAreaPixels] = useState<any>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Window clip: a short muted loop that plays in the header of his profile
@@ -120,10 +117,6 @@ export function CompanionsApp({
     }
   };
 
-  const onCropComplete = useCallback((croppedArea: any, pixels: any) => {
-    setCroppedAreaPixels(pixels);
-  }, []);
-
   const handleImageUpload = (companionId: string) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -139,18 +132,11 @@ export function CompanionsApp({
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const handleSaveCrop = async () => {
-    if (!cropImageSrc || !croppedAreaPixels || !cropTargetId) return;
-    try {
-      const croppedImage = await getCroppedImg(cropImageSrc, croppedAreaPixels, 0, { horizontal: false, vertical: false }, 400);
-      await updateCompanion(cropTargetId, { avatar_url: croppedImage });
-      setCropImageSrc(null);
-      setCropTargetId(null);
-      setCrop({ x: 0, y: 0 });
-      setZoom(1);
-    } catch (e) {
-      console.error('Crop failed:', e);
-    }
+  const handleSaveCrop = async (cropped: string) => {
+    if (!cropTargetId) return;
+    await updateCompanion(cropTargetId, { avatar_url: cropped });
+    setCropImageSrc(null);
+    setCropTargetId(null);
   };
 
   const handleUseFullImage = async () => {
@@ -301,58 +287,12 @@ export function CompanionsApp({
 
         {/* Crop Modal */}
         {cropImageSrc && (
-          <div className="fixed inset-0 z-50 bg-black flex flex-col">
-            <div className="relative flex-1">
-              <Cropper
-                image={cropImageSrc}
-                crop={crop}
-                zoom={zoom}
-                minZoom={0.1}
-                maxZoom={10}
-                aspect={1}
-                cropShape="round"
-                onCropChange={setCrop}
-                onCropComplete={onCropComplete}
-                onZoomChange={setZoom}
-                restrictPosition={false}
-              />
-            </div>
-            <div className="p-4 bg-neutral-900 border-t border-white/10 flex flex-col gap-4">
-              <div className="flex items-center gap-4 px-2">
-                <Minus size={14} className="text-white/40" />
-                <input
-                  type="range"
-                  value={zoom}
-                  min={0.1}
-                  max={10}
-                  step={0.1}
-                  onChange={(e) => setZoom(Number(e.target.value))}
-                  className="flex-1 accent-white h-1 bg-white/20 rounded-lg appearance-none cursor-pointer"
-                />
-                <Plus size={14} className="text-white/40" />
-              </div>
-              <div className="flex justify-end gap-3">
-                <button
-                  onClick={() => { setCropImageSrc(null); setCropTargetId(null); }}
-                  className="px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-white/70 hover:text-white"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleUseFullImage}
-                  className="px-4 py-2 text-[10px] font-bold uppercase tracking-widest border border-white/20 text-white rounded-full hover:bg-white/10"
-                >
-                  Use Full
-                </button>
-                <button
-                  onClick={handleSaveCrop}
-                  className="flex items-center gap-2 px-5 py-2 bg-white text-black text-[10px] font-bold uppercase tracking-widest rounded-full hover:bg-white/90"
-                >
-                  <Check size={16} /> Apply
-                </button>
-              </div>
-            </div>
-          </div>
+          <PhotoCrop
+            src={cropImageSrc}
+            onCancel={() => { setCropImageSrc(null); setCropTargetId(null); }}
+            onFull={() => void handleUseFullImage()}
+            onApply={(cropped) => void handleSaveCrop(cropped)}
+          />
         )}
 
         {loading ? (
@@ -420,6 +360,7 @@ export function CompanionsApp({
                         rows={2}
                         className={cn('w-full bg-transparent border rounded-lg px-3 py-2 text-sm resize-none', colors.panelBorder, colors.textMain)}
                       />
+                      <p className={cn('mt-1 text-xs', colors.textMuted)}>{HOUSE_WORDS.companionCard.bioHint}</p>
                     </div>
 
                     <div>

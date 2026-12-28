@@ -12,7 +12,7 @@ import { getThreadRoster } from './db/rooms.js';
 import { isHeartbeatLaneWarm } from './heartbeat/supervisor.js';
 import { laneTagFor } from './heartbeat/constants.js';
 import { roomBiosReady, laneIdentityFor, renderCastSection, renderLaneSection } from './heartbeat/lane-identity.js';
-import { hasCardsBlock, syncCardsIntoClaudeMd } from './identity-cards.js';
+import { hasCardsBlock, houseClaudeMdPath, syncCardsIntoClaudeMd } from './identity-cards.js';
 
 /**
  * The Room's history freeze: leave out companion replies written since the
@@ -128,7 +128,12 @@ let claudeMdMtime = 0;
  * changed file is read again instead of waiting for a restart.
  */
 function freshClaudeMd(): string {
-  if (!claudeMdPath) return claudeMdContent;
+  if (!claudeMdPath) {
+    // None when the house started; one may have been written since (moving in).
+    const p = houseClaudeMdPath();
+    if (!p) return claudeMdContent;
+    claudeMdPath = p;
+  }
   try {
     const m = statSync(claudeMdPath).mtimeMs;
     if (m !== claudeMdMtime) {

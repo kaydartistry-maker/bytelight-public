@@ -13,6 +13,7 @@ import { roomBiosReady } from './heartbeat/lane-identity.js';
 import { getThreadRoster, listCompanions } from './db/rooms.js';
 import { isLocalBrain } from './local-brain.js';
 import { renderWakePrompt } from './wake-roster.js';
+import { movingIn } from './move-in.js';
 import type { PushService } from './push.js';
 import { registry } from './registry.js';
 import {
@@ -663,6 +664,7 @@ export class Orchestrator {
       const savedLabel = (getConfig(`cron.${def.wakeType}.label`) || '').trim();
 
       const handler = () => {
+        if (this.waitsForMoveIn(def.wakeType)) return;
         if (def.wakeType === 'memory_diet') {
           runMemoryDiet()
             .then(result => olog(`memory_diet: ${JSON.stringify(result)}`))
@@ -720,6 +722,7 @@ export class Orchestrator {
 
     // --- Timer + Trigger polling (every 60 seconds) ---
     this.timerInterval = setInterval(() => {
+      if (movingIn()) return;
       void runTickSteps([
         ['timers', () => this.checkTimers()],
         ['triggers', () => this.checkTriggers()],
@@ -743,6 +746,7 @@ export class Orchestrator {
     const digestEnabled = getConfigBool('digest.enabled', true);
     if (digestEnabled) {
       this.digestInterval = setInterval(() => {
+        if (movingIn()) return;
         runDigest(this.agent).catch(err => olog(`Digest error: ${err.message}`));
       }, 30 * 60 * 1000);
     }
@@ -758,6 +762,7 @@ export class Orchestrator {
     const memoryExtractionMinutes = resolveExtractionInterval(undefined, getConfig('agent.archivist_interval_minutes'));
     if (memoryExtractionEnabled) {
       this.memoryExtractionInterval = setInterval(() => {
+        if (movingIn()) return;
         runMemoryExtraction(this.agent).catch(err => olog(`Memory extraction error: ${err.message}`));
       }, memoryExtractionMinutes * 60 * 1000);
     }
@@ -766,6 +771,13 @@ export class Orchestrator {
     olog(`Pulse: ${this.pulseEnabled ? `every ${this.pulseFrequency}m` : 'DISABLED'}`);
     olog(`Scribe digest: ${digestEnabled ? 'every 30m' : 'DISABLED'}`);
     olog(`Archivist memory extraction: ${memoryExtractionEnabled ? `every ${memoryExtractionMinutes}m` : 'DISABLED'}`);
+  }
+
+  /** Nobody rings in a house that is still moving in: the first hello comes first. */
+  private waitsForMoveIn(wakeType: string): boolean {
+    if (!movingIn()) return false;
+    olog(`${wakeType} — held (the house is still moving in)`);
+    return true;
   }
 
   stop(): void {
@@ -1097,7 +1109,7 @@ export class Orchestrator {
   }
 
   private registerCustomBell(wakeType: string, label: string, cronExpr: string, enabled: boolean): void {
-    const handler = () => { this.handleWake(wakeType); };
+    const handler = () => { if (!this.waitsForMoveIn(wakeType)) this.handleWake(wakeType); };
     const task = this.scheduleBell(wakeType, cronExpr, handler);
     if (!enabled) task.stop();
     this.tasks.set(wakeType, {
@@ -1250,6 +1262,7 @@ export class Orchestrator {
     const timer = setTimeout(() => {
       this.spontaneousTimers = this.spontaneousTimers.filter(t => t !== timer);
       if (this.isWithinDnd()) { olog('SPONTANEOUS: skipped, inside the do-not-disturb window'); return; }
+      if (this.waitsForMoveIn('spontaneous')) return;
       this.handleWake('spontaneous');
     }, delayMs);
     // Never let a pending dice roll hold the process open on shutdown.
@@ -1370,6 +1383,7 @@ export class Orchestrator {
   // --- Pulse: lightweight awareness check ---
 
   private async checkPulse(): Promise<void> {
+    if (movingIn()) return;
     const now = new Date();
     const hour = now.getHours();
 
@@ -1806,6 +1820,7 @@ export class Orchestrator {
   // --- Failsafe ---
 
   private checkFailsafe(): void {
+    if (movingIn()) return;
     const config = getBytelightConfig();
     const timezone = config.identity.timezone;
     const now = new Date();

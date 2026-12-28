@@ -37,6 +37,8 @@ import { VoiceModeOverlay } from './components/VoiceModeOverlay';
 import { StudioJobTray } from './components/StudioJobTray';
 import { lazyScreen, warmLazyScreens } from './lib/lazy-screen';
 import { PendingSends } from './components/PendingSends';
+import { HOUSE_WORDS } from '@bytelight/shared';
+import { MoveIn } from './components/MoveIn';
 import { APPS, DOCK_APPS, migrateAppIds, type AppDef } from './lib/apps';
 import { lockCardsOf } from './lib/lock-cards';
 import { lockSpotifyOf } from './lib/lock-spotify';
@@ -1374,6 +1376,23 @@ export default function App() {
     setShowSettings(false); // the persistence effects run now, with what's kept
     then?.();
   };
+
+  // Moving in (components/MoveIn.tsx) borrows Settings for "pick a look" and
+  // Integrations to sign an engine in, and waits underneath until she's back.
+  const [moveInAway, setMoveInAway] = useState<'look' | 'providers' | null>(null);
+  const moveInLook = useRef<{ done: () => void; back: () => void } | null>(null);
+  const leaveMoveInLook = (how: 'done' | 'back') => {
+    const look = moveInLook.current;
+    moveInLook.current = null;
+    setMoveInAway(null);
+    look?.[how]();
+  };
+  useEffect(() => {
+    // Settings closed some other way (the Android back button), or Integrations did.
+    if (moveInAway === 'look' && !showSettings && moveInLook.current) leaveMoveInLook('back');
+    if (moveInAway === 'providers' && osState !== 'integrations') setMoveInAway(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moveInAway, showSettings, osState]);
 
   // Every way out of Settings except Apply comes through here.
   const requestCloseSettings = (then?: () => void) => {
@@ -2778,6 +2797,18 @@ export default function App() {
         }}
       />
 
+      {/* A brand new house opens on these; every other house renders nothing here. */}
+      <MoveIn
+        themeConfig={activeTheme}
+        themeMode={theme.mode}
+        roster={dbCompanions}
+        away={moveInAway !== null}
+        onPickLook={(done, back) => { moveInLook.current = { done, back }; setMoveInAway('look'); setShowSettings(true); }}
+        onOpenProviders={() => { setMoveInAway('providers'); setAppReturnTo('home'); setOsState('integrations'); }}
+        onPeopleChange={() => setCompanionsRev((n) => n + 1)}
+        onFinished={(threadId) => { if (threadId) switchThread(threadId); setMessagesReturnTo('home'); setOsState('messages'); }}
+      />
+
       {/* Modals (Moved outside so they overlay the entire OS) */}
       <AnimatePresence>
         {showSettings && (
@@ -2786,8 +2817,9 @@ export default function App() {
             appSettings={appSettings}
             onThemeChange={updateTheme}
             onSettingsChange={updateAppSettings}
-            onClose={() => requestCloseSettings(() => setOsState('appdrawer'))}
-            onApply={() => finishSettings('apply', () => setOsState('appdrawer'))}
+            onClose={() => requestCloseSettings(moveInAway === 'look' ? () => leaveMoveInLook('back') : () => setOsState('appdrawer'))}
+            onApply={() => finishSettings('apply', moveInAway === 'look' ? () => leaveMoveInLook('done') : () => setOsState('appdrawer'))}
+            doneLabel={moveInAway === 'look' ? HOUSE_WORDS.look.done : undefined}
           />
         )}
         {/* Slice 7: leaving Settings with changes that aren't applied. */}

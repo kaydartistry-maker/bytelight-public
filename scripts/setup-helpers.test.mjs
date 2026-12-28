@@ -1,7 +1,7 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isValidTimezone, trustedDetectedTimezone, processNameFor, joinNames, withEnvSwitches, npmPrefixSteps } from './setup-helpers.mjs';
+import { isValidTimezone, trustedDetectedTimezone, processNameFor, brainIdFor, brainIdIn, joinNames, withEnvSwitches, npmPrefixSteps } from './setup-helpers.mjs';
 
 test('real zones are valid, made-up ones are not', () => {
   assert.equal(isValidTimezone('America/New_York'), true);
@@ -25,6 +25,14 @@ test('house names become safe, distinct pm2 names', () => {
   assert.equal(processNameFor('🐉'), 'bytelight');
   assert.equal(processNameFor(''), 'bytelight');
   assert.ok(processNameFor('x'.repeat(80)).length <= 40);
+});
+
+test("the house's brain is never a companion, and setup run again keeps it", () => {
+  assert.equal(brainIdFor('Teacup', ['Teacup', 'Lantern']), 'teacup-house');
+  assert.equal(brainIdFor('Teacup', ['Teacup', 'Teacup House']), 'teacup-house-house');
+  assert.equal(brainIdFor('Teacup', ['Teacup'], 'teacup'), 'teacup');
+  assert.equal(brainIdIn('identity:\n  local_brain_id: "teacup"\n'), 'teacup');
+  assert.equal(brainIdIn('identity:\n  user_name: "Sam"\n'), null);
 });
 
 test('names read as plain English', () => {

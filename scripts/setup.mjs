@@ -7,7 +7,7 @@
 import { createInterface } from 'readline';
 import { writeFileSync, readFileSync, existsSync, copyFileSync, mkdirSync, readdirSync, chmodSync } from 'fs';
 import { join, resolve } from 'path';
-import { isValidTimezone, trustedDetectedTimezone, processNameFor, joinNames, ENGINES, API_PROVIDERS, engineSettings, yamlQuote, withEnvSwitches, npmPrefixSteps } from './setup-helpers.mjs';
+import { isValidTimezone, trustedDetectedTimezone, processNameFor, brainIdFor, brainIdIn, joinNames, ENGINES, API_PROVIDERS, engineSettings, yamlQuote, withEnvSwitches, npmPrefixSteps } from './setup-helpers.mjs';
 
 const rl = createInterface({ input: process.stdin, output: process.stdout });
 const ask = (q) => new Promise((res) => rl.question(q, res));
@@ -97,6 +97,11 @@ async function main() {
   // houses on one machine never collide.
   const houseName = (await ask(`  Name your house? [${residentNames[0]}] `)).trim() || residentNames[0];
   const processName = processNameFor(houseName);
+  // A house that already exists keeps its brain's id. One with a database but
+  // no yaml was made when the id was the process name.
+  const brainBefore = existsSync('bytelight.yaml') ? brainIdIn(readFileSync('bytelight.yaml', 'utf8'))
+    : existsSync('data/bytelight.db') ? processName : null;
+  const brainId = brainIdFor(houseName, residentNames, brainBefore);
 
 
   // Write bytelight.yaml
@@ -105,7 +110,7 @@ async function main() {
   user_name: ${yamlQuote(userName)}
   timezone: "${timezone}"
   # The house's own brain: every companion below runs on it.
-  local_brain_id: "${processName}"
+  local_brain_id: "${brainId}"
   # Who lives here. Each name moves in as a companion on first start.
   residents:
 ${residentNames.map((n) => `    - name: ${yamlQuote(n)}`).join('\n')}
@@ -243,13 +248,12 @@ ${macSteps.map((l) => `    ${l}`).join('\n')}\n\n`
 
 ${macText}${signInText}
   Next steps:
-  1. Customize CLAUDE.md. It is your companion's identity, and every engine reads it.
-  2. Build:   npm run build
-  3. Start your house, and keep it running after you close this window:
+  1. Build:   npm run build
+  2. Start your house, and keep it running after you close this window:
        npm install -g pm2
        pm2 start ecosystem.config.cjs
        pm2 save
-  4. Open:    http://localhost:3002
+  3. Open:    http://localhost:3002
 
   +--------------------- How do I get back on? ----------------------
   |  Closed the terminal?     Nothing happened. Open localhost:3002
