@@ -7,6 +7,7 @@ import { seedResidentsFromConfig } from './services/resident-seed.js';
 import { getLocalBrainId } from './services/local-brain.js';
 import { movingIn, readMoveIn } from './services/move-in.js';
 import { markHello } from './services/move-in-hello.js';
+import { giveBrainItsOwnId } from './services/brain-own-id.js';
 import express from 'express';
 import helmet from 'helmet';
 import { createServer } from 'http';
@@ -115,6 +116,15 @@ try {
   if (added) console.log(`Residents: ${added} moved in from bytelight.yaml`);
 } catch (err) {
   console.warn('Resident seed skipped:', err instanceof Error ? err.message : err);
+}
+
+// A house set up under its first companion's name shares an id with them, and
+// every shared reply shows as theirs. It gets its own, once (brain-own-id.ts).
+try {
+  const id = giveBrainItsOwnId(db);
+  if (id) console.log(`The house's brain has its own id now: ${id} (it was sharing one with a companion)`);
+} catch (err) {
+  console.warn('[brain] could not give the house its own id; it stays as it was:', err instanceof Error ? err.message : err);
 }
 
 // A house that has been talked in counts as moved in, for good (services/move-in.ts).

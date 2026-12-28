@@ -13,6 +13,7 @@ byte-light is a fork of [Resonant](https://github.com/codependentai/resonant), t
 - The bells wait until the move-in is done, so the first thing you hear is their hello. If the engine isn't signed in, the screen says so and shows the fix.
 - A companion's photo can go straight to their Studio references for selfies.
 - A house with no brain connected is never told it has one.
+- **Shared replies show under the right names.** A house set up under its first companion's name showed every shared reply as that companion's. It is put right once, the first time the house starts after this update, old replies included.
 - With one companion in the house, their replies always show their name and face, old ones included.
 - Moving in names anyone whose box is still empty before going on, and their first hello shows as just their words.
 
