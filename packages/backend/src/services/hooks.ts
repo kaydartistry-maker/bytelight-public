@@ -18,6 +18,8 @@ import { logToolUse } from './audit.js';
 import { recapSpeaker } from './recap-speaker.js';
 import { saveFile, saveFileFromBase64, saveFileInternal, getContentTypeFromMime } from './files.js';
 import { getBytelightConfig } from '../config.js';
+import { getThreadRoster } from './db/rooms.js';
+import { residentIds, joinNames } from './residents.js';
 import { fetchLifeStatus, fetchMoodHistory } from './life.js';
 import { getStatusSnapshot, statusContext } from './db/statuses.js';
 import { intentionsContext } from './db/intentions.js';
@@ -39,6 +41,24 @@ import { basename, join, resolve } from 'path';
 import type { ConnectionRegistry } from '../types.js';
 import { guestToolRefusal, type TurnAudience } from './turn-audience.js';
 import { packParts, readRoomPacking } from './room-packing.js';
+
+/**
+ * Who answers in a room that seats only some of the house's companions. The
+ * shared lane is told to answer as everyone (heartbeat/lane-identity.ts), so a
+ * room for one of them has to say so. '' when the whole house is seated.
+ */
+export function onlySeatedLine(threadId: string): string {
+  try {
+    const residents = residentIds();
+    if (residents.length < 2) return '';
+    const here = getThreadRoster(threadId).filter((c) => residents.includes(c.id));
+    if (here.length === 0 || here.length === residents.length) return '';
+    const names = joinNames(here.map((c) => c.display_name || c.id));
+    return `In this room: ${names}. Only ${names} ${here.length > 1 ? 'answer' : 'answers'} here.`;
+  } catch {
+    return ''; // no roster table (bare test DB)
+  }
+}
 
 // ---------------------------------------------------------------------------
 // HookContext — built per query, passed to factory
@@ -799,6 +819,8 @@ export async function buildOrientationParts(ctx: HookContext, includeStatic = tr
 
   // Thread context + time — always present
   parts.push({ label: 'Thread', content: `Thread: "${ctx.threadName}" (${ctx.threadType})` });
+  const seated = onlySeatedLine(ctx.threadId);
+  if (seated) parts.push({ label: 'Seated', content: seated });
   parts.push({ label: 'Time', content: `Time: ${timeStr} ${timezone} \u2014 ${dateStr}` });
 
   // Runtime self-awareness \u2014 the model actually resolved for THIS turn, so the

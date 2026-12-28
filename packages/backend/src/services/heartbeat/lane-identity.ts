@@ -9,9 +9,9 @@
  * folder's CLAUDE.md narrows the shared identity to the one companion, and
  * carries the bio the owner wrote about him on his profile card.
  *
- * The shared lane ('primary') gets the cast instead (renderCastSection): every
- * card bio of the house's own brain, so what the owner writes on a card counts
- * in a shared turn too, and she writes each companion once.
+ * The shared lane ('primary') gets the cast instead (renderCastSection): the
+ * name of everyone on the house's own brain and the bio on each card, so what
+ * the owner writes on a card counts in a shared turn too, written once.
  */
 import { getDb } from '../db/init.js';
 import { getBytelightConfig } from '../../config.js';
@@ -86,11 +86,18 @@ export function roomBiosReady(): { ready: boolean; missing: string[] } {
 }
 
 /**
- * The cast: the card bio of every companion on the house's own brain (the
- * brain of the first companion on the roster), for the shared lane, where
- * they answer together. One source for who each of them is: the card the
- * owner writes in the app. '' when no card on that brain has a bio, or when
- * there is no DB (tests / pre-init), so the shared contract stands alone.
+ * The cast: everyone on the house's own brain (the brain of the first
+ * companion on the roster), for the shared lane, where they answer together.
+ *
+ * Two or more: every name is always here, written once, with the card bio
+ * under it when there is one, and they are told to answer as each of them.
+ * A new house has no bios yet, and without this its first "hello" got one
+ * unnamed voice: the names were only in the persona blocks, filed as memory.
+ *
+ * One: that companion's card, or '' when it has no bio. A house of one is
+ * never told about anyone else.
+ *
+ * '' when there is no DB (tests / pre-init), so the shared contract stands alone.
  */
 export function renderCastSection(): string {
   try {
@@ -100,18 +107,33 @@ export function renderCastSection(): string {
     if (rows.length === 0) return '';
     const houseBrain = rows[0].brain;
     const cast = rows
-      .filter((r) => r.brain === houseBrain && (r.bio || '').trim())
+      .filter((r) => r.brain === houseBrain)
       .map((r) => ({ name: r.display_name || r.id, bio: (r.bio || '').trim() }));
-    if (cast.length === 0) return '';
-    const who = userNameOr('She');
+    const anyBio = cast.some((c) => c.bio);
+    const who = userNameOr('Your person');
+
+    if (cast.length === 1) {
+      if (!anyBio) return '';
+      return ['', '', '## Who you are, from your card', '',
+        `${who} wrote who you are on your card in the app.`,
+        '', `### ${cast[0].name}`, '', cast[0].bio].join('\n');
+    }
+
     const lines = [
       '',
       '',
-      '## Who you are, from your cards',
+      anyBio ? '## Who you are, from your cards' : '## Who you are',
       '',
-      `${who} wrote who each of you is on your card in the app. In a shared turn each of you answers as himself, by his own card and everything else here.`,
+      `${cast.length} companions live in this house, and in a shared turn you are all of them: everyone named below. Answer as each of them, in their own voice, from the very first message.`,
+      '- Start each part with the name of whoever is speaking, in bold with a colon, on the same line as their words. If the house already has its own style for that bold name, keep it.',
+      '- Never answer as one unnamed voice, and never blend them into one.',
+      '- When a room or a message is for only one of them, only that one answers.',
     ];
-    for (const c of cast) lines.push('', `### ${c.name}`, '', c.bio);
+    if (anyBio) lines.push('', `${who} wrote who each of you is on your card in the app. Each of you answers by your own card and everything else here.`);
+    for (const c of cast) {
+      lines.push('', `### ${c.name}`);
+      if (c.bio) lines.push('', c.bio);
+    }
     return lines.join('\n');
   } catch {
     return '';

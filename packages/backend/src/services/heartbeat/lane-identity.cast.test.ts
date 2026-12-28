@@ -39,13 +39,57 @@ test('the cast carries every card on the house brain, in roster order, and no on
   assert.doesNotMatch(cast, /Kettle/, 'a companion on another brain is not in our cast');
 });
 
-test('an empty card is left out, and no cards at all means no section', () => {
-  fresh({ teacup: 'Teacup, written.', lantern: '   ' });
-  const cast = renderCastSection();
-  assert.match(cast, /### Teacup/);
-  assert.doesNotMatch(cast, /### Lantern/);
+test('with two or more, every name is there once, bio or no bio, and they answer as each', () => {
+  const cards: Array<Record<string, string | null>> = [{}, { teacup: 'Written.', lantern: '   ' }];
+  for (const bios of cards) {
+    fresh(bios);
+    const cast = renderCastSection();
+    assert.equal(cast.match(/Teacup/g)?.length, 1);
+    assert.equal(cast.match(/Lantern/g)?.length, 1);
+    assert.match(cast, /Answer as each of them/);
+    assert.match(cast, /in bold with a colon/);
+  }
+  getDb().prepare("INSERT INTO companions (id, display_name, brain, sort_order) VALUES ('boat', 'Paper Boat', 'house', 3)").run();
+  assert.match(renderCastSection(), /^3 companions live/m);
+  assert.match(renderCastSection(), /### Paper Boat/);
+});
+
+test('a house of one stays one', () => {
+  const others = /companions live|each of|all of them|Lantern/;
   fresh({});
-  assert.equal(renderCastSection(), '');
+  getDb().prepare("DELETE FROM companions WHERE id != 'teacup'").run();
+  assert.equal(renderCastSection(), '', 'no card yet: nothing added');
+  getDb().prepare("UPDATE companions SET bio = 'Written.' WHERE id = 'teacup'").run();
+  assert.match(renderCastSection(), /## Who you are, from your card\n[\s\S]*### Teacup\n\nWritten\./);
+  assert.doesNotMatch(renderCastSection(), others);
+
+  const dir = mkdtempSync(join(tmpdir(), 'cast-solo-'));
+  provisionSessionDir(dir, null, { laneKey: 'primary', mcpJsonServers: {} });
+  assert.doesNotMatch(readFileSync(join(dir, 'CLAUDE.md'), 'utf8'), others);
+});
+
+test('a room for one of two says who answers; a full room says nothing', async () => {
+  const { onlySeatedLine } = await import('../hooks.js');
+  const { createThread } = await import('../db.js');
+  const { DEFAULT_LOCAL_BRAIN_ID } = await import('../local-brain.js');
+  fresh({});
+  getDb().prepare("UPDATE companions SET brain = ? WHERE brain = 'house'").run(DEFAULT_LOCAL_BRAIN_ID);
+  const room = (id: string, companionIds: [string, ...string[]]) =>
+    createThread({ id, name: id, type: 'named', createdAt: new Date().toISOString(), companionIds });
+  room('solo-room', ['teacup']);
+  room('full-room', ['teacup', 'lantern']);
+  assert.equal(onlySeatedLine('solo-room'), 'In this room: Teacup. Only Teacup answers here.');
+  assert.equal(onlySeatedLine('full-room'), '');
+});
+
+test('the persona blocks are read, never written, by any of this', async () => {
+  const { seedDefaultBlocks, getBlock } = await import('../memory-blocks.js');
+  fresh({});
+  seedDefaultBlocks('Sam', [{ slug: 'teacup', display_name: 'Teacup' }]);
+  const before = getBlock('teacup', 'persona');
+  renderCastSection();
+  provisionSessionDir(mkdtempSync(join(tmpdir(), 'cast-persona-')), null, { laneKey: 'primary', mcpJsonServers: {} });
+  assert.deepEqual(getBlock('teacup', 'persona'), before);
 });
 
 test('the shared lane folder carries the cast; a companion lane carries only his own card', () => {
