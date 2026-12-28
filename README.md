@@ -87,7 +87,7 @@ Open `http://localhost:3002`.
 
 Running on a cloud VM means your companion stays awake when your laptop doesn't — wakes fire, Discord presence holds, memory accrues. The short version:
 
-1. **Provision** a small Linux VM (2GB RAM is comfortable; GCP e2-small class works well).
+1. **Provision** a small Linux VM (4GB RAM recommended; 2GB can work).
 2. **Install** Node 22.19+ or 24, then clone + install + setup + build as above.
 3. **Sign in** to your engine on the VM over SSH (`claude auth login` prints a link to open on your phone; `codex login --device-auth` does the same for Codex).
 4. **Run under PM2** so it survives reboots:

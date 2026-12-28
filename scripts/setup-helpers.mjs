@@ -76,6 +76,21 @@ export function withEnvSwitches(envText = '') {
   return out;
 }
 
+/**
+ * On a Mac with Node from nodejs.org, `npm install -g` writes to a folder only
+ * the system owns and stops with EACCES. These lines give npm a folder in the
+ * person's own home instead. Never sudo. [] on every other machine.
+ */
+export function npmPrefixSteps(platform) {
+  if (platform !== 'darwin') return [];
+  return [
+    'mkdir -p ~/.npm-global',
+    'npm config set prefix ~/.npm-global',
+    `echo 'export PATH="$HOME/.npm-global/bin:$PATH"' >> ~/.zshrc`,
+    'source ~/.zshrc',
+  ];
+}
+
 export const ENGINES = [
   {
     key: 'claude-cli',

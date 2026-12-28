@@ -145,7 +145,7 @@ This is where a companion who is awake around the clock actually lives: schedule
 
 ### What you're signing up for
 
-- **A monthly bill** for the VM (DigitalOcean, Hetzner, Vultr, Linode and Google Cloud all work). The smallest size, 1GB of memory at about $6, can run out of memory and crash when your companion is busy; ours did. **2GB (about $12) is a safer start, and 4GB is comfortable** if you plan to turn on lots of features.
+- **A monthly bill** for the VM (DigitalOcean, Hetzner, Vultr, Linode and Google Cloud all work). The smallest size, 1GB of memory at about $6, can run out of memory and crash when your companion is busy; ours did. **We recommend 4GB.** 2GB can work if you keep it simple.
 - **About an hour** the first time.
 - You'll use the terminal to log in to the remote computer. The commands are the same kind you already ran in Getting Started.
 - Still no API keys. It uses your same Claude subscription.

@@ -6,12 +6,12 @@ Run byte-light on a VPS so your companion stays online even when your computer i
 
 byte-light runs on your machine by default. That means when your laptop sleeps, your companion sleeps. A VPS keeps it running 24/7 — the orchestrator fires on schedule, Discord and Telegram stay connected, and you can access it from anywhere.
 
-**Cost:** $4–6/month for a basic VPS. No additional API costs — byte-light uses your Claude Code subscription.
+**Cost:** about $4 to $24 a month for a 4GB VPS, depending on the provider. No additional API costs — byte-light uses your Claude Code subscription.
 
 ## Prerequisites
 
 - A Claude Code subscription (Pro or Max)
-- A VPS with Ubuntu 24.04 (1GB RAM is enough)
+- A VPS with Ubuntu 24.04 (4GB RAM recommended; 2GB can work, 1GB runs out)
 - A domain name (optional, for HTTPS access)
 
 ## Step 1: Generate Your OAuth Token
@@ -40,7 +40,7 @@ Note the `accountUuid` and `emailAddress`.
 2. **Create** → **Droplets**
 3. Region: pick one close to you
 4. Image: **Ubuntu 24.04 LTS**
-5. Size: **Basic** → **Regular** → **$6/month** (1GB RAM, 1 vCPU, 25GB SSD)
+5. Size: **Basic** → **Regular** → the **4GB RAM** size (about $24/month)
 6. Authentication: **Password** (simplest to start)
 7. Create
 
@@ -54,9 +54,11 @@ ssh root@YOUR_IP
 
 ### Other Providers
 
-- **Hetzner:** CX23 at €3.49/month (requires ID verification)
-- **Vultr:** $6/month, credit card only
-- **Linode:** $5/month, credit card only
+Pick the 4GB size at any of these. Prices change, so check theirs.
+
+- **Hetzner:** CX23 has 4GB, about €4/month (requires ID verification)
+- **Vultr:** credit card only
+- **Linode:** credit card only
 
 Any Ubuntu 24.04 VPS works.
 
@@ -392,14 +394,14 @@ Also check CORS origins in `packages/backend/src/services/ws.ts` and `bytelight.
 
 ### Out of memory
 
-The $6 Droplet has 1GB RAM. byte-light idles at ~95MB, but Agent SDK queries spike higher.
+byte-light idles small, but it needs a lot more while your companion is thinking or the app is building. A 1GB machine runs out; 4GB is comfortable.
 
 ```bash
 free -h          # Check available memory
 pm2 monit        # Watch live
 ```
 
-If it crashes, upgrade to a 2GB Droplet ($12/month) or add swap:
+If it crashes, move up to a 4GB machine. Until then, adding swap helps:
 
 ```bash
 fallocate -l 1G /swapfile

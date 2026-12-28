@@ -132,6 +132,27 @@ It asks you, in this order:
 
 ## Step 5: Sign in to your engine
 
+### On a Mac, or Linux: check this first
+
+The next commands install tools with `npm install -g`. On many Macs that stops with a red `EACCES` error, because npm tries to write in a folder that belongs to the system. Check before you start:
+
+```bash
+npm prefix -g
+```
+
+- **It says `/usr/local` or `/usr`:** give npm a folder of your own. Run these once, one line at a time. (On Linux, type `~/.bashrc` instead of `~/.zshrc` in the last two.)
+  ```bash
+  mkdir -p ~/.npm-global
+  npm config set prefix ~/.npm-global
+  echo 'export PATH="$HOME/.npm-global/bin:$PATH"' >> ~/.zshrc
+  source ~/.zshrc
+  ```
+- **It says anything else:** skip this, you're fine.
+
+Never put `sudo` in front of npm. It hides this problem and makes a bigger one.
+
+### Sign in
+
 Do **only** the one that matches your pick. The wizard printed the same steps.
 
 **Claude (either lane):**
@@ -153,8 +174,6 @@ On a server with no browser, use `codex login --device-auth` and follow the code
 **API key:** nothing to do. Your key is already saved in `bytelight.yaml`, which only your account can read.
 
 **Optional, the Studio's OpenArt engine:** it signs in through Codex, once. With Codex installed, run `codex mcp add openart --url https://mcp.openart.ai/mcp` and then `codex mcp login openart` (add `--no-browser` on a server and open the link it prints). Until that's done the Studio's model sheet says OpenArt isn't signed in.
-
-> **If `npm install -g` throws a permissions error (EACCES):** don't use `sudo` with npm. Ask your companion about "fixing the npm global prefix". It's a two-command fix.
 
 ---
 
@@ -215,7 +234,7 @@ Something broke? It will, and it's fine.
 |---------|----------|-----|
 | `command not found: node` / `npm` | Node didn't install, or the terminal is stale | Close the terminal, open a new one, try again; otherwise redo Step 1 |
 | `No such file or directory` on `cd` | You're not where you think you are | Type `ls` to see where you are; `cd bytelight-public` from your home folder |
-| Red `EACCES` errors from npm | Permissions | Don't `sudo`; ask your companion about the npm global prefix fix |
+| Red `EACCES` errors from npm | Permissions | Don't use `sudo`. Do "check this first" at the top of Step 5, then run the command again |
 | `npm install` fails with `404 Not Found` on an `onnxruntime` / CUDA download | You have an older copy of bytelight | `git pull`, then `npm install` again. (Or once: `npm install --onnxruntime-node-install-cuda=skip`) |
 | `EADDRINUSE` / "Address already in use" | Something else is already on port 3002 (another app, or a second house) | Open `bytelight.yaml`, change `port: 3002` under `server` to a free number like `3004`, and restart. Open the new number in your browser. A second house also needs its own `internal_port` (default 3012), the loopback-only door the companions' tools use. |
 | Node version error during install or build | You're on Node 20, or 25+ | Install Node 22 (Step 1) |

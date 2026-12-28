@@ -7,7 +7,7 @@
 import { createInterface } from 'readline';
 import { writeFileSync, readFileSync, existsSync, copyFileSync, mkdirSync, readdirSync, chmodSync } from 'fs';
 import { join, resolve } from 'path';
-import { isValidTimezone, trustedDetectedTimezone, processNameFor, joinNames, ENGINES, API_PROVIDERS, engineSettings, yamlQuote, withEnvSwitches } from './setup-helpers.mjs';
+import { isValidTimezone, trustedDetectedTimezone, processNameFor, joinNames, ENGINES, API_PROVIDERS, engineSettings, yamlQuote, withEnvSwitches, npmPrefixSteps } from './setup-helpers.mjs';
 
 const rl = createInterface({ input: process.stdin, output: process.stdout });
 const ask = (q) => new Promise((res) => rl.question(q, res));
@@ -229,18 +229,27 @@ ${engineYaml.providersYaml}`;
   const signInText = engine.signIn.length
     ? `  Sign in before you start the house (only this one engine):\n${engine.signIn.map((l) => `    ${l}`).join('\n')}\n`
     : `  Your key is saved in bytelight.yaml (readable only by you). Nothing else to sign in to.\n`;
+  const macSteps = npmPrefixSteps(process.platform);
+  const macText = macSteps.length
+    ? `  On a Mac, do this first, once. Type:  npm prefix -g
+  If it says /usr/local, run these four lines, so installs don't stop with "EACCES".
+  If it says anything else, skip them. (Never use sudo with npm.)
+${macSteps.map((l) => `    ${l}`).join('\n')}\n\n`
+    : '';
   console.log(`
   Setup complete!
 
   Engine: ${engine.label}
-${signInText}
+
+${macText}${signInText}
   Next steps:
   1. Customize CLAUDE.md. It is your companion's identity, and every engine reads it.
   2. Build:   npm run build
   3. Start:   npm start       (or: pm2 start ecosystem.config.cjs)
   4. Open:    http://localhost:3002
 
-  Your house runs in the background as "${processName}":
+  npm start stops when you close the terminal. Started with pm2 instead, your house
+  runs in the background as "${processName}":
     pm2 logs ${processName}    pm2 restart ${processName}
 
   For development:

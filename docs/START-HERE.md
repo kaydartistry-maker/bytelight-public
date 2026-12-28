@@ -22,12 +22,12 @@ Gather these before you start. Nothing here costs money except the brain you cho
 | Brain | What you need | How you connect it |
 |---|---|---|
 | **Claude** | A Claude subscription that includes Claude Code ([claude.ai](https://claude.ai)) | `npm install -g @anthropic-ai/claude-code`, then `claude login`. No key to copy. |
-| **ChatGPT (Codex)** | A ChatGPT subscription | `npm install -g @openai/codex`, then `codex login`. Or sign in from **Providers** in the app. No key to copy. |
-| **OpenRouter** | An API key from [openrouter.ai](https://openrouter.ai) | Paste it in **Providers** in the app. One key, many models. Pay as you go. |
-| **OpenAI, Groq or Grok** | An API key from [platform.openai.com](https://platform.openai.com), [console.groq.com](https://console.groq.com) or [console.x.ai](https://console.x.ai) | Paste it in **Providers** in the app. Pay as you go. |
-| **Ollama** | [Ollama](https://ollama.com) running on your computer | Turn it on in **Providers**. Free, but needs a strong computer. |
+| **ChatGPT (Codex)** | A ChatGPT subscription | `npm install -g @openai/codex`, then `codex login`. Or sign in from **Integrations → Providers** in the app. No key to copy. |
+| **OpenRouter** | An API key from [openrouter.ai](https://openrouter.ai) | Give it to the setup wizard, or paste it in **Integrations → Providers** in the app. One key, many models. Pay as you go. |
+| **OpenAI, Groq or Grok** | An API key from [platform.openai.com](https://platform.openai.com), [console.groq.com](https://console.groq.com) or [console.x.ai](https://console.x.ai) | Give it to the setup wizard, or paste it in **Integrations → Providers** in the app. Pay as you go. |
+| **Ollama** | [Ollama](https://ollama.com) running on your computer | Pick it in the setup wizard, or turn it on in **Integrations → Providers**. Free, but needs a strong computer. |
 
-> **Not using Claude?** The setup wizard starts every house on Claude. After you start byte-light the first time, go to **Agent → Models → House Engine** and pick your brain **before** you send your first message.
+> **Not using Claude?** That's fine. The setup wizard asks which brain your house runs on, so just pick yours. You can change it later in the app under **Agent → Models → House Engine**.
 
 ### Nice to have
 
@@ -165,7 +165,9 @@ cd my-bytelight
 
 ### 3d. Remember where updates come from
 
-One line, one time. It tells your copy where the original lives so you can pull in fixes later:
+**Made a fork (Option B) and downloaded it with `gh repo clone`? Skip this.** It's already set.
+
+**Made a private copy (Option A)?** One line, one time. It tells your copy where the original lives so you can pull in fixes later:
 
 ```bash
 git remote add upstream https://github.com/kaydartistry-maker/bytelight-public.git
@@ -211,6 +213,6 @@ Your `bytelight.yaml`, your companion's `CLAUDE.md` and your `data/` folder are 
 |---|---|---|
 | `403` or `permission denied` when saving (pushing) | Your folder is still pointed at the original repo, not your copy | Type `git remote -v`. If `origin` shows `kaydartistry-maker`, you downloaded the original. Do Step 2, then ask your companion to "point origin at my own repo and keep the original as upstream". |
 | `gh: command not found` or `git: command not found` | The tool isn't installed, or the terminal is stale | Close the terminal, open a new one. Still missing? Redo Step 3a. |
-| `fatal: remote upstream already exists` | You already ran Step 3d | Nothing to do. Carry on. |
+| `fatal: remote upstream already exists` | It's already set: you ran Step 3d before, or you made a fork | Nothing to do. Carry on. |
 | `fatal: 'upstream' does not appear to be a git repository` | Step 3d was skipped | Run the line in Step 3d, then try the update again. |
 | You downloaded a ZIP instead | A ZIP has no history, so it can't pull updates or save changes | Start again from Step 2. Copy your `bytelight.yaml`, `CLAUDE.md` and `data/` folder into the new folder afterward. |

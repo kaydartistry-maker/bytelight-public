@@ -1,7 +1,7 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isValidTimezone, trustedDetectedTimezone, processNameFor, joinNames, withEnvSwitches } from './setup-helpers.mjs';
+import { isValidTimezone, trustedDetectedTimezone, processNameFor, joinNames, withEnvSwitches, npmPrefixSteps } from './setup-helpers.mjs';
 
 test('real zones are valid, made-up ones are not', () => {
   assert.equal(isValidTimezone('America/New_York'), true);
@@ -78,4 +78,13 @@ test('an older .env gets the switch added; a line the person set is never change
   assert.equal(withEnvSwitches(theirs), theirs);
   const once = withEnvSwitches('');
   assert.equal(withEnvSwitches(once), once);
+});
+
+test('a Mac gets the npm folder fix, never sudo; other machines get nothing', () => {
+  const steps = npmPrefixSteps('darwin');
+  assert.equal(steps[1], 'npm config set prefix ~/.npm-global');
+  assert.ok(steps.some((l) => l.includes('.npm-global/bin:$PATH')));
+  assert.ok(steps.every((l) => !l.includes('sudo')));
+  assert.deepEqual(npmPrefixSteps('linux'), []);
+  assert.deepEqual(npmPrefixSteps('win32'), []);
 });
