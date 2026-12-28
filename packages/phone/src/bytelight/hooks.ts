@@ -23,6 +23,13 @@ export const useCommandRegistry = () => useBytelight((s) => s.commandRegistry);
 export const useSystemStatus = () => useBytelight((s) => s.systemStatus);
 export const useIsStreaming = () => useBytelight((s) => s.streamingMessageId !== null);
 
+// For the big App screen: whether streamed text has started, which flips
+// twice per turn. Reading the whole token string there re-rendered all of App
+// on every token (F12); only StreamingReply and StreamPin need the text.
+export const selectStreamHasText = (s: BytelightState) => s.streamingTokens !== '';
+export const useStreamHasText = () => useBytelight(selectStreamHasText);
+export const useStreamingMessageId = () => useBytelight((s) => s.streamingMessageId);
+
 export function useStreaming(): { messageId: string | null; tokens: string } {
   const messageId = useBytelight((s) => s.streamingMessageId);
   const tokens = useBytelight((s) => s.streamingTokens);

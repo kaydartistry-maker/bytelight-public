@@ -71,7 +71,8 @@ import { paintFrost } from './lib/frost';
 import {
   BytelightLoginGate,
   useMessages,
-  useStreaming,
+  useStreamHasText,
+  useStreamingMessageId,
   usePresence,
   useConnectionState,
   useLoadingThread,
@@ -114,6 +115,7 @@ import {
 import { subscribeStickers } from './bytelight/stickers';
 import { fetchOwnerFromPreferences, ownerFromCompanionsPayload } from './lib/owner';
 import { StreamingReply } from './components/StreamingReply';
+import { StreamPin } from './components/StreamPin';
 import { applyLocalExtras, collectLocalExtras } from './components/SetupSync';
 import { ContextIndicator } from './components/ContextIndicator';
 import { CompactionBanner } from './components/CompactionBanner';
@@ -451,7 +453,11 @@ export default function App() {
   }, []);
   // Messages stream live from the Bytelight backend over WebSocket.
   const ksMessages = useMessages();
-  const ksStreaming = useStreaming();
+  // Only whether text has started, not the text itself: App re-renders twice
+  // a turn instead of on every streamed token (F12). StreamPin keeps the view
+  // pinned to the bottom as the tokens arrive.
+  const ksStreamingMessageId = useStreamingMessageId();
+  const ksStreamHasText = useStreamHasText();
   const ksIsStreaming = useIsStreaming();
   const ksPresence = usePresence();
   const ksConnection = useConnectionState();
@@ -1117,7 +1123,7 @@ export default function App() {
   useEffect(() => {
     if (osState === 'messages') scrollToBottom();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [osState, messages.length, ksStreaming.tokens]);
+  }, [osState, messages.length]);
 
   // Guarantee we land at the newest message when a thread's messages first
   // arrive — independent of the 3s force-scroll window above. On a slow load
@@ -1821,7 +1827,7 @@ export default function App() {
   // as its own message cleared the placeholder and the room went silent-looking
   // while a build carried on underneath: no indicator, no stop button.
   const awaitingResponse = ksPresence === 'waking' || ksPresence === 'active'
-    || (!!ksStreaming.messageId && !ksStreaming.tokens);
+    || (!!ksStreamingMessageId && !ksStreamHasText);
   const generating = ksIsStreaming || awaitingResponse;
 
   // Esc stops an in-progress generation.
@@ -2730,6 +2736,8 @@ export default function App() {
 
 
                 <StreamingReply themeConfig={activeTheme} themeMode={theme.mode} />
+
+                <StreamPin key="stream-pin" onToken={() => { if (osState === 'messages') bubbleHandlersRef.current.scrollToBottom(); }} />
 
                 <PendingSends key="pending-sends" themeConfig={activeTheme} themeMode={theme.mode} />
 
