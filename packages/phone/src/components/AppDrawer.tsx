@@ -4,9 +4,11 @@ import { motion, useIsPresent } from 'motion/react';
 import { X, Pencil, Search, ChevronLeft } from 'lucide-react';
 import { ThemeConfig } from '../lib/theme';
 import { cn, haptic } from '../lib/utils';
-import { APPS, applyAppLayout, loadAppLayout, saveAppLayout, type AppDef, type AppSlot } from '../lib/apps';
+import { applyAppLayout, loadAppLayout, saveAppLayout, type AppDef, type AppSlot } from '../lib/apps';
 
 interface AppDrawerProps {
+  /** The apps that are on. */
+  apps: AppDef[];
   onClose: () => void;
   onOpenApp: (app: AppDef) => void;
   themeConfig: ThemeConfig;
@@ -18,13 +20,13 @@ interface AppDrawerProps {
 // odd count. Edit mode unlocks drag-to-move; dropping a tile onto an
 // empty slot moves it there (origin slot becomes empty), dropping onto
 // a filled slot swaps the two. Tap-to-open is suppressed while editing.
-export function AppDrawer({ onClose, onOpenApp, themeConfig, themeMode }: AppDrawerProps) {
+export function AppDrawer({ apps, onClose, onOpenApp, themeConfig, themeMode }: AppDrawerProps) {
   const colors = themeConfig[themeMode];
   // False for the whole of the exit animation, while this is still mounted.
   const present = useIsPresent();
 
   const [slots, setSlots] = useState<Array<AppDef | null>>(() =>
-    applyAppLayout(APPS, loadAppLayout()),
+    applyAppLayout(apps, loadAppLayout()),
   );
   const [editing, setEditing] = useState(false);
   const [query, setQuery] = useState('');
@@ -36,16 +38,16 @@ export function AppDrawer({ onClose, onOpenApp, themeConfig, themeMode }: AppDra
   const filteredApps = useMemo(() => {
     if (!query.trim()) return null;
     const q = query.trim().toLowerCase();
-    return APPS.filter((a) => a.name.toLowerCase().includes(q));
-  }, [query]);
+    return apps.filter((a) => a.name.toLowerCase().includes(q));
+  }, [query, apps]);
 
   // Fold any newly-added apps into the layout on mount so a later build
   // doesn't hide them behind a saved layout.
   useEffect(() => {
     setSlots((current) =>
-      applyAppLayout(APPS, current.map((a) => (a ? a.id : null))),
+      applyAppLayout(apps, current.map((a) => (a ? a.id : null))),
     );
-  }, []);
+  }, [apps]);
 
   // When entering edit mode, top up the trailing row to a multiple of
   // cols AND add two full empty rows on top, so the user has plenty of

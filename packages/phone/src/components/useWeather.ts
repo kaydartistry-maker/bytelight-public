@@ -27,10 +27,10 @@ function readKept(): Kept | null {
   }
 }
 
-export function useWeather(): LockWeather | null {
+export function useWeather(on = true): LockWeather | null {
   const [weather, setWeather] = useState<LockWeather | null>(() => readKept());
   useEffect(() => {
-    if (!('geolocation' in navigator)) return;
+    if (!on || !('geolocation' in navigator)) return;
     let gone = false;
     const ask = () => {
       const kept = readKept();
@@ -69,6 +69,6 @@ export function useWeather(): LockWeather | null {
     };
     document.addEventListener('visibilitychange', onShow);
     return () => { gone = true; document.removeEventListener('visibilitychange', onShow); };
-  }, []);
+  }, [on]);
   return weather;
 }

@@ -39,7 +39,8 @@ import { lazyScreen, warmLazyScreens } from './lib/lazy-screen';
 import { PendingSends } from './components/PendingSends';
 import { HOUSE_WORDS } from '@bytelight/shared';
 import { MoveIn } from './components/MoveIn';
-import { APPS, DOCK_APPS, migrateAppIds, type AppDef } from './lib/apps';
+import { APPS, DOCK_APPS, applyAppLayout, loadAppLayout, migrateAppIds, type AppDef } from './lib/apps';
+import { appsOn, useHouseApps, useHouseAppsSync } from './lib/house-apps';
 import { lockCardsOf } from './lib/lock-cards';
 import { lockSpotifyOf } from './lib/lock-spotify';
 import { lockClockAtOf, lockFaceOf, lockHiddenOf, lockPositionOf, lockShortcutsOf, lockShowOf, lockSizeOf, lockWeatherAtOf, withClockAt, withHidden } from './lib/lock-clock';
@@ -827,14 +828,20 @@ export default function App() {
   const giphyApiKey = serverSecrets.giphyApiKey || appSettings.giphyApiKey || import.meta.env.VITE_GIPHY_API_KEY || '';
   const elevenLabsApiKey = serverSecrets.elevenLabsApiKey || appSettings.elevenLabsApiKey || '';
 
+  // Which apps are on (lib/house-apps.ts). Off means gone from every place an
+  // app can be opened from; what it holds stays.
+  const houseApps = useHouseApps();
+  useHouseAppsSync(useBytelight((s) => s.auth.authenticated));
+  const appsOnNow = useMemo(() => appsOn(APPS, houseApps.off), [houseApps.off]);
+
   // Resolve the user's chosen dock apps from saved ids, with a sensible
   // fallback to the registry's defaults. Missing/renamed ids are dropped.
   const dockApps = useMemo<AppDef[]>(() => {
     const ids = appSettings.dockAppIds;
-    if (!ids || ids.length === 0) return DOCK_APPS;
-    const byId = new Map(APPS.map((a) => [a.id, a]));
+    if (!ids || ids.length === 0) return appsOn(DOCK_APPS, houseApps.off);
+    const byId = new Map(appsOnNow.map((a) => [a.id, a]));
     return migrateAppIds(ids).map((id) => byId.get(id)).filter((a): a is AppDef => !!a);
-  }, [appSettings.dockAppIds]);
+  }, [appSettings.dockAppIds, appsOnNow, houseApps.off]);
 
   const [isLoaded, setIsLoaded] = useState(false);
   // Goes true once we've reconciled local state with whatever the server
@@ -1683,6 +1690,7 @@ export default function App() {
   // Settings is the only modal-style app; everything else swaps the OS
   // into a full-screen view and closes back to its launch origin (closeApp).
   const openApp = (app: AppDef) => {
+    if (houseApps.off.includes(app.id)) return;
     if (app.kind === 'modal') {
       if (app.id === 'settings') {
         setShowSettings(true);
@@ -2183,6 +2191,7 @@ export default function App() {
       {/* Portals: while the app is open and Portals is on, asks when she
           arrives at or leaves a place she saved. Foreground only. */}
       <PlacesWatcher
+        key={houseApps.off.includes('portals') ? 'portals-off' : 'portals-on'}
         themeConfig={activeTheme}
         themeMode={theme.mode}
         paused={osState === 'locked'}
@@ -2199,15 +2208,16 @@ export default function App() {
             face={lockFaceOf(theme.lockFace)}
             position={lockPositionOf(theme.lockClockPosition)}
             size={lockSizeOf(theme.lockClockSize)}
-            shortcuts={lockShortcutsOf(theme.lockShortcuts).map((id) => (id ? APPS.find((a) => a.id === id) ?? null : null))}
+            shortcuts={lockShortcutsOf(theme.lockShortcuts).map((id) => (id ? appsOnNow.find((a) => a.id === id) ?? null : null))}
             onOpenApp={(app) => { setOsState('home'); openApp(app); }}
             show={lockShowOf(theme.lockShow)}
             unread={lockUnread}
             faces={dbCompanions.slice(0, 3).map((c) => ({ url: c.avatar_url, color: c.color, name: c.display_name }))}
             messagesApp={APPS.find((a) => a.id === 'messages')}
             writers={dbCompanions.map((c) => ({ slug: c.slug, name: c.display_name, color: c.color, url: c.avatar_url }))}
-            notesApp={APPS.find((a) => a.id === 'notes')}
+            notesApp={appsOnNow.find((a) => a.id === 'notes')}
             spotify={lockSpotifyOf(theme.lockSpotify)}
+            appsOff={houseApps.off}
             spotifyApp={APPS.find((a) => a.id === 'spotify')}
             cards={lockCardsOf(theme.lockCards)}
             clockAt={lockClockAtOf(theme.lockClockAt, lockFaceOf(theme.lockFace))}
@@ -2232,6 +2242,9 @@ export default function App() {
             messagesBadge={totalUnread}
             dockApps={dockApps}
             widgets={homeWidgetsOf(theme.homeWidgets)}
+            appsOff={houseApps.off}
+            rooms={houseApps.home === 'rooms' ? { houseName: appSettings.osName?.trim() ?? '', ownerName: ownerName === 'You' || ownerName === 'User' ? '' : ownerName, apps: applyAppLayout(appsOnNow.filter((a) => a.id !== 'messages'), loadAppLayout()).filter((a): a is AppDef => !!a) } : null}
+            showDock={houseApps.home !== 'rooms' || (appSettings.dockAppIds?.length ?? 0) > 0}
             widgetSpots={homeSpotsOf(theme.homeWidgetSpots)}
             quietLine={!!theme.homeQuietLine}
             companions={dbCompanions.map((c) => ({ slug: c.slug, name: c.display_name, avatar: c.avatar_url, color: c.color }))}
@@ -2244,6 +2257,7 @@ export default function App() {
           <AppDrawer
             key="appdrawer"
             onClose={() => setOsState('home')}
+            apps={appsOnNow}
             onOpenApp={openApp}
             themeConfig={activeTheme}
             themeMode={theme.mode}

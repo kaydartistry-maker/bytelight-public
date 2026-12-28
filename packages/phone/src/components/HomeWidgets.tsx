@@ -596,12 +596,15 @@ export function QuietLine({ companions, onOpen }: { companions: WidgetCompanion[
 /** The sheet a long press on the home screen opens: every widget, on or off. */
 export function WidgetSheet({
   widgets,
+  offered,
   quietLine,
   onToggle,
   onQuietLine,
   onClose,
 }: {
   widgets: HomeWidget[];
+  /** Leaves out the ones whose app is off. */
+  offered?: readonly HomeWidget[];
   quietLine: boolean;
   onToggle: (id: HomeWidget) => void;
   onQuietLine: (on: boolean) => void;
@@ -625,7 +628,7 @@ export function WidgetSheet({
           </button>
         </div>
         <p className="text-[11px] opacity-75">Hold a widget on your home screen to move it.</p>
-        {HOME_WIDGETS.map((w) => {
+        {HOME_WIDGETS.filter((w) => !offered || offered.includes(w.id)).map((w) => {
           const on = widgets.includes(w.id);
           return (
             <button key={w.id} type="button" onClick={() => onToggle(w.id)} className="flex w-full items-center justify-between rounded-2xl px-4 py-3 text-left" style={row(on)}>

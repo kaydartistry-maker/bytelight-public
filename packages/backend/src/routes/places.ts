@@ -22,6 +22,7 @@
 // Her position is never sent here and nothing here takes one, except a
 // place's own centre when she saves or moves it.
 
+import { isAppOn } from '../services/house-apps.js';
 import { Router, type Response } from 'express';
 import { authMiddleware } from '../middleware/auth.js';
 import {
@@ -50,7 +51,8 @@ const body = (b: unknown): Record<string, unknown> => (b && typeof b === 'object
 router.get('/', (_req, res) => send(res, () => ({ enabled: placesEnabled(), places: listPlaces() })));
 router.get('/settings', (_req, res) => send(res, () => placesSettings()));
 router.put('/settings', (req, res) => send(res, () => setPlacesSettings(body(req.body))));
-router.get('/watch', (_req, res) => send(res, () => watchList()));
+// Turned off, the phone is handed nothing to watch, and Android drops its copy.
+router.get('/watch', (_req, res) => send(res, () => (isAppOn('portals') ? watchList() : { ...watchList(), enabled: false, places: [] })));
 
 // Static paths before /:id, so 'triggers' and 'events' are never read as ids.
 router.patch('/triggers/:tid', (req, res) => send(res, () => updateTrigger(String(req.params.tid), body(req.body))));

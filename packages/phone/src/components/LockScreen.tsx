@@ -86,11 +86,16 @@ interface LockScreenProps {
   showClock?: boolean;
   showWeather?: boolean;
   onHide?: (piece: LockPiece) => void;
+  /** Apps turned off in Settings. */
+  appsOff?: readonly string[];
 }
 
-export function LockScreen({ onUnlock, wallpaper, face, position, size, shortcuts, onOpenApp, show, unread, faces, messagesApp, writers = [], notesApp, spotify = true, spotifyApp, cards = 'dark', clockAt = null, onMoveClock, weatherAt = null, onMoveWeather, showClock = true, showWeather = true, onHide, nameplate }: LockScreenProps) {
+export function LockScreen({ onUnlock, wallpaper, face, position, size, shortcuts, onOpenApp, show, unread, faces, messagesApp, writers = [], notesApp, spotify: spotifyOn = true, spotifyApp, cards = 'dark', clockAt = null, onMoveClock, weatherAt = null, onMoveWeather, showClock = true, showWeather: weatherOn = true, onHide, nameplate, appsOff = [] }: LockScreenProps) {
+  // An app that is off takes its lock-screen piece with it.
+  const spotify = spotifyOn && !appsOff.includes('spotify');
+  const showWeather = weatherOn && !appsOff.includes('weather');
   const [time, setTime] = useState(new Date());
-  const weather = useWeather();
+  const weather = useWeather(showWeather);
   const controls = useAnimation();
 
   useEffect(() => {

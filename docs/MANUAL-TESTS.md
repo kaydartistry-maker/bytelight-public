@@ -23,6 +23,12 @@ Do these after every UI-touching batch.
 - [ ] **Done** in Settings → everyone says hello by name → **Come on in** → the hello is in Home
 - [ ] With the engine signed out, the hello screen says which engine and what to type; **Try again** works after signing in
 
+### 1b. Apps on and off
+- [ ] Settings → **Apps in your house** → turn Games off → gone from Home, the drawer and search, on your other device too when it comes back to the front
+- [ ] Ask a companion to use it → they say it's turned off
+- [ ] Turn it on → it's back, with everything in it
+- [ ] An existing house after updating: every app is there and Home looks the way it did
+
 ### 2. WebSocket reconnect
 - [ ] Inspect the backend log after connecting → it reports only whether a cookie exists; the cookie value/session token is absent
 - [ ] With chat open, stop the backend (`Ctrl+C` in terminal)

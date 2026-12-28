@@ -51,6 +51,8 @@ import { getSecret } from './secrets.js';
 import { errMessage } from '../util/errors.js';
 import type { TurnAudience } from './turn-audience.js';
 import { isResident, residentIds } from './residents.js';
+import { appOfTool } from '@bytelight/shared';
+import { appsOff, isAppOn, offNotice } from './house-apps.js';
 
 // ─── Turn-scoped context ─────────────────────────────────────────────
 
@@ -1710,7 +1712,9 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
 /** Belt tool schemas, in menu order — merged FIRST into getRouterTools(). */
 export function getBeltToolSchemas(): BeltToolSchema[] {
   const ids = residentIds();
-  return CHAT_TOOL_BELT.map((t) => withResidentEnums(t.schema, ids));
+  const off = appsOff();
+  const open = (name: string) => { const app = appOfTool(name); return !app || !off.includes(app); };
+  return CHAT_TOOL_BELT.filter((t) => open(t.schema.name)).map((t) => withResidentEnums(t.schema, ids));
 }
 
 function withResidentEnums(schema: BeltToolSchema, ids: string[]): BeltToolSchema {
@@ -1746,6 +1750,8 @@ export async function executeBeltTool(
 ): Promise<BeltResult | null> {
   const tool = CHAT_TOOL_BELT.find((t) => t.schema.name === name);
   if (!tool) return null;
+  const app = appOfTool(name);
+  if (app && !isAppOn(app)) return { ok: false, result: JSON.stringify({ ok: false, error: offNotice(app) }) };
   try {
     return await tool.handler(args);
   } catch (e) {

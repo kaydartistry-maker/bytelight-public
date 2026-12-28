@@ -59,6 +59,9 @@ import { ClosetCard } from "./ClosetCard";
 import { makeLogo } from "../lib/nameplate";
 import { MovingWallpaperRow } from "./MovingWallpaperRow";
 import { SettingsGroup } from "./SettingsGroup";
+import { AppSwitches } from "./AppSwitches";
+import { HOUSE_WORDS } from "@bytelight/shared";
+import { appsOn, useHouseApps } from "../lib/house-apps";
 import { apiFetch, getProfiles, loadProfiles, saveProfiles, useProfiles } from "../bytelight";
 import { subscribeWebPush, unsubscribeWebPush, sendTestPush, webPushSupported } from "../bytelight/push";
 
@@ -102,6 +105,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
   doneLabel,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { off: appsOff } = useHouseApps();
   const avatarInputRef = useRef<HTMLInputElement>(null);
   // The owner's face has one home: the speaker profile 'user' (what every chat and
   // room draws, and what their own contact card edits). The old Settings copy
@@ -1705,7 +1709,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                               >
                                 <span className="flex-1 truncate">Nothing there</span>
                               </button>
-                              {[...APPS].filter((a) => a.id !== 'settings').sort((a, b) => a.name.localeCompare(b.name)).map((app) => (
+                              {appsOn(APPS, appsOff).filter((a) => a.id !== 'settings').sort((a, b) => a.name.localeCompare(b.name)).map((app) => (
                                 <button
                                   key={`lock-corner-${app.id}`}
                                   onClick={() => setCorner(app.id)}
@@ -1818,7 +1822,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                       Pick as many as you like. The dock scrolls sideways, and the App Drawer launcher is always last.
                     </p>
                     <div className="grid grid-cols-2 gap-2">
-                      {[...APPS].filter((a) => a.id !== 'settings').sort((a, b) => a.name.localeCompare(b.name)).map((app) => {
+                      {appsOn(APPS, appsOff).filter((a) => a.id !== 'settings').sort((a, b) => a.name.localeCompare(b.name)).map((app) => {
                         const current = migrateAppIds(appSettings.dockAppIds ?? APPS.filter((x) => x.dock).map((x) => x.id));
                         const isOn = current.includes(app.id);
                         return (
@@ -1844,6 +1848,10 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                       })}
                     </div>
                   </section>
+              </SettingsGroup>
+
+              <SettingsGroup id="apps" title={HOUSE_WORDS.switches.title} summary={HOUSE_WORDS.switches.summary} colors={colors}>
+                <AppSwitches colors={colors} />
               </SettingsGroup>
 
               {/* Apply Settings + Version. Apply is the real save (Slice 7). */}

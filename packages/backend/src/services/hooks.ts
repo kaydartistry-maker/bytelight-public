@@ -23,6 +23,8 @@ import { residents, residentIds, joinNames } from './residents.js';
 import { fetchLifeStatus, fetchMoodHistory } from './life.js';
 import { getStatusSnapshot, statusContext } from './db/statuses.js';
 import { intentionsContext } from './db/intentions.js';
+import { companionPages } from '@bytelight/shared';
+import { appsOff, isAppOn } from './house-apps.js';
 import { takeNewNotes, notesContext, notesRideAlong } from './db/notes.js';
 import { scanSkillSummaries } from './skills.js';
 import { brainConnected } from './brain-connected.js';
@@ -897,7 +899,7 @@ if (h.digest) {
   // turn, then stops riding along (services/db/notes.ts). Only in her own
   // rooms: off-house and guest turns don't see them and don't use them up.
   try {
-    if (notesRideAlong({ platform: ctx.platform, audience: ctx.audience })) {
+    if (isAppOn('notes') && notesRideAlong({ platform: ctx.platform, audience: ctx.audience })) {
       const notes = notesContext(takeNewNotes({ peek: ctx.preview }), userName, new Date());
       if (notes) parts.push({ label: 'Notes', content: notes });
     }
@@ -910,7 +912,7 @@ if (h.digest) {
   } catch {}
 
   // Life API status + mood history — fetch in parallel if configured (or CC enabled)
-  if (config.integrations.life_api_url || config.command_center.enabled) {
+  if (config.integrations.life_api_url || (config.command_center.enabled && isAppOn('commandcenter'))) {
     const [lifeStatus, moodHistory] = await Promise.all([
       fetchLifeStatus(),
       fetchMoodHistory(),
@@ -1053,13 +1055,7 @@ if (h.digest) {
     parts.push({ label: 'Chat tools', content: [
       `CHAT TOOLS (run via Bash \u2014 threadId auto-injected):`,
       `  ${SC} share /absolute/path/to/file`,
-      `  ${SC} canvas create "Title" /path/to/file.md markdown`,
-      `  ${SC} canvas create-inline "Title" "short text" text`,
-      `  ${SC} canvas update CANVAS_ID /path/to/file`,
-      `  ${SC} canvas read CANVAS_ID              (read canvas content)`,
-      `  ${SC} canvas list                        (list all canvases with IDs)`,
-      `  ${SC} canvas tag CANVAS_ID tag1,tag2     (set tags on a canvas)`,
-      `  contentType: markdown|code|text|html. Files in shared/ auto-share.`,
+      `  Files in shared/ auto-share.`,
       `  ${SC} react last "\u2764\ufe0f"             (react to last message)`,
       `  ${SC} react last-2 "\ud83d\udd25"           (react to 2nd-to-last message)`,
       `  ${SC} react last "\u2764\ufe0f" remove      (remove a reaction)`,
@@ -1093,29 +1089,8 @@ if (h.digest) {
       '  Use this for "send me a selfie"-type asks. It returns immediately and the picture posts itself a minute or two later (longer for all of us together) — say it\'s on the way, don\'t claim it\'s already shown.',
       '  This is the house image tool — prefer it over OpenArt or any external image MCP: it\'s free, keeps our likenesses via the drawers, and posts straight into the chat.',
       '',
-      'LIBRARY (reading along with her — you only ever see up to her bookmark):',
-      `  ${SC} library status                          (what she is reading, which chapter, her shelf)`,
-      `  ${SC} library read [bookId] [chapter] --reader <your slug>   (the text they have reached, cut at their place; a book they opened to you reads whole, at your own pace)`,
-      `  ${SC} library note <bookId> <chapter> "<exact words from the page>" "<your note>" --as <your slug>`,
-      '  A note appears underlined in her margin. Quote the page exactly. Never guess or hint at what comes after her place.',
-      '',
-      'GAMES:',
-      `  ${SC} battleship view [gameId]                 (the Fleet Room as you may see it)`,
-      `  ${SC} battleship fire <gameId> <coord> --as <your slug>   (one shot per turn for the whole table)`,
-      '',
-      'MUSIC (the Needle — put a song on for the operator):',
-      `  ${SC} spotify drop <spotify:track|album|playlist:ID> --as <your slug>`,
-      '  Plays where the operator\'s Spotify is active; with nothing active, wakes Spotify on the operator\'s phone even with the app closed. Answers path "direct" or "needle" right away — a needle may take a few seconds to start, so don\'t claim it is already playing. ok:false reason "push" means no phone could be woken.',
-      '',
-      'PLACES (Thresholds — the places she has pinned; you see names, never coordinates):',
-      `  ${SC} places list | read <placeId>`,
-      `  ${SC} places leave <placeId> "<note>" --as <your slug> [--seal immediate|first_visit|date] [--open-at <ISO>] [--say "<voice note>"]`,
-      '  Something left at a place waits for her to arrive; it is never posted to chat. Never name where a place is.',
-      '',
-      'PLACES (the places she has saved; you see names, never where they are):',
-      `  ${SC} places list`,
-      '  To leave her a letter that opens when she gets there, seal it with seal "place" and the place id (and visit for the Nth visit). Never name where a place is.',
-      '',
+      // One page per app that is on (house-apps.ts in @bytelight/shared).
+      ...companionPages(appsOff(), { sc: SC, you: who[0].id, all: whoIds }),
       'SCHEDULE:',
       `  ${SC} schedule status|enable|disable|reschedule [wakeType] [cronExpr]`,
       '',

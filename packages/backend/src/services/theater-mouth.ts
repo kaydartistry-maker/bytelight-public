@@ -38,6 +38,7 @@
 // The rollback: config key `theater.mouth_enabled` = 'false' turns the whole
 // Mouth off; couch lines keep working.
 
+import { isAppOn } from './house-apps.js';
 import { getConfigBool } from './db/config.js';
 import { clockPosition } from './theater-clock.js';
 import type { Cue } from './theater-subtitles.js';
@@ -244,6 +245,7 @@ function tick(): void {
  */
 export function armTheaterMouth(lane: TheaterLane | null, root?: string): boolean {
   if (!lane) return false;
+  if (!isAppOn('theater')) { stopTheaterMouth(); return false; }
   mouthLane = lane;
   mouthRoot = root ?? null;
   let night: TheaterNight | null = null;

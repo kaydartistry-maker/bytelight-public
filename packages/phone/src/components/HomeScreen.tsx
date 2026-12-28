@@ -9,9 +9,11 @@ import { cn, haptic } from '../lib/utils';
 import { useBackHandler } from '../lib/use-back-handler';
 import { APPS, type AppDef } from '../lib/apps';
 import type { AppTheme } from '../types';
-import { toggleWidget, type HomeWidget, type Layout } from '../lib/home-widgets';
+import { widgetsOn } from '../lib/house-apps';
+import { HOME_WIDGETS, toggleWidget, type HomeWidget, type Layout } from '../lib/home-widgets';
 import { noteColorsForAccent } from '../lib/note-colors';
 import { HomeWidgets, QuietLine, WidgetSheet, type WidgetCompanion } from './HomeWidgets';
+import { RoomsHome, type RoomsHomeProps } from './RoomsHome';
 import { StatusSheet } from './StatusSheet';
 import type { OwnerStatus } from '../lib/statuses';
 import { NookNowPlaying } from './NookNowPlaying';
@@ -31,6 +33,8 @@ interface HomeScreenProps {
   dockApps: AppDef[];
   // The owner's widgets and the quiet line (lib/home-widgets.ts).
   widgets: HomeWidget[];
+  /** Apps that are off: their widgets stay saved but aren't drawn. */
+  appsOff?: readonly string[];
   // Where each one sits, once any has been moved (lib/home-widgets.ts).
   widgetSpots: Layout;
   quietLine: boolean;
@@ -39,6 +43,10 @@ interface HomeScreenProps {
   // The custom theme's accent, the one the Notes app paints from.
   themeAccent?: string;
   onThemeChange: (updates: Partial<AppTheme>) => void;
+  /** A house that moved in through the new screens: the Home with her rooms on it. */
+  rooms?: RoomsHomeProps | null;
+  /** The dock on that Home shows only once she has picked apps for it. */
+  showDock?: boolean;
 }
 
 export function HomeScreen({
@@ -57,8 +65,12 @@ export function HomeScreen({
   stickyNoteColors,
   themeAccent,
   onThemeChange,
+  appsOff = [],
+  rooms = null,
+  showDock = true,
 }: HomeScreenProps) {
   const colors = themeConfig[themeMode];
+  const shown = widgetsOn(widgets, appsOff);
   // The audiobook's bar rides just above the dock while a book is loaded; the
   // widgets sit up by its height so it never covers one.
   const nookBar = useNookPlayerMaybe()?.book ? 52 : 0;
@@ -77,8 +89,9 @@ export function HomeScreen({
   const cancelHold = () => { if (holdTimer.current) { window.clearTimeout(holdTimer.current); holdTimer.current = null; } };
   const holdHandlers = {
     onPointerDown: (e: React.PointerEvent) => {
-      // Holding a widget lifts that widget instead (HomeWidgets.tsx).
-      if ((e.target as HTMLElement).closest('input, textarea, [data-widget-cell]')) return;
+      // Holding a widget lifts that widget instead (HomeWidgets.tsx), and holding
+      // one of her rooms is still just pressing it.
+      if ((e.target as HTMLElement).closest(rooms ? 'input, textarea, button, [data-widget-cell]' : 'input, textarea, [data-widget-cell]')) return;
       cancelHold();
       holdTimer.current = window.setTimeout(() => { haptic(55); setSheet(true); }, 550);
     },
@@ -121,6 +134,18 @@ export function HomeScreen({
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
   });
 
+  const widgetGrid = (
+    <HomeWidgets
+      widgets={shown}
+      spots={widgetSpots}
+      companions={companions}
+      notePalette={notePalette}
+      onOpenAppId={openById}
+      onPlace={(layout) => onThemeChange({ homeWidgetSpots: { ...widgetSpots, ...layout } })}
+      onEditStatus={(current) => setStatusSheet(current)}
+    />
+  );
+
   return (
     <motion.div
       className={cn('absolute inset-0 z-40 flex flex-col overflow-hidden', colors.textMain)}
@@ -150,24 +175,37 @@ export function HomeScreen({
         </button>
       </div>
 
-      {/* The middle: the widgets, sitting low so the wallpaper keeps the top,
-          and the long press that opens the widget sheet. */}
+      {/* The middle. Her rooms on the newer Home; on the other, the widgets,
+          sitting low so the wallpaper keeps the top. Either way a long press
+          opens the widget sheet. */}
+      {rooms ? (
+        <div
+          className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden scrollbar-hide px-[22px]"
+          style={{ paddingBottom: (showDock ? 106 : 16) + (quietLine ? 44 : 0) + nookBar }}
+          {...holdHandlers}
+        >
+          <RoomsHome
+            {...rooms}
+            companions={companions}
+            unread={messagesBadge}
+            colors={colors}
+            onOpen={onOpenApp}
+            onOpenMessages={() => openById('messages')}
+          >
+            {shown.length > 0 && <div>{widgetGrid}</div>}
+          </RoomsHome>
+        </div>
+      ) : (
       <div
         className="flex flex-1 flex-col justify-end px-5"
         style={{ paddingBottom: (quietLine ? 150 : 106) + nookBar }}
         {...holdHandlers}
         onContextMenu={(e) => e.preventDefault()}
       >
-        <HomeWidgets
-          widgets={widgets}
-          spots={widgetSpots}
-          companions={companions}
-          notePalette={notePalette}
-          onOpenAppId={openById}
-          onPlace={(layout) => onThemeChange({ homeWidgetSpots: layout })}
-          onEditStatus={(current) => setStatusSheet(current)}
-        />
+        {widgetGrid}
       </div>
+
+      )}
 
       {/* Dock — each button gets a fixed width so swapping the theme font
           (sans/serif/mono) can't make the labels widen the row and push
@@ -180,7 +218,7 @@ export function HomeScreen({
             <QuietLine companions={companions} onOpen={() => openById('messages')} />
           </div>
         )}
-        <div className="bytelight-dock flex items-center gap-2 rounded-[1.4rem] px-3 py-2 max-w-full overflow-hidden">
+        {(!rooms || showDock) && <div className="bytelight-dock flex items-center gap-2 rounded-[1.4rem] px-3 py-2 max-w-full overflow-hidden">
           {/* Quick picks scroll sideways when there are more than fit;
               the Apps launcher stays pinned on the right. */}
           <div
@@ -235,11 +273,12 @@ export function HomeScreen({
             </div>
             <span className="bytelight-dock-label w-full truncate text-center text-[8px] font-medium tracking-[0.1em] uppercase opacity-80">Apps</span>
           </motion.button>
-        </div>
+        </div>}
       </div>
       {sheet && (
         <WidgetSheet
           widgets={widgets}
+          offered={widgetsOn(HOME_WIDGETS.map((w) => w.id), appsOff)}
           quietLine={quietLine}
           onToggle={(id) => onThemeChange({ homeWidgets: toggleWidget(widgets, id) })}
           onQuietLine={(on) => onThemeChange({ homeQuietLine: on })}

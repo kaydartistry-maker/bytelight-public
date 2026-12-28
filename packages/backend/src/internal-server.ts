@@ -29,7 +29,9 @@ import { createInternalRoutes } from './routes/internal-routes.js';
 import { requireDirectLocal } from './middleware/internal-guard.js';
 import { collapseDuplicateSlashes } from './middleware/normalize-path.js';
 import { getBytelightConfig } from './config.js';
+import { appOfDoor } from '@bytelight/shared';
 import ccMcpRoutes from './routes/cc-mcp.js';
+import { isAppOn, offNotice } from './services/house-apps.js';
 
 /** Read late: the config is loaded by the time a request lands, not at import. */
 function publicPort(): number {
@@ -73,6 +75,13 @@ export function createInternalApp(locals: Record<string, unknown> = {}): express
     next();
   });
   internalApp.use('/api/internal', requireDirectLocal);
+  // An app that is off has no way in: the companions hear that it's off
+  // instead of using it behind the owner's back.
+  internalApp.use('/api/internal', (req, res, next) => {
+    const app = appOfDoor(req.path);
+    if (!app || isAppOn(app)) { next(); return; }
+    res.status(403).json({ error: offNotice(app) });
+  });
   // This house builds its internal router with a factory (every route also
   // carries requireLocalhost, which on this app reads the socket address).
   internalApp.use('/api', createInternalRoutes());
@@ -87,7 +96,10 @@ export function createInternalApp(locals: Record<string, unknown> = {}): express
   let ccEnabled = false;
   try { ccEnabled = getBytelightConfig().command_center?.enabled === true; } catch { ccEnabled = false; }
   if (ccEnabled) {
-    internalApp.use('/mcp/cc', requireDirectLocal, ccMcpRoutes);
+    internalApp.use('/mcp/cc', requireDirectLocal, (_req, res, next) => {
+      if (isAppOn('commandcenter')) { next(); return; }
+      res.status(403).json({ error: offNotice('commandcenter') });
+    }, ccMcpRoutes);
   }
 
   // The mirror of the 410 the public app answers on /api/internal.

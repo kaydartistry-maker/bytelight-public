@@ -9,6 +9,7 @@ import { saveEmbedding } from './embeddings.js';
 import { getDb } from './init.js';
 import { getThread } from './threads.js';
 import { overhear } from './familiar-shiny.js';
+import { isAppOn } from '../house-apps.js';
 
 // Async embedding helper — fire-and-forget from createMessage
 async function embedMessageAsync(messageId: string, content: string, meta: {
@@ -73,7 +74,7 @@ export function createMessage(params: {
   // owner or the companions, said in the house's own app, never Discord or
   // anywhere other people talk. It never holds up a message.
   if ((params.role === 'user' || params.role === 'companion') && (params.contentType ?? 'text') === 'text' && (params.platform ?? 'web') === 'web') {
-    try { overhear(params.content); } catch { /* the familiars missed it; nothing else did */ }
+    try { if (isAppOn('pet')) overhear(params.content); } catch { /* the familiars missed it; nothing else did */ }
   }
 
   // Automatic local embeddings are opt-in. Explicit semantic search/backfill

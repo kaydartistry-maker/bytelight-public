@@ -1,6 +1,8 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Skill scanning services — extracted from hooks.ts
 
+import { appOfSkill } from '@bytelight/shared';
+import { appsOff, isAppOn } from './house-apps.js';
 import { existsSync, readFileSync, readdirSync } from 'fs';
 import { join } from 'path';
 import { getBytelightConfig } from '../config.js';
@@ -17,7 +19,7 @@ export interface SkillInfo {
 }
 
 let skillsStructuredCache: { skills: SkillInfo[]; scannedAt: number } | null = null;
-let skillsSummaryCache: { summaries: string; scannedAt: number } | null = null;
+let skillsSummaryCache: { summaries: string; off: string; scannedAt: number } | null = null;
 const SKILLS_CACHE_MS = 60 * 1000; // Re-scan every 60s
 
 /** Scan skills directory and return structured data. Used by commands.ts for registry. */
@@ -67,11 +69,13 @@ export function scanSkills(): SkillInfo[] {
 
 /** Formatted skill summaries for orientation context injection. */
 export function scanSkillSummaries(): string {
-  if (skillsSummaryCache && (Date.now() - skillsSummaryCache.scannedAt) < SKILLS_CACHE_MS) {
+  const off = appsOff().join();
+  if (skillsSummaryCache && skillsSummaryCache.off === off && (Date.now() - skillsSummaryCache.scannedAt) < SKILLS_CACHE_MS) {
     return skillsSummaryCache.summaries;
   }
 
-  const skills = scanSkills();
+  // A skill that belongs to an app goes with it.
+  const skills = scanSkills().filter((s) => { const app = appOfSkill(s.dirName); return !app || isAppOn(app); });
   if (skills.length === 0) return '';
 
   const lines = ['SKILLS (read with Bash cat when needed):'];
@@ -84,6 +88,6 @@ export function scanSkillSummaries(): string {
   }
 
   const result = lines.join('\n');
-  skillsSummaryCache = { summaries: result, scannedAt: Date.now() };
+  skillsSummaryCache = { summaries: result, off, scannedAt: Date.now() };
   return result;
 }

@@ -15,6 +15,7 @@
 import { postToTreehouse, getTreehouseThread, treehouseMembers } from './treehouse.js';
 import { getMessages, getConfigBool } from './db.js';
 import { getBytelightConfig } from '../config.js';
+import { isAppOn } from './house-apps.js';
 
 // --- Session Handoff ---
 // Called when compaction occurs. Summarize what was happening before context reset.
@@ -31,7 +32,7 @@ export function postCompactionHandoff(ctx: HandoffContext): void {
   // byte-light: off until the operator turns it on (setting `treehouse.handoffs`).
   // Posting on every compaction in every thread would send each post to
   // her phone as a companion notification.
-  if (!getConfigBool('treehouse.handoffs', false)) return;
+  if (!getConfigBool('treehouse.handoffs', false) || !isAppOn('treehouse')) return;
   // Never hand off the Treehouse's own compaction into itself.
   if (ctx.threadId === getTreehouseThread().id) return;
   const config = getBytelightConfig();

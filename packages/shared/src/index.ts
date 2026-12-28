@@ -11,3 +11,4 @@ export * from './spotify.js';
 export * from './story-shelf.js';
 export * from './cold-open.js';
 export * from './house-words.js';
+export * from './house-apps.js';

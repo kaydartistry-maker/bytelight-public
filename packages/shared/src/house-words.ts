@@ -94,6 +94,22 @@ export const HOUSE_WORDS = {
     later: 'Later, I want to talk to them',
   },
 
+  home: {
+    welcome: 'Welcome home, {name}',
+    welcomeNoName: 'Welcome home',
+    nothingYet: "They're home. Say hi.",
+    unread: '{n} new',
+    rooms: 'Rooms you kept',
+    offNote: 'Rooms you turned off are waiting in Settings.',
+  },
+
+  switches: {
+    title: 'Apps in your house',
+    summary: 'Turn off the ones you never use',
+    lead: 'Off takes an app off Home, out of the drawer and out of search, and it stops doing anything on its own. Nothing in it is deleted. Turn it on again and everything is where you left it. This saves right away.',
+    label: '{name} on',
+  },
+
   companionCard: {
     bioHint: 'A few lines, like the back of a book. Their full instructions live in CLAUDE.md.',
   },

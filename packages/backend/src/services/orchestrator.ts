@@ -14,6 +14,7 @@ import { getThreadRoster, listCompanions } from './db/rooms.js';
 import { isLocalBrain } from './local-brain.js';
 import { renderWakePrompt } from './wake-roster.js';
 import { movingIn } from './move-in.js';
+import { isAppOn } from './house-apps.js';
 import type { PushService } from './push.js';
 import { registry } from './registry.js';
 import {
@@ -664,7 +665,7 @@ export class Orchestrator {
       const savedLabel = (getConfig(`cron.${def.wakeType}.label`) || '').trim();
 
       const handler = () => {
-        if (this.waitsForMoveIn(def.wakeType)) return;
+        if (this.staysQuiet(def.wakeType)) return;
         if (def.wakeType === 'memory_diet') {
           runMemoryDiet()
             .then(result => olog(`memory_diet: ${JSON.stringify(result)}`))
@@ -773,8 +774,13 @@ export class Orchestrator {
     olog(`Archivist memory extraction: ${memoryExtractionEnabled ? `every ${memoryExtractionMinutes}m` : 'DISABLED'}`);
   }
 
-  /** Nobody rings in a house that is still moving in: the first hello comes first. */
-  private waitsForMoveIn(wakeType: string): boolean {
+  /** Bells that stay quiet: every one while the house is still moving in (the
+   *  first hello comes first), and the Treehouse bell while that app is off. */
+  private staysQuiet(wakeType: string): boolean {
+    if (wakeType === 'treehouse_midday' && !isAppOn('treehouse')) {
+      olog(`${wakeType} — skipped (the Treehouse is turned off)`);
+      return true;
+    }
     if (!movingIn()) return false;
     olog(`${wakeType} — held (the house is still moving in)`);
     return true;
@@ -1109,7 +1115,7 @@ export class Orchestrator {
   }
 
   private registerCustomBell(wakeType: string, label: string, cronExpr: string, enabled: boolean): void {
-    const handler = () => { if (!this.waitsForMoveIn(wakeType)) this.handleWake(wakeType); };
+    const handler = () => { if (!this.staysQuiet(wakeType)) this.handleWake(wakeType); };
     const task = this.scheduleBell(wakeType, cronExpr, handler);
     if (!enabled) task.stop();
     this.tasks.set(wakeType, {
@@ -1262,7 +1268,7 @@ export class Orchestrator {
     const timer = setTimeout(() => {
       this.spontaneousTimers = this.spontaneousTimers.filter(t => t !== timer);
       if (this.isWithinDnd()) { olog('SPONTANEOUS: skipped, inside the do-not-disturb window'); return; }
-      if (this.waitsForMoveIn('spontaneous')) return;
+      if (this.staysQuiet('spontaneous')) return;
       this.handleWake('spontaneous');
     }, delayMs);
     // Never let a pending dice roll hold the process open on shutdown.
@@ -2102,6 +2108,7 @@ export class Orchestrator {
    * A failure here is logged and never stops the other checks.
    */
   private tickFamiliarHouse(): void {
+    if (!isAppOn('pet')) return;
     try {
       tickFamiliars(new Date(), getBytelightConfig().identity.timezone);
     } catch (err) {
