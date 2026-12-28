@@ -12,7 +12,7 @@
 // its input. What lives here: everything inside the box.
 import React from 'react';
 import { RoomBubble, useRoomBubbleSettings } from './RoomBubble';
-import { splitMessageVoices, type VoiceCompanion } from '../lib/voices';
+import { splitMessageVoices, voiceOf, type VoiceCompanion } from '../lib/voices';
 import { cn } from '../lib/utils';
 import type { Message } from '../types';
 import { ringColor, ringStyle } from '../lib/statuses';
@@ -47,7 +47,7 @@ function sectionsOf(line: RoomLine, companions: VoiceCompanion[]): RoomSection[]
     companionSlug: line.companionSlug || undefined,
   };
   const split = splitMessageVoices(message, companions)
-    ?? [{ voice: companions.find((c) => c.slug === line.companionSlug) ?? null, content: line.content }];
+    ?? [{ voice: voiceOf(line.companionSlug, companions), content: line.content }];
   return split.map((section, i) => ({
     key: split.length === 1 ? line.id : `${line.id}-${i}`,
     line,

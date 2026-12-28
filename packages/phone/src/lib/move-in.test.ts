@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { HOUSE_WORDS, fillWords } from '@bytelight/shared';
-import { addTo, dataUrlToBlob, decodeText, helloBubbles, isTextFileName } from './move-in';
+import { addTo, dataUrlToBlob, decodeText, emptyBoxes, helloBubbles, isTextFileName } from './move-in';
 
 const roster = [{ slug: 'teacup', display_name: 'Teacup' }, { slug: 'lantern', display_name: 'Lantern' }];
 
@@ -52,4 +52,10 @@ test("a moved-in house's short answer never reaches the drawing", () => {
   const src = readFileSync(fileURLToPath(new URL('../components/MoveIn.tsx', import.meta.url)), 'utf8');
   assert.match(src, /if \(!next\.open\) \{ setView\(null\); return; \}/);
   assert.match(src, /useState<OpenView \| null>/);
+});
+
+test('an empty box is named, and spaces count as empty', () => {
+  const three = ['teacup', 'lantern', 'boat'].map((id) => ({ id }));
+  assert.deepEqual(emptyBoxes(three, { teacup: 'hi', lantern: ' \n' }).map((c) => c.id), ['lantern', 'boat']);
+  assert.deepEqual(emptyBoxes(three.slice(0, 1), { teacup: 'hi' }), []);
 });

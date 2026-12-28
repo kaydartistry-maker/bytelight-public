@@ -29,6 +29,9 @@ export const HOUSE_WORDS = {
     keep: 'Keep the CLAUDE.md I already have',
     ownWords: "Your house already has a CLAUDE.md you've written in. If you save here, the old one is copied to your data folder first.",
     badFile: '{file} is not a text file. Use .md or .txt files.',
+    emptyOne: '{name} has no instructions yet.',
+    emptyMore: '{names} have no instructions yet.',
+    nextAnyway: 'Move them in anyway',
     helloRunning: "They're saying hello right now. Give it a moment, then save again.",
   },
 

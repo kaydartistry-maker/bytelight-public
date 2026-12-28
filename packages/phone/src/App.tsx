@@ -122,6 +122,7 @@ import { RoomDivider } from './components/RoomDivider';
 import { roomBreaks } from './lib/discord-rooms';
 import { useDiscordDirectory } from './components/DiscordPickers';
 import { splitMessageVoices } from './lib/voices';
+import { setHouseBrain, setHouseResidents } from './lib/house-engine';
 import { deliverLastCrashReport } from './bytelight/pocket-voice';
 import { normalizeCompanionRow } from './lib/companion-row';
 import { buildSearchRequest, parseSearchPage, searchDelayMs, type SearchMode } from './lib/search-domain';
@@ -710,6 +711,9 @@ export default function App() {
     apiFetch('/api/companions')
       .then(res => res.ok ? res.json() : null)
       .then(async data => {
+        // Before the rows, so the bubbles they redraw already know whose house it is.
+        if (typeof data?.localBrainId === 'string') setHouseBrain(data.localBrainId);
+        if (Array.isArray(data?.residents)) setHouseResidents(data.residents);
         if (data?.companions) setDbCompanions(data.companions.map(toDbCompanion));
         const owner = ownerFromCompanionsPayload(data) ?? await fetchOwnerFromPreferences();
         if (owner?.name) setOwnerName(owner.name);
@@ -2806,7 +2810,7 @@ export default function App() {
         onPickLook={(done, back) => { moveInLook.current = { done, back }; setMoveInAway('look'); setShowSettings(true); }}
         onOpenProviders={() => { setMoveInAway('providers'); setAppReturnTo('home'); setOsState('integrations'); }}
         onPeopleChange={() => setCompanionsRev((n) => n + 1)}
-        onFinished={(threadId) => { if (threadId) switchThread(threadId); setMessagesReturnTo('home'); setOsState('messages'); }}
+        onFinished={(threadId) => { if (threadId) { switchThread(threadId); void loadThread(threadId); } setMessagesReturnTo('home'); setOsState('messages'); }}
       />
 
       {/* Modals (Moved outside so they overlay the entire OS) */}

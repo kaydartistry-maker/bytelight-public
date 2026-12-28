@@ -212,6 +212,25 @@ export function splitBySpeaker(input: string, roster?: SpeakerRoster | null): Sp
 
 // --- Interleaved (text + thinking/tool) splitting --------------------------
 
+/**
+ * When only one companion lives in the house, a reply filed under the house
+ * itself is theirs, name line or not. Null when two or more live here, and for
+ * a reply stamped by anyone else.
+ */
+export function soloSpeakerFor(
+  companionId: string | null | undefined,
+  residents: readonly string[],
+  brain: string,
+): SpeakerId | null {
+  if (residents.length !== 1) return null;
+  return !companionId || companionId === brain ? residents[0] : null;
+}
+
+/** Rows nobody is named on, given to the house's one companion. */
+export function givenTo<R extends object>(rows: R[], solo: SpeakerId | null): R[] {
+  return solo ? rows.map((r) => ('speaker' in r && r.speaker === 'fallback' ? { ...r, speaker: solo } : r)) : rows;
+}
+
 /** A speaker-attributed text bubble inside an interleaved message. */
 export interface InterleavedTextRow {
   kind: 'text';

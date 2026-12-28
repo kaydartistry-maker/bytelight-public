@@ -7,7 +7,7 @@
 import { getBytelightConfig } from '../config.js';
 import { resolveModelForTurn } from './agent/model-resolution.js';
 import { getDb } from './db/init.js';
-import { getMessage, softDeleteMessage } from './db/messages.js';
+import { getMessage, replaceMessageMetadata, softDeleteMessage } from './db/messages.js';
 import { getThreadRoster, setThreadRoster } from './db/rooms.js';
 import { resolveRoutingThread } from './db/routing.js';
 import { updateThreadActivity } from './db/threads.js';
@@ -80,6 +80,24 @@ function saidSince(threadId: string, startedAt: string): string[] {
   return rows.map((r) => r.id);
 }
 
+/**
+ * Mark the hello, so the chat draws it as just their words: no tool, session
+ * or reflection chips over the first thing anyone says here.
+ */
+export function markHello(ids: readonly string[]): void {
+  for (const id of ids) {
+    const m = getMessage(id);
+    if (!m || m.metadata?.firstHello === true) continue;
+    replaceMessageMetadata(id, JSON.stringify({ ...(m.metadata ?? {}), firstHello: true }));
+  }
+}
+
+/** Everyone has said it: mark it, and remember which messages it was. */
+function said(base: HelloState, ids: string[]): void {
+  markHello(ids);
+  writeMoveIn({ hello: { ...base, status: 'done', messageIds: ids } });
+}
+
 /** A failed hello leaves no error bubble as the first thing in their room. */
 function takeBack(threadId: string, startedAt: string): void {
   for (const id of saidSince(threadId, startedAt)) {
@@ -117,7 +135,7 @@ export function startHello(
   if (was.status === 'running' && was.threadId && was.startedAt) {
     const landed = saidSince(was.threadId, was.startedAt).filter((id) => !FAILED.test(getMessage(id)?.content ?? ''));
     if (landed.length) {
-      writeMoveIn({ hello: { ...was, status: 'done', messageIds: landed } });
+      said(was, landed);
       return null;
     }
   }
@@ -153,7 +171,7 @@ export function startHello(
         takeBack(thread.id, base.startedAt!);
       }
       updateThreadActivity(thread.id, new Date().toISOString(), true);
-      writeMoveIn({ hello: { ...base, status: 'done', messageIds: saidSince(thread.id, base.startedAt!) } });
+      said(base, saidSince(thread.id, base.startedAt!));
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       console.error('[move-in] the first hello failed:', message);

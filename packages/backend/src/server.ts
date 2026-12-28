@@ -5,7 +5,8 @@ import cors from 'cors';
 import { residents } from './services/residents.js';
 import { seedResidentsFromConfig } from './services/resident-seed.js';
 import { getLocalBrainId } from './services/local-brain.js';
-import { movingIn } from './services/move-in.js';
+import { movingIn, readMoveIn } from './services/move-in.js';
+import { markHello } from './services/move-in-hello.js';
 import express from 'express';
 import helmet from 'helmet';
 import { createServer } from 'http';
@@ -118,6 +119,8 @@ try {
 
 // A house that has been talked in counts as moved in, for good (services/move-in.ts).
 if (movingIn()) console.log('Moving in: this house is new. The app opens on the move-in screens, and the bells wait until it is done.');
+// A house that said its hello before hellos were marked gets the same clean one.
+try { markHello(readMoveIn().hello.messageIds ?? []); } catch { /* only the chips over it */ }
 
 // Seed core-memory blocks (Slice 3, ported from reference implementation). The 013 migration
 // (run inside initDb) creates the table; this fills in the starter blocks so

@@ -171,6 +171,7 @@ test('they speak first, once, and it is in the room', async () => {
   assert.equal(hello.status, 'done');
   assert.equal(hello.messages.length, 1);
   assert.equal(agent.prompts.length, 1);
+  assert.equal(hello.messages[0].metadata.firstHello, true, 'the chat draws it as just their words');
   assert.match(agent.prompts[0], /Say hello to Sam, by name/);
   assert.equal(startHello(agent, ready), null, 'coming back to the screen does not ask again');
   assert.equal(getMessages({ threadId: hello.threadId, limit: 10 }).length, 1);

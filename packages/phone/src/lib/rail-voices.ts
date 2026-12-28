@@ -10,7 +10,7 @@
 // whole-line reader comes back empty.
 
 import { splitBySpeaker } from './speakers';
-import { splitMessageVoices, type VoiceCompanion } from './voices';
+import { splitMessageVoices, voiceOf, type VoiceCompanion } from './voices';
 import type { Message } from '../types';
 
 export interface RailSection<C extends VoiceCompanion> {
@@ -22,9 +22,7 @@ export function railVoiceSections<C extends VoiceCompanion>(
   message: Message,
   companions: C[],
 ): RailSection<C>[] {
-  const stamped = message.companionSlug
-    ? companions.find((c) => c.slug === message.companionSlug) || null
-    : null;
+  const stamped = voiceOf(message.companionSlug, companions);
 
   const whole = splitMessageVoices(message, companions);
   if (whole) return whole.map((s) => ({ voice: s.voice as C | null, content: s.content }));

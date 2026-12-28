@@ -24,7 +24,7 @@ import { apiFetch, markRead } from '../../bytelight';
 import { Sticker } from 'lucide-react';
 import { StickerPicker } from '../StickerPicker';
 import { isStickerImage, StickerImage, stickersToMarkdown, useStickerPacks } from '../RichWords';
-import { splitMessageVoices } from '../../lib/voices';
+import { splitMessageVoices, voiceOf } from '../../lib/voices';
 import type { Message as PhoneMessage } from '../../types';
 import { getOwnSendIcon } from '../../lib/sendIcons';
 import { OWNER_SIGIL, getOwnerAvatar, useHouseRoster, type HouseCompanion } from '../../lib/house';
@@ -64,9 +64,7 @@ function railSections(m: RailMessage, companions: HouseCompanion[]) {
   };
   return splitMessageVoices(phoneMessage, companions)
     ?? [{
-      voice: m.companionSlug
-        ? companions.find((companion) => companion.slug === m.companionSlug) || null
-        : null,
+      voice: voiceOf(m.companionSlug, companions),
       content: m.content,
     }];
 }

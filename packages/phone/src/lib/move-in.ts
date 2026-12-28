@@ -46,6 +46,11 @@ export function decodeText(bytes: Uint8Array): string | null {
 
 export const isTextFileName = (name: string): boolean => /\.(md|markdown|txt)$/i.test(name);
 
+/** Who has nothing in their box. Spaces are nothing. */
+export function emptyBoxes<C extends { id: string }>(companions: readonly C[], drafts: Record<string, string>): C[] {
+  return companions.filter((c) => !drafts[c.id]?.trim());
+}
+
 /** What is in the box already, then the new file, each whole. */
 export function addTo(existing: string, added: string): string {
   return existing.trim() ? `${existing}\n\n${added}` : added;

@@ -38,6 +38,17 @@ export function setHouseBrain(id: string): void {
   if (id) currentHouseBrain = id;
 }
 
+let currentResidents: readonly string[] = [];
+
+/** The ids of the companions who live here; empty until the house has answered. */
+export function houseResidents(): readonly string[] {
+  return currentResidents;
+}
+
+export function setHouseResidents(ids: readonly string[]): void {
+  currentResidents = ids;
+}
+
 export interface ProviderRow {
   id: ProviderId;
   label: string;

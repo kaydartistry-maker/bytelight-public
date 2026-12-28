@@ -12,7 +12,7 @@ import type { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
 import { resizeDataUrl } from '../lib/image-resize';
 import { useBackHandler } from '../lib/use-back-handler';
-import { MOVE_IN_STEPS, MOVE_IN_TOTAL, addTo, dataUrlToBlob, decodeText, helloBubbles, isTextFileName, type MoveInStep, type MoveInView, type OpenView } from '../lib/move-in';
+import { MOVE_IN_STEPS, MOVE_IN_TOTAL, addTo, dataUrlToBlob, decodeText, emptyBoxes, helloBubbles, isTextFileName, type MoveInStep, type MoveInView, type OpenView } from '../lib/move-in';
 import { PhotoCrop } from './PhotoCrop';
 
 interface MoveInProps {
@@ -54,6 +54,8 @@ export function MoveIn({ themeConfig, themeMode, roster, away, onPickLook, onOpe
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [whole, setWhole] = useState('');
   const [openBox, setOpenBox] = useState<string | null>(null);
+  /** She has been told whose box is empty; the next tap goes ahead. */
+  const [toldEmpty, setToldEmpty] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const boxesLoaded = useRef(false);
 
@@ -135,6 +137,7 @@ export function MoveIn({ themeConfig, themeMode, roster, away, onPickLook, onOpe
   const boxes = (next: { mode?: 'each' | 'whole'; drafts?: Record<string, string>; whole?: string }) => {
     const all = { mode, drafts, whole, ...next };
     setMode(all.mode); setDrafts(all.drafts); setWhole(all.whole);
+    setToldEmpty(false);
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
       void apiFetch('/api/move-in', json('PUT', all)).catch(() => { /* saved for real on Move them in */ });
@@ -212,6 +215,12 @@ export function MoveIn({ themeConfig, themeMode, roster, away, onPickLook, onOpe
   const solo = names.length === 1;
 
   const whoScreen = () => {
+    const empty = mode === 'whole' ? [] : emptyBoxes(view.companions, drafts);
+    const moveIn = () => {
+      if (empty.length && !toldEmpty) { setToldEmpty(true); setOpenBox(empty[0].id); return; }
+      setToldEmpty(false);
+      void saveBoxes({ mode, drafts, whole });
+    };
     const ready = mode === 'whole' ? whole.trim() : Object.values(drafts).some((t) => t.trim());
     return (
       <>
@@ -245,7 +254,12 @@ export function MoveIn({ themeConfig, themeMode, roster, away, onPickLook, onOpe
         <p className={cn('text-sm leading-normal', colors.textMuted)}>{W.who.note}</p>
         {view.ownWords && <p className={cn('text-sm leading-normal', colors.textMuted)}>{W.who.ownWords}</p>}
         <Foot error={error}>
-          {main(W.who.next, () => void saveBoxes({ mode, drafts, whole }), !ready)}
+          {toldEmpty && empty.length > 0 && (
+            <p role="alert" className="pb-1 text-[15px] font-semibold leading-normal">
+              {empty.length === 1 ? fillWords(W.who.emptyOne, { name: empty[0].name }) : fillWords(W.who.emptyMore, { names: joined(empty.map((c) => c.name)) })}
+            </p>
+          )}
+          {main(toldEmpty && empty.length > 0 ? W.who.nextAnyway : W.who.next, moveIn, !ready)}
           {second(view.ownWords ? W.who.keep : W.who.starter, () => void saveBoxes({ keep: true }))}
         </Foot>
       </>

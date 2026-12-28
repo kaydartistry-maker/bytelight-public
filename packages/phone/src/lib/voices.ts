@@ -25,6 +25,11 @@ export interface VoiceSection {
   segments?: MessageSegment[];
 }
 
+/** Whose line this is: the companion it is stamped with, or the only one there is. */
+export function voiceOf<C extends { slug: string }>(slug: string | null | undefined, companions: readonly C[]): C | null {
+  return companions.find((c) => c.slug === slug) ?? (companions.length === 1 ? companions[0] : null);
+}
+
 // A voice header is a line that is nothing but `**<sigil?> <Name>**` where
 // Name matches a known companion. The sigil prefix is tolerated loosely
 // (any short run of non-alphanumerics) so 🔥 / 🌫️ / ✨ variants all match.

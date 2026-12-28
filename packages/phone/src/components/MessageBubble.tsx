@@ -14,7 +14,8 @@ import { Check, CheckCheck, Star, Heart, Smile, ThumbsUp, MoreHorizontal, Trash2
 import { motion, AnimatePresence } from 'motion/react';
 import { MessageSegments } from './MessageSegments';
 import { SpeakerBubbles, SpeakerSegmentStack } from './SpeakerBubbles';
-import { splitBySpeaker, splitInterleaved, wholeSpeakerFor, interleavedAs } from '../lib/speakers';
+import { splitBySpeaker, splitInterleaved, wholeSpeakerFor, interleavedAs, soloSpeakerFor, givenTo } from '../lib/speakers';
+import { houseBrain, houseResidents } from '../lib/house-engine';
 import { ImageLightbox } from './ImageLightbox';
 import { resolveStickerRef, apiFetch } from '../bytelight';
 import { copyToClipboard } from '../lib/clipboard';
@@ -534,15 +535,17 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
   // A reply from one companion's own lane is stamped with him: draw it whole
   // as his bubble. The shared lane ('companion-a-b') splits by its headers.
   const wholeSpeaker = wholeSpeakerFor(message.companionId, voiceRoster);
+  // (A bubble that already has a voice wears that face from the rail below.)
+  const soloSpeaker = voice ? null : soloSpeakerFor(message.companionId, houseResidents(), houseBrain());
   const speakerRows =
     splitEligible && !hasSegments && textContent
-      ? (wholeSpeaker ? [{ speaker: wholeSpeaker, text: textContent }] : splitBySpeaker(textContent, voiceRoster))
+      ? (wholeSpeaker ? [{ speaker: wholeSpeaker, text: textContent }] : givenTo(splitBySpeaker(textContent, voiceRoster), soloSpeaker))
       : null;
   // Finalized companion replies arrive as interleaved segments (text woven
   // with thinking/tool chips) — BL's splitInterleaved carries the speaker
   // split across the chips. Missing this path was why nothing ever split.
   const segRows = splitEligible && hasSegments
-    ? (wholeSpeaker ? interleavedAs(segments!, wholeSpeaker) : splitInterleaved(segments!, voiceRoster))
+    ? (wholeSpeaker ? interleavedAs(segments!, wholeSpeaker) : givenTo(splitInterleaved(segments!, voiceRoster), soloSpeaker))
     : null;
   const segTextRows = segRows ? segRows.filter((r) => r.kind === 'text') : [];
   const isSegSplit =

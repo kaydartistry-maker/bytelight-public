@@ -59,7 +59,10 @@ function extractSegments(metadata: Record<string, unknown> | null): MessageSegme
     (s): s is MessageSegment =>
       !!s && typeof s === 'object' && typeof (s as { type?: unknown }).type === 'string',
   );
-  return valid.length > 0 ? valid : undefined;
+  // The first hello in a house is drawn as just their words. What went on
+  // behind it is still stored with the message.
+  const shown = (metadata as { firstHello?: unknown }).firstHello === true ? valid.filter((s) => s.type === 'text') : valid;
+  return shown.length > 0 ? shown : undefined;
 }
 
 // The shiver — ambient recall that rode this reply. The heartbeat runtime
