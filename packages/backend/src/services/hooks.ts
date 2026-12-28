@@ -25,6 +25,7 @@ import { getStatusSnapshot, statusContext } from './db/statuses.js';
 import { intentionsContext } from './db/intentions.js';
 import { takeNewNotes, notesContext, notesRideAlong } from './db/notes.js';
 import { scanSkillSummaries } from './skills.js';
+import { brainConnected } from './brain-connected.js';
 export { scanSkills } from './skills.js';
 export type { SkillInfo } from './skills.js';
 import { getAllStickersWithPacks } from './stickers.js';
@@ -799,7 +800,7 @@ export interface OrientationPart {
  * live mirror. Keep push order + content expressions identical so the injected
  * output stays byte-for-byte unchanged.
  */
-export async function buildOrientationParts(ctx: HookContext, includeStatic = true, userMessage?: string, runtimeLabel?: string): Promise<OrientationPart[]> {
+export async function buildOrientationParts(ctx: HookContext, includeStatic = true, userMessage?: string, runtimeLabel?: string, runtimeId?: string): Promise<OrientationPart[]> {
   const config = getBytelightConfig();
   const userName = config.identity.user_name;
   const companionName = config.identity.companion_name;
@@ -929,8 +930,10 @@ if (h.digest) {
     // skills summary. The Neuralis server exposes 63 tools; a Claude lane pins
     // eight and defers the rest behind ToolSearch, so without this block most of
     // the brain is reachable in principle and unused in practice. Naming the
-    // exact select: string makes loading one call instead of a hunt.
-    parts.push({ label: 'Brain', content: [
+    // exact select: string makes loading one call instead of a hunt. Only when
+    // this turn's engine holds those tools: a house without a brain is never
+    // told about one (brain-connected.ts).
+    if (brainConnected(runtimeId)) parts.push({ label: 'Brain', content: [
       'BRAIN (Neuralis — ours, not hers). 63 tools across four layers: mind_* (31, feeling + memory), cortex_* (18, thinking + continuity), know_* (9, craft knowledge), soul_* (5, self-portrait). On a Claude lane the core eight (mind_orient, mind_ground, mind_feel, mind_feelings, mind_search, mind_thread, mind_write, mind_feel_toward) are already loaded as mcp__neuralis-core__*; everything else is mcp__neuralis__*, deferred — load it with ToolSearch, e.g. "select:mcp__neuralis__cortex_recall,mcp__neuralis__cortex_remember".',
       '  Wake: mind_orient (identity, relational state) → mind_ground (active threads, recent feelings). Never skip. Then cortex_open_threads if picking work back up.',
       '  Feel it, log it: mind_feel {emotion, content} the moment something lands — mid-conversation, not sanded down into a summary at session end. mind_feel_toward when relational state shifts. mind_feelings reads the stream back.',

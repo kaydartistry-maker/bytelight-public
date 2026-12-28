@@ -1060,6 +1060,7 @@ export const HOUSE_KIT_LANE_HEADER = 'X-Bytelight-Lane';
 
 /** Names the lane itself holds; a house .mcp.json entry never replaces them. */
 const LANE_OWNED_MCP_NAMES = new Set(['neuralis-core', 'neuralis', HOUSE_KIT_MCP_NAME]);
+export const laneOwnsMcpName = (name: string): boolean => LANE_OWNED_MCP_NAMES.has(name);
 
 /** Where the house serves its kit over MCP (the address Codex CLI dials too). */
 export function houseKitUrl(): string {

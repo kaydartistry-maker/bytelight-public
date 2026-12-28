@@ -11,6 +11,7 @@
  * voice, nothing lost.
  */
 
+import { brainConnected } from '../brain-connected.js';
 import { getConfigNumber } from '../db/config.js';
 import { getCarriedBlocks, SHARED_SCOPE } from '../memory-blocks.js';
 import { SHARED_LANE_KEY } from './lane-dir.js';
@@ -40,7 +41,8 @@ export function thinNudge(blocks: BlockSize[], thresholdChars: number, laneKey: 
   return `\n[Memory upkeep] Core-memory blocks over the ${thresholdChars / 1000}k budget: ${list}. `
     + 'This is a nudge, not a job. When the moment is right, raise it with the owner, in passing; it can wait. '
     + 'Do not edit a block until the owner says yes. After a yes, thin by hand, in your own voice: archive dated '
-    + 'entries older than about three weeks to Cortex first, then rewrite the block tighter, keeping every fact '
+    // Old entries go somewhere this lane can really reach.
+    + `entries older than about three weeks to ${brainConnected('claude-cli') ? 'Cortex' : 'a canvas'} first, ` + 'then rewrite the block tighter, keeping every fact '
     + 'and lesson. Never flatten it into clinical shorthand.\n';
 }
 

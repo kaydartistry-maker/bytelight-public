@@ -125,7 +125,7 @@ visible failure receipt instead of a false `DONE` entry.
 
 #### Weekly maintenance wakes
 
-Two `routine`-category wakes run automatically on Sunday nights. Both write to files (and the Command Center / Neuralis) and **never** append to core-memory blocks.
+Two `routine`-category wakes run automatically on Sunday nights. Both write to files (and the Command Center, plus Neuralis when a brain is connected) and **never** append to core-memory blocks.
 
 - **`open_threads_janitor`** (default `0 20 * * 0` — Sunday 8:00 PM) — sweeps `shared/open-threads.md` against recent git commits (and Notion when reachable), classifies each item RESOLVED / STALE (30+ days) / ACTIONABLE / BLOCKED, and writes a weekly diff report to `data/janitor/open-threads-diff-YYYY-MM-DD.md`. Report only — it does not edit the board.
 - **`weekly_digest_prep`** (default `30 21 * * 0` — Sunday 9:30 PM) — pulls the week's daily Scribe digests plus `git log`, writes a week-in-review brief to `data/digests/digest-YYYY-Www.md` (ISO week), and stages it so Monday's orientation injects the most recent weekly digest automatically. Also pushes the week's dates/projects/tasks to Chaos Control (`cc_*`) for the Command Center.

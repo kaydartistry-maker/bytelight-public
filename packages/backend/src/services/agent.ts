@@ -1506,7 +1506,7 @@ export class AgentService {
       // Build orientation context (thread, time, gap, status, vault)
       // Prepended to prompt because SessionStart hooks don't fire in V1 query()
       // Static content (CHAT TOOLS, skills, vault path) only on first message of session
-      const orientationParts = await buildOrientationParts(hookContext, isFirstMessage, content, resolvedModelRef.canonical);
+      const orientationParts = await buildOrientationParts(hookContext, isFirstMessage, content, resolvedModelRef.canonical, runtimeDescriptor.runtimeId);
       const baseOrientation = joinOrientationParts(orientationParts);
       // Port f1e3727a/8beeee4e: all our lanes retain their session on reroll.
       const screenChange = platformOpts?.withdrawn

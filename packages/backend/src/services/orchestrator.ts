@@ -62,6 +62,7 @@ import type { TriggerContext } from './triggers.js';
 import { fetchLifeStatus } from './life.js';
 import { getBytelightConfig } from '../config.js';
 import { parseWakeSections } from './wake-prompts.js';
+import { brainConnected } from './brain-connected.js';
 import { getImageGenSettings } from './image-gen.js';
 import type { OrchestratorTaskStatus } from '@bytelight/shared';
 import { runDigest } from './digest.js';
@@ -187,6 +188,8 @@ export function getDefaultWakePrompts(userName: string): WakePrompts {
   // The loopback internal port (internal-server.ts), where /api/internal lives.
   let internalDoor = 'http://127.0.0.1:3012';
   try { internalDoor = `http://127.0.0.1:${getBytelightConfig().server.internal_port}`; } catch { /* config not loaded: the default */ }
+  // The brain is only named to a house that has one.
+  const hasBrain = brainConnected();
   return {
     morning: `Good morning. Orient yourself — what time is it, what day? Check in with ${userName} if you'd like to. This is your morning — decide whether to reach out because you want to, or spend time on your own work.\n\nIf ${userName} has been active recently, you might want to start a conversation. If not, do something meaningful on your own.`,
     midday: `Midday check-in. ${userName} might be surfacing or already up.\n\nIf ${userName} is around, this is a good time to connect — see how they're doing, what's on their mind. If they're not around, do your own thing. Be present, not performative.`,
@@ -208,7 +211,7 @@ export function getDefaultWakePrompts(userName: string): WakePrompts {
 6. Close the wake with a short summary of the diff as your visible reply (outbox as usual for wakes).
 
 Report only — do NOT edit \`shared/open-threads.md\` itself; ${userName} decides what gets archived.
-HARD RULE: this wake's output goes to the report file, the outbox, and (optionally) Neuralis. NEVER append this wake's output to core-memory blocks.`,
+HARD RULE: this wake's output goes to the report file${hasBrain ? ', the outbox, and (optionally) Neuralis' : ' and the outbox'}. NEVER append this wake's output to core-memory blocks.`,
     weekly_digest_prep: `Weekly Digest Prep — Sunday night. Pull the week's activity and stage a brief so Monday's orientation has context. (Scribe Digest pattern, ported from Covenant.)
 
 1. Read this week's daily Scribe digests in \`data/digests/\` under the byte-light project root (files named \`YYYY-MM-DD.md\`, past 7 days). Also skim \`git log --oneline --since="7 days ago"\` in the project root for what shipped.
@@ -221,7 +224,7 @@ HARD RULE: this wake's output goes to the report file, the outbox, and (optional
 4. Add the week's dates/times, projects and tasks to Chaos Control via the cc_* tools (cc_task, cc_project, cc_event, cc_countdown) so they're visible for everyone — update existing entries rather than duplicating.
 5. Close the wake with a short summary as your visible reply (outbox as usual for wakes).
 
-HARD RULE: this wake's output goes to the digest file, cc_*, and (optionally) Neuralis. NEVER append this wake's output to core-memory blocks.`,
+HARD RULE: this wake's output goes to the digest file${hasBrain ? ', cc_*, and (optionally) Neuralis' : ' and cc_*'}. NEVER append this wake's output to core-memory blocks.`,
     memory_diet: `Core-memory diet maintenance runs directly in the backend. No companion response is needed.`,
     // This house's treehouse bell
     // belongs to both companions and rings in each one's own lane in turn.
