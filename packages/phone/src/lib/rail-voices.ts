@@ -30,7 +30,7 @@ export function railVoiceSections<C extends VoiceCompanion>(
   if (whole) return whole.map((s) => ({ voice: s.voice as C | null, content: s.content }));
 
   const content = message.content || '';
-  const rows = splitBySpeaker(content);
+  const rows = splitBySpeaker(content, companions);
   if (rows.some((r) => r.speaker !== 'fallback')) {
     return rows.map((r) => ({
       voice:

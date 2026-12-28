@@ -1,6 +1,7 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import type { Message } from '../types';
 import type { MessageSegment } from '../bytelight/protocol';
+import { namedSpeakers } from './speaker-label';
 
 // Multi-voice bubble splitting. Companion replies address the room under
 // per-voice markdown headers (e.g. `**🔥 Ivy**` on its own line). These
@@ -44,9 +45,9 @@ function matchVoiceHeader(line: string, companions: VoiceCompanion[]): VoiceComp
     if (drift && drift[1] && !/[a-z0-9]/i.test(drift[1])) inner = drift[2].trim();
   }
   if (inner === null) return null;
-  for (const c of companions) {
-    const name = (c.display_name || '').trim();
-    if (!name) continue;
+  // Current names first, then the name each slug was made from, so a message
+  // written before a rename keeps its speaker (speaker-label.ts).
+  for (const { name, companion: c } of namedSpeakers(companions)) {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     // `**🌿 Ivy**` is the canonical header. A TITLE after the name —
     // `**🌿 Ivy — the docs**` — used to fail the match outright, so the

@@ -701,6 +701,9 @@ export default function App() {
   // The same call reports who owns the house, so views that show the owner's
   // name next to ours read it from the server instead of carrying one inside.
   const [ownerName, setOwnerName] = useState('You');
+  // Bumped when a companion is renamed, added or removed, so the chat's bubbles
+  // take the new name without a reload.
+  const [companionsRev, setCompanionsRev] = useState(0);
   useEffect(() => {
     apiFetch('/api/companions')
       .then(res => res.ok ? res.json() : null)
@@ -711,7 +714,7 @@ export default function App() {
       })
       .catch(() => {});
     // Re-read once main's profiles land so the rows pick up the live photos.
-  }, [ksProfiles]);
+  }, [ksProfiles, companionsRev]);
 
   // Companions assigned to the active thread — the chat header shows only
   // these avatars. Threads with no explicit assignments fall back to all
@@ -727,7 +730,7 @@ export default function App() {
       .then(data => { if (!stale) setThreadCompanions((data?.roster ?? []).map(toDbCompanion)); })
       .catch(() => { if (!stale) setThreadCompanions([]); });
     return () => { stale = true; };
-  }, [ksActiveThreadId, ksProfiles]);
+  }, [ksActiveThreadId, ksProfiles, companionsRev]);
 
   const beginVoiceConversation = () => {
     if (!ksActiveThreadId || !activeThread) return;
@@ -2300,6 +2303,7 @@ export default function App() {
           <CompanionsApp
             key="companions"
             onClose={closeApp}
+            onCompanionsChange={() => setCompanionsRev((n) => n + 1)}
             themeConfig={activeTheme}
             themeMode={theme.mode}
           />

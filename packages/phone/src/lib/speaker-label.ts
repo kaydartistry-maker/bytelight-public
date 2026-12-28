@@ -42,17 +42,56 @@ export interface LabelCompanion {
   display_name: string;
 }
 
-/** Every companion whose name may open a bubble. Companion C is deliberately absent:
- *  his messages are attributed by message.companion_id, never by text. */
+/**
+ * The placeholder pair, for reading history only. Houses that began on the
+ * placeholder names have messages stored under these headers, and those must
+ * still split. A house's own companions always come from its roster and are
+ * always asked first (see speakerRoster).
+ */
 export const COMPANIONS: readonly LabelCompanion[] = [
   { slug: 'companion-a', display_name: 'Companion A' },
   { slug: 'companion-b', display_name: 'Companion B' },
 ];
 
 /**
+ * Who may open a bubble: the house's companions, then any placeholder whose
+ * slug the house does not use, so old headers still read.
+ */
+export function speakerRoster(companions?: readonly LabelCompanion[] | null): readonly LabelCompanion[] {
+  if (!companions || companions.length === 0) return COMPANIONS;
+  return [...companions, ...COMPANIONS.filter((old) => !companions.some((c) => c.slug === old.slug))];
+}
+
+/**
+ * Every name a companion's header may carry: the name they have now, and the
+ * one their slug was made from. The slug never changes, so messages written
+ * before a rename still find their speaker.
+ */
+export function speakerNames(companion: LabelCompanion): string[] {
+  const now = (companion.display_name || '').trim();
+  const first = companion.slug.replace(/[-_]+/g, ' ').trim();
+  return [now, first].filter((n, i, all) => n && all.findIndex((x) => x.toLocaleLowerCase() === n.toLocaleLowerCase()) === i);
+}
+
+/** Current names before old ones, so a name in use now always wins; longest
+ *  first within each, so "Ann-Marie" is never read as "Ann" with a title. */
+export function namedSpeakers<C extends LabelCompanion>(companions: readonly C[]): Array<{ name: string; companion: C }> {
+  const byLength = (a: { name: string }, b: { name: string }) => b.name.length - a.name.length;
+  const current = companions.flatMap((companion) => {
+    const name = (companion.display_name || '').trim();
+    return name ? [{ name, companion }] : [];
+  });
+  const taken = new Set(current.map((n) => n.name.toLocaleLowerCase()));
+  const old = companions.flatMap((companion) => speakerNames(companion)
+    .filter((name) => !taken.has(name.toLocaleLowerCase()))
+    .map((name) => ({ name, companion })));
+  return [...current.sort(byLength), ...old.sort(byLength)];
+}
+
+/**
  * Does this label name a companion? Returns the companion, or null.
  *
- * Accepts `Companion A`, `Companion A:`, `🔷 Companion A`, `🔷Companion A:` — and a trailing part after
+ * Accepts `Ivy`, `Ivy:`, `🔷 Ivy`, `🔷Ivy:` — and a trailing part after
  * the name when it opens with a dash, colon or comma, which keeps a sentence
  * that merely contains a name from being read as that companion speaking. The
  * sigil is matched by shape rather than configuration (a short run of
@@ -61,15 +100,12 @@ export const COMPANIONS: readonly LabelCompanion[] = [
  */
 export function matchSpeakerLabel(
   label: string,
-  companions: readonly LabelCompanion[] = COMPANIONS,
+  companions?: readonly LabelCompanion[] | null,
 ): LabelCompanion | null {
   const normalized = label.trim().replace(/:\s*$/, '').trim();
   const lower = normalized.toLocaleLowerCase();
 
-  for (const companion of companions) {
-    const name = companion.display_name.trim();
-    if (!name) continue;
-
+  for (const { name, companion } of namedSpeakers(speakerRoster(companions))) {
     const nameLower = name.toLocaleLowerCase();
     if (lower === nameLower) return companion;
 
@@ -84,8 +120,8 @@ export function matchSpeakerLabel(
     if (/^\s*[—–:,-]\s*\S/.test(rest)) return companion;
     // Divergences 1 and 2 (see header), both the same shape: a short run of
     // non-alphanumeric characters after the name is punctuation or a sigil, not
-    // prose — `Companion A —` and `Companion A 🔷`.
-    if (rest.trim().length <= 8 && !/[\p{L}\p{N}]/u.test(rest)) return companion;
+    // prose — `Ivy —` and `Ivy 🔷`. `Ivy!` is someone being called, not a header.
+    if (rest.trim().length <= 8 && !/[\p{L}\p{N}!?.…]/u.test(rest)) return companion;
   }
 
   return null;

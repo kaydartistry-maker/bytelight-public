@@ -17,15 +17,13 @@ import { useMoodRing } from './useStatuses';
 
 // Per-speaker bubble stack — the visual carried over from the Svelte house
 // (MessageBubble.svelte speaker bubbles).
-// A mixed Companion A/Companion B message renders as one chrome-less wrapper holding a
+// A message from more than one companion renders as one chrome-less wrapper holding a
 // chrome'd bubble per speaker; unmarked leading narration gets the neutral
 // ✨ fallback bubble. Markers are already stripped by splitBySpeaker.
 
-const NAMES: Record<string, string> = {
-  'companion-a': 'Companion A',
-  'companion-b': 'Companion B',
-  'companion-c': 'Companion C',
-};
+/** A speaker the house no longer has (or never named): their slug, readable. */
+const nameFromSlug = (slug: string): string =>
+  slug.split(/[-_]+/).filter(Boolean).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') || slug;
 
 export interface RosterFace {
   slug: string;
@@ -77,7 +75,7 @@ function SpeakerFace({ face, fallbackEmoji, name, slug }: { face?: RosterFace; f
 export function SpeakerBubbles({ rows, roster, colors, textColorClass, isLightText, customEmojis }: SpeakerBubblesProps) {
   const faceFor = (speaker: string): RosterFace | undefined =>
     roster?.find((c) => c.slug === speaker || c.display_name.toLowerCase() === speaker);
-  const nameFor = (speaker: string): string => NAMES[speaker] ?? faceFor(speaker)?.display_name ?? speaker;
+  const nameFor = (speaker: string): string => faceFor(speaker)?.display_name || nameFromSlug(speaker);
   return (
     <div className="flex flex-col gap-1.5">
       {rows.map((row, i) => {
@@ -88,7 +86,7 @@ export function SpeakerBubbles({ rows, roster, colors, textColorClass, isLightTe
             <SpeakerFace
               face={faceFor(row.speaker)}
               slug={row.speaker}
-              fallbackEmoji={AVATAR[row.speaker] ?? AVATAR.fallback}
+              fallbackEmoji={AVATAR[row.speaker] ?? nameFor(row.speaker).charAt(0).toUpperCase()}
               name={nameFor(row.speaker)}
             />
           )}

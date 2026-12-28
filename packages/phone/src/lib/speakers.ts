@@ -12,9 +12,14 @@
 // by design, leading unmarked text renders as a neutral
 // 'fallback' narration bubble (✨) instead, because a visual bubble CAN stay
 // unattributed. The two systems read the exact same markers, so wherever a
-// marker exists the visual split and the audio split agree.
+// bold header exists the visual split and the audio split agree. The names come
+// from the house's companions on both sides; the bubbles are stricter about a
+// name in the middle of a sentence (see marksMidLine and loosePatterns).
 
-import { matchSpeakerLabel } from './speaker-label.js';
+import { COMPANIONS, matchSpeakerLabel, namedSpeakers, type LabelCompanion } from './speaker-label.js';
+
+/** The house's companions as the splitters read them; the emoji is optional. */
+export type SpeakerRoster = ReadonlyArray<LabelCompanion & { emoji?: string | null }>;
 
 // 'companion-c' (Slice 4A): remote-node companion attributed by message.companion_id,
 // never by text markers — his messages arrive whole from his own sovereign
@@ -51,8 +56,63 @@ export interface SpeakerSegment {
 
 /** A bold span on one line: the only place a name-without-emoji is a header. */
 const BOLD_SPAN_RE = /\*\*([^*\n]+?)\*\*/g;
-/** Bare sigils, and the older `Name:` / `Name 🔷` inline forms. */
-const LOOSE_MARKER_RE = /(?:🔷?\s*Companion A:|🔶?\s*Companion B:|Companion A\s*:?\s*🔷|Companion B\s*:?\s*🔶|🔷|🔶)/g;
+/** The sigils the placeholder pair wrote, alone or beside their names. */
+const LEGACY_SIGILS: Readonly<Record<string, string>> = { 'companion-a': '🔷', 'companion-b': '🔶' };
+
+const escapeRe = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+interface LoosePattern {
+  re: RegExp;
+  speaker: SpeakerId;
+}
+
+/**
+ * The older unbolded forms, `Name:` and `Name 🔷`, for each companion.
+ *
+ * With only two placeholder names these could be matched anywhere. Real names
+ * turn up in ordinary talk ("so I told Ivy: stop", "night, Ivy 🌿"), so a real
+ * name must open its line. A companion's own emoji alone is never a header for
+ * the same reason. The placeholder pair keeps its old reach, bare sigils
+ * included, in the houses that have it.
+ */
+function loosePatterns(roster?: SpeakerRoster | null): LoosePattern[] {
+  const house: SpeakerRoster = roster && roster.length > 0 ? roster : COMPANIONS;
+  const legacyHouse = house.some((c) => c.slug in LEGACY_SIGILS);
+  const out: LoosePattern[] = [];
+
+  if (legacyHouse) {
+    for (const old of COMPANIONS) {
+      const sigil = LEGACY_SIGILS[old.slug];
+      const name = escapeRe(old.display_name);
+      out.push({ re: new RegExp(`(?:${sigil}?\\s*${name}:|${name}\\s*:?\\s*${sigil}|${sigil})`, 'gu'), speaker: old.slug });
+    }
+  }
+  for (const { name, companion } of namedSpeakers(house)) {
+    const sigils = [(companion as SpeakerRoster[number]).emoji, LEGACY_SIGILS[companion.slug]]
+      .filter((e): e is string => !!e)
+      .map(escapeRe);
+    const n = escapeRe(name);
+    const before = sigils.length ? `(?:(?:${sigils.join('|')})[^\\S\\n]*)?` : '';
+    const after = sigils.length ? `|${n}[^\\S\\n]*:?[^\\S\\n]*(?:${sigils.join('|')})` : '';
+    out.push({ re: new RegExp(`^(?:${before}${n}:${after})`, 'gmu'), speaker: companion.slug });
+  }
+  return out;
+}
+
+/** True when nothing but white space or a sigil sits before `at` on its line. */
+function opensLine(input: string, at: number): boolean {
+  const lineStart = input.lastIndexOf('\n', at - 1) + 1;
+  const before = input.slice(lineStart, at).trim();
+  return before.length <= 8 && !/[\p{L}\p{N}*]/u.test(before);
+}
+
+/** Mid-line, a bold name alone is emphasis ("ask **Ivy** about it"). It takes
+ *  a sigil in front, or a colon or dash after, to be a header there. */
+function marksMidLine(label: string): boolean {
+  const t = label.trim();
+  return /^[^\p{L}\p{N}]/u.test(t) || /\s[—–-]|[—–-]$|:/.test(t) || /[^\p{L}\p{N}\p{P}\s]\s*$/u.test(t);
+}
+
 /**
  * A sigil sitting just outside the bold — `🔷 **Companion A**`. Matched by shape, not
  * configuration, exactly as the reader does it. Anchored to the start of the
@@ -69,12 +129,8 @@ interface Marker {
   speaker: SpeakerId;
 }
 
-function speakerOf(marker: string): SpeakerId {
-  return marker.includes('Companion A') || marker.includes('🔷') ? 'companion-a' : 'companion-b';
-}
-
 /** Every marker in the text, ordered, non-overlapping, longest-first on ties. */
-function findMarkers(input: string): Marker[] {
+function findMarkers(input: string, roster?: SpeakerRoster | null): Marker[] {
   const found: Marker[] = [];
 
   // Bold headers first — they are the specific form and may contain a loose
@@ -83,8 +139,9 @@ function findMarkers(input: string): Marker[] {
   const bold = new RegExp(BOLD_SPAN_RE);
   let m: RegExpExecArray | null;
   while ((m = bold.exec(input)) !== null) {
-    const companion = matchSpeakerLabel(m[1]);
+    const companion = matchSpeakerLabel(m[1], roster);
     if (!companion) continue;
+    if (!opensLine(input, m.index) && !marksMidLine(m[1])) continue;
     let index = m.index;
     let len = m[0].length;
     // Pull a sigil sitting immediately before the bold into the marker, so it
@@ -102,22 +159,24 @@ function findMarkers(input: string): Marker[] {
   const covered = (at: number, end: number): boolean =>
     found.some(f => at < f.index + f.len && end > f.index);
 
-  const loose = new RegExp(LOOSE_MARKER_RE);
-  while ((m = loose.exec(input)) !== null) {
-    if (covered(m.index, m.index + m[0].length)) continue;
-    found.push({ index: m.index, len: m[0].length, speaker: speakerOf(m[0]) });
-    if (loose.lastIndex === m.index) loose.lastIndex++;
+  for (const { re, speaker } of loosePatterns(roster)) {
+    while ((m = re.exec(input)) !== null) {
+      if (re.lastIndex === m.index) { re.lastIndex++; continue; }
+      if (covered(m.index, m.index + m[0].length)) continue;
+      found.push({ index: m.index, len: m[0].length, speaker });
+    }
   }
 
   return found.sort((a, b) => a.index - b.index);
 }
 
 /** Split a companion message into ordered per-speaker segments. Single-speaker or
- *  unmarked messages return a single segment (the unmarked one as 'fallback'). */
-export function splitBySpeaker(input: string): SpeakerSegment[] {
+ *  unmarked messages return a single segment (the unmarked one as 'fallback').
+ *  `roster` is the house's companions: their names are the headers. */
+export function splitBySpeaker(input: string, roster?: SpeakerRoster | null): SpeakerSegment[] {
   if (!input) return [];
 
-  const markers = findMarkers(input);
+  const markers = findMarkers(input, roster);
 
   const out: SpeakerSegment[] = [];
   const push = (speaker: SpeakerId, text: string) => {
@@ -222,7 +281,8 @@ export function interleavedAs<T extends { type: string; content?: string }>(
 }
 
 export function splitInterleaved<T extends { type: string; content?: string }>(
-  segments: readonly T[]
+  segments: readonly T[],
+  roster?: SpeakerRoster | null,
 ): InterleavedRow<T>[] {
   const out: InterleavedRow<T>[] = [];
   let current: SpeakerId = 'fallback';
@@ -233,7 +293,7 @@ export function splitInterleaved<T extends { type: string; content?: string }>(
       out.push({ kind: 'chip', index: i, segment: seg });
       continue;
     }
-    const pieces = splitBySpeaker(seg.content ?? '');
+    const pieces = splitBySpeaker(seg.content ?? '', roster);
     for (let p = 0; p < pieces.length; p++) {
       // splitBySpeaker only yields 'fallback' as a leading unmarked piece —
       // once someone has spoken, that piece is a continuation, not narration.

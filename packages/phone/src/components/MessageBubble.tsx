@@ -527,7 +527,7 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
   const isSystem = message.isSystem === true && !isGuest;
 
   // Per-speaker split (carried over from the Svelte house): a mixed
-  // Companion A/Companion B message renders as stacked per-speaker bubbles instead of one
+  // message from more than one companion renders as stacked per-speaker bubbles instead of one
   // slab. Only for plain companion text — segments, voice, system, guests and
   // media bubbles keep their existing shapes.
   const splitEligible = !isUser && !isPrivateTab && !isSystem && !isGuest && !isVoice && !isGif && !isImage;
@@ -536,13 +536,13 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
   const wholeSpeaker = wholeSpeakerFor(message.companionId, voiceRoster);
   const speakerRows =
     splitEligible && !hasSegments && textContent
-      ? (wholeSpeaker ? [{ speaker: wholeSpeaker, text: textContent }] : splitBySpeaker(textContent))
+      ? (wholeSpeaker ? [{ speaker: wholeSpeaker, text: textContent }] : splitBySpeaker(textContent, voiceRoster))
       : null;
   // Finalized companion replies arrive as interleaved segments (text woven
   // with thinking/tool chips) — BL's splitInterleaved carries the speaker
   // split across the chips. Missing this path was why nothing ever split.
   const segRows = splitEligible && hasSegments
-    ? (wholeSpeaker ? interleavedAs(segments!, wholeSpeaker) : splitInterleaved(segments!))
+    ? (wholeSpeaker ? interleavedAs(segments!, wholeSpeaker) : splitInterleaved(segments!, voiceRoster))
     : null;
   const segTextRows = segRows ? segRows.filter((r) => r.kind === 'text') : [];
   const isSegSplit =
