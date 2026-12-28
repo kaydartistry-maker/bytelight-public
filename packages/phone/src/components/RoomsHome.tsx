@@ -3,7 +3,7 @@
 // widgets, once she adds any, sit between them. Older houses keep their own
 // Home (HomeScreen.tsx picks).
 import React from 'react';
-import { HOUSE_WORDS, fillWords } from '@bytelight/shared';
+import { HOUSE_WORDS, fillWords, stopAt } from '@bytelight/shared';
 import { useBytelight } from '../bytelight';
 import type { AppDef } from '../lib/apps';
 import { replyLines } from '../lib/home-widgets';
@@ -17,6 +17,9 @@ export interface RoomsHomeProps {
   houseName: string;
   ownerName: string;
   apps: AppDef[];
+  /** The stop she left the tour at, or null when there is nothing to finish. */
+  tourAt: string | null;
+  onTour: () => void;
 }
 
 interface Props extends RoomsHomeProps {
@@ -40,7 +43,7 @@ export function latestLine(content: string, companions: readonly WidgetCompanion
   return who && line ? `${who}: ${line}` : line;
 }
 
-export function RoomsHome({ houseName, ownerName, apps, companions, unread, colors, onOpen, onOpenMessages, children }: Props) {
+export function RoomsHome({ houseName, ownerName, apps, tourAt, onTour, companions, unread, colors, onOpen, onOpenMessages, children }: Props) {
   const W = HOUSE_WORDS.home;
   const messages = useBytelight((s) => s.messages);
   let line = '';
@@ -74,6 +77,15 @@ export function RoomsHome({ houseName, ownerName, apps, companions, unread, colo
             <span className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-full px-1.5 text-xs font-bold" style={{ background: colors.accent, color: 'var(--bytelight-on-accent)' }} aria-label={fillWords(W.unread, { n: unread })}>{unread}</span>
           )}
         </button>
+      )}
+      {tourAt && (
+        <div className="bytelight-theme-panel flex items-center justify-between gap-3.5 rounded-[20px] border px-[18px] py-4" style={{ borderColor: colors.accent }}>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-base font-semibold">{HOUSE_WORDS.tour.homeTitle}</span>
+            <span className={cn('truncate text-sm', colors.textMuted)}>{fillWords(HOUSE_WORDS.tour.homeNext, { name: stopAt(tourAt).title })}</span>
+          </div>
+          <button type="button" onClick={onTour} className="min-h-11 shrink-0 rounded-[14px] px-[18px] text-[15px] font-semibold" style={{ background: colors.accent, color: 'var(--bytelight-on-accent)' }}>{HOUSE_WORDS.tour.homeGo}</button>
+        </div>
       )}
       {children}
       <h2 className={cn('mt-1.5 text-base font-semibold', colors.textMuted)}>{W.rooms}</h2>

@@ -39,8 +39,10 @@ import { lazyScreen, warmLazyScreens } from './lib/lazy-screen';
 import { PendingSends } from './components/PendingSends';
 import { HOUSE_WORDS } from '@bytelight/shared';
 import { MoveIn } from './components/MoveIn';
+import { Tour } from './components/Tour';
+import { openAt } from './lib/screen-spot';
 import { APPS, DOCK_APPS, applyAppLayout, loadAppLayout, migrateAppIds, type AppDef } from './lib/apps';
-import { appsOn, useHouseApps, useHouseAppsSync } from './lib/house-apps';
+import { appsOn, tourStart, useHouseApps, useHouseAppsSync } from './lib/house-apps';
 import { lockCardsOf } from './lib/lock-cards';
 import { lockSpotifyOf } from './lib/lock-spotify';
 import { lockClockAtOf, lockFaceOf, lockHiddenOf, lockPositionOf, lockShortcutsOf, lockShowOf, lockSizeOf, lockWeatherAtOf, withClockAt, withHidden } from './lib/lock-clock';
@@ -1390,6 +1392,9 @@ export default function App() {
 
   // Moving in (components/MoveIn.tsx) borrows Settings for "pick a look" and
   // Integrations to sign an engine in, and waits underneath until she's back.
+  // The tour (components/Tour.tsx) waits under the screen a stop opened, and is
+  // there again when she comes back to Home.
+  const [touring, setTouring] = useState(false);
   const [moveInAway, setMoveInAway] = useState<'look' | 'providers' | null>(null);
   const moveInLook = useRef<{ done: () => void; back: () => void } | null>(null);
   const leaveMoveInLook = (how: 'done' | 'back') => {
@@ -2243,7 +2248,7 @@ export default function App() {
             dockApps={dockApps}
             widgets={homeWidgetsOf(theme.homeWidgets)}
             appsOff={houseApps.off}
-            rooms={houseApps.home === 'rooms' ? { houseName: appSettings.osName?.trim() ?? '', ownerName: ownerName === 'You' || ownerName === 'User' ? '' : ownerName, apps: applyAppLayout(appsOnNow.filter((a) => a.id !== 'messages'), loadAppLayout()).filter((a): a is AppDef => !!a) } : null}
+            rooms={houseApps.home === 'rooms' ? { houseName: appSettings.osName?.trim() ?? '', ownerName: ownerName === 'You' || ownerName === 'User' ? '' : ownerName, apps: applyAppLayout(appsOnNow.filter((a) => a.id !== 'messages'), loadAppLayout()).filter((a): a is AppDef => !!a), tourAt: houseApps.tour?.status === 'open' ? houseApps.tour.at : null, onTour: () => setTouring(true) } : null}
             showDock={houseApps.home !== 'rooms' || (appSettings.dockAppIds?.length ?? 0) > 0}
             widgetSpots={homeSpotsOf(theme.homeWidgetSpots)}
             quietLine={!!theme.homeQuietLine}
@@ -2824,7 +2829,19 @@ export default function App() {
         onPickLook={(done, back) => { moveInLook.current = { done, back }; setMoveInAway('look'); setShowSettings(true); }}
         onOpenProviders={() => { setMoveInAway('providers'); setAppReturnTo('home'); setOsState('integrations'); }}
         onPeopleChange={() => setCompanionsRev((n) => n + 1)}
-        onFinished={(threadId) => { if (threadId) { switchThread(threadId); void loadThread(threadId); } setMessagesReturnTo('home'); setOsState('messages'); }}
+        onFinished={(threadId, tour) => { if (threadId) { switchThread(threadId); void loadThread(threadId); } setMessagesReturnTo('home'); if (tour) { setOsState('home'); setTouring(true); } else setOsState('messages'); }}
+      />
+      <Tour
+        themeConfig={activeTheme}
+        themeMode={theme.mode}
+        open={touring && osState === 'home' && !showSettings}
+        onGo={(target) => {
+          if (target === 'phone-guide') return;
+          openAt(target);
+          setAppReturnTo('home');
+          setOsState(target === 'agent-wakes' ? 'agent' : target === 'memory-blocks' ? 'memory' : 'studio');
+        }}
+        onClose={() => setTouring(false)}
       />
 
       {/* Modals (Moved outside so they overlay the entire OS) */}
@@ -2837,6 +2854,7 @@ export default function App() {
             onSettingsChange={updateAppSettings}
             onClose={() => requestCloseSettings(moveInAway === 'look' ? () => leaveMoveInLook('back') : () => setOsState('appdrawer'))}
             onApply={() => finishSettings('apply', moveInAway === 'look' ? () => leaveMoveInLook('done') : () => setOsState('appdrawer'))}
+            onTour={moveInAway ? undefined : () => { void tourStart().then((ok) => { if (ok) requestCloseSettings(() => { setOsState('home'); setTouring(true); }); }); }}
             doneLabel={moveInAway === 'look' ? HOUSE_WORDS.look.done : undefined}
           />
         )}

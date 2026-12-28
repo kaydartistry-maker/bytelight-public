@@ -11,9 +11,9 @@ import { Toggle } from './Toggle';
 
 const LISTED = APPS.filter((a) => canTurnOff(a.id)).sort((a, b) => a.name.localeCompare(b.name));
 
-export function AppSwitches({ colors }: { colors: ThemeColors }) {
+export function AppSwitches({ colors, onTour }: { colors: ThemeColors; onTour?: () => void }) {
   const W = HOUSE_WORDS.switches;
-  const { off } = useHouseApps();
+  const { off, tour } = useHouseApps();
   const [busy, setBusy] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const flip = async (id: string, on: boolean) => {
@@ -23,6 +23,12 @@ export function AppSwitches({ colors }: { colors: ThemeColors }) {
   };
   return (
     <section className={cn('space-y-3 rounded-2xl border p-4 backdrop-blur-md', colors.panelBg, colors.panelBorder)}>
+      {onTour && (
+        <div className="flex flex-col gap-1.5 pb-1">
+          <button type="button" onClick={onTour} className="min-h-11 w-full rounded-xl px-4 text-sm font-bold" style={{ background: colors.accent, color: 'var(--bytelight-on-accent)' }}>{tour ? HOUSE_WORDS.tour.again : HOUSE_WORDS.tour.first}</button>
+          <p className={cn('text-center text-[13px]', colors.textMuted)}>{HOUSE_WORDS.tour.settingsHint}</p>
+        </div>
+      )}
       <p className={cn('text-[13px] leading-relaxed', colors.textMuted)}>{W.lead}</p>
       {failed && <p role="alert" className="text-[13px] text-red-400">{HOUSE_WORDS.couldNotSave}</p>}
       <div className="flex flex-col">

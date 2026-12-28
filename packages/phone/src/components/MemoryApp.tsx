@@ -10,6 +10,7 @@ import { ReceiptsApp } from './ReceiptsApp';
 import { CompactionsApp } from './CompactionsApp';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
+import { takeSpot } from '../lib/screen-spot';
 
 interface MemoryAppProps {
   onClose: () => void;
@@ -38,7 +39,7 @@ const TABS: { id: Tab; label: string }[] = [
 // the doors. Journal deliberately stays its own app.
 export function MemoryApp({ onClose, themeConfig, themeMode }: MemoryAppProps) {
   const colors = themeConfig[themeMode];
-  const [tab, setTab] = useState<Tab>('mind');
+  const [tab, setTab] = useState<Tab>(() => (takeSpot('memory') ? 'blocks' : 'mind'));
 
   return (
     <AppShell title="Memory" icon={Brain} onClose={onClose} themeConfig={themeConfig} themeMode={themeMode}>

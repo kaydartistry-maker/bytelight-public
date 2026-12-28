@@ -10,16 +10,19 @@ export interface HouseApps {
   off: string[];
   /** 'rooms' for a house that came in through the move-in screens. */
   home: 'classic' | 'rooms';
+  /** Her place on the tour; null when it was never offered. */
+  tour: { status: 'open' | 'done'; at: string } | null;
 }
 
 const KEPT = 'bytelight_house_apps';
-const everything: HouseApps = { off: [], home: 'classic' };
+const everything: HouseApps = { off: [], home: 'classic', tour: null };
 
 export function readHouseApps(raw: unknown): HouseApps {
   const v = raw as Partial<HouseApps> | null;
   return {
     off: Array.isArray(v?.off) ? v.off.filter((id): id is string => typeof id === 'string') : [],
     home: v?.home === 'rooms' ? 'rooms' : 'classic',
+    tour: v?.tour && (v.tour.status === 'open' || v.tour.status === 'done') && typeof v.tour.at === 'string' ? { status: v.tour.status, at: v.tour.at } : null,
   };
 }
 
@@ -43,10 +46,10 @@ export async function loadHouseApps(): Promise<void> {
   } catch { /* the house is away: what we knew stands */ }
 }
 
-export async function setHouseApp(id: string, on: boolean): Promise<boolean> {
+async function put(path: string, body: unknown): Promise<boolean> {
   try {
-    const res = await apiFetch(`/api/house-apps/${encodeURIComponent(id)}`, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }),
+    const res = await apiFetch(path, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     });
     if (!res.ok) return false;
     take(await res.json());
@@ -55,6 +58,12 @@ export async function setHouseApp(id: string, on: boolean): Promise<boolean> {
     return false;
   }
 }
+
+export const setHouseApp = (id: string, on: boolean) => put(`/api/house-apps/${encodeURIComponent(id)}`, { on });
+export const tourStart = () => put('/api/house-tour', { start: true });
+export const tourGo = (at: string) => put('/api/house-tour', { at });
+/** Done with this stop: on to the next. */
+export const tourNext = (done: string) => put('/api/house-tour', { done });
 
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 

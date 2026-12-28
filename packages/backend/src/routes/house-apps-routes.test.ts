@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
-import { ALWAYS_ON, HOUSE_APPS, appOfDoor, appOfTool, companionPages } from '@bytelight/shared';
+import { ALWAYS_ON, HOUSE_APPS, appOfDoor, appOfTool, companionPages, TOUR_STOPS } from '@bytelight/shared';
 import { loadConfig, PROJECT_ROOT } from '../config.js';
 import { openPairHouse } from '../test-support/pair-house.js';
 import { createInternalApp } from '../internal-server.js';
@@ -52,7 +52,7 @@ const put = async (id: string, on: unknown) => {
 const fill = { sc: 'node sc.mjs', you: 'teacup', all: 'teacup,lantern' };
 
 test('a house that never touched it has everything on, and keeps its Home', async () => {
-  assert.deepEqual(await (await fetch(`${out}/house-apps`)).json(), { off: [], home: 'classic' });
+  assert.deepEqual(await (await fetch(`${out}/house-apps`)).json(), { off: [], home: 'classic', tour: null });
   finishMoveIn('lived_in');
   assert.equal((await (await fetch(`${out}/house-apps`)).json() as { home: string }).home, 'classic');
 });
@@ -60,6 +60,20 @@ test('a house that never touched it has everything on, and keeps its Home', asyn
 test('a house that came in through the move-in screens gets the new Home', async () => {
   finishMoveIn('wizard');
   assert.equal((await (await fetch(`${out}/house-apps`)).json() as { home: string }).home, 'rooms');
+});
+
+test('her place on the tour is kept on the house, and the end is the end', async () => {
+  const tour = async (body: unknown) => {
+    const r = await fetch(`${out}/house-tour`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return { status: r.status, tour: (await r.json() as { tour?: { status: string; at: string } }).tour };
+  };
+  assert.deepEqual((await tour({ start: true })).tour, { status: 'open', at: 'studio' });
+  assert.deepEqual((await tour({ done: 'studio' })).tour, { status: 'open', at: 'selfies' });
+  assert.deepEqual((await tour({ at: 'theater' })).tour, { status: 'open', at: 'theater' });
+  const last = TOUR_STOPS.at(-1)!.id;
+  assert.equal((await tour({ done: last })).tour?.status, 'done');
+  assert.deepEqual((await tour({ start: true })).tour, { status: 'open', at: 'studio' }, 'again, from the top');
+  assert.equal((await tour({})).status, 400);
 });
 
 test('off is kept, on brings it back, and a scrambled row means everything is on', async () => {

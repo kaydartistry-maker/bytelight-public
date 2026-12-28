@@ -93,6 +93,8 @@ interface SettingsDashboardProps {
   onApply?: () => void;
   /** Moving in opens Settings as one of its screens; this puts a Done button at the top, and it applies. */
   doneLabel?: string;
+  /** Take the house tour from the top. */
+  onTour?: () => void;
 }
 
 export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
@@ -103,6 +105,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
   onClose,
   onApply,
   doneLabel,
+  onTour,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { off: appsOff } = useHouseApps();
@@ -1851,7 +1854,7 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
               </SettingsGroup>
 
               <SettingsGroup id="apps" title={HOUSE_WORDS.switches.title} summary={HOUSE_WORDS.switches.summary} colors={colors}>
-                <AppSwitches colors={colors} />
+                <AppSwitches colors={colors} onTour={onTour} />
               </SettingsGroup>
 
               {/* Apply Settings + Version. Apply is the real save (Slice 7). */}

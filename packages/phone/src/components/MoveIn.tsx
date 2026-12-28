@@ -10,6 +10,7 @@ import { HOUSE_WORDS, fillWords } from '@bytelight/shared';
 import { apiFetch, loadProfiles, saveProfiles, useAuth, useProfiles } from '../bytelight';
 import type { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
+import { tourStart } from '../lib/house-apps';
 import { resizeDataUrl } from '../lib/image-resize';
 import { useBackHandler } from '../lib/use-back-handler';
 import { MOVE_IN_STEPS, MOVE_IN_TOTAL, addTo, dataUrlToBlob, decodeText, emptyBoxes, helloBubbles, isTextFileName, type MoveInStep, type MoveInView, type OpenView } from '../lib/move-in';
@@ -26,7 +27,8 @@ interface MoveInProps {
   onOpenProviders: () => void;
   /** A photo or a name changed: the rest of the app should read them again. */
   onPeopleChange: () => void;
-  onFinished: (threadId: string | null) => void;
+  /** `tour` when she wants to be shown around first. */
+  onFinished: (threadId: string | null, tour: boolean) => void;
 }
 
 const W = HOUSE_WORDS;
@@ -162,14 +164,16 @@ export function MoveIn({ themeConfig, themeMode, roster, away, onPickLook, onOpe
     setBusy(false);
   };
 
-  const finish = async () => {
+  const finish = async (tour: boolean) => {
     setBusy(true);
     const threadId = view.hello.threadId;
     try {
       const res = await apiFetch('/api/move-in/finish', { method: 'POST' });
       if (!res.ok && res.status !== 409) throw new Error(String(res.status));
       setView(null);
-      onFinished(threadId);
+      // Either way it is offered: Later leaves it waiting on Home.
+      await tourStart();
+      onFinished(threadId, tour);
     } catch {
       setError(W.couldNotSave);
     } finally {
@@ -317,20 +321,19 @@ export function MoveIn({ themeConfig, themeMode, roster, away, onPickLook, onOpe
           })}
         </div>
         <Foot error={error}>
-          {W.tour.ready ? (
-            <div className={cn(card, 'flex flex-col gap-3.5 p-5')}>
+          <div className={cn(card, 'flex flex-col gap-3.5 p-5')}>
               <h2 className="text-[21px] font-semibold">{W.tour.title}</h2>
               <p className={cn('text-[15px] leading-normal', colors.textMuted)}>{W.tour.lead}</p>
-              {main(W.tour.yes, () => void finish())}
-              {second(W.tour.later, () => void finish())}
+              {main(W.tour.yes, () => void finish(true))}
+              {second(W.tour.later, () => void finish(false))}
             </div>
-          ) : main(W.hello.enter, () => void finish())}
+          
         </Foot>
       </>
     );
   };
 
-  const barAt = step === 'hello' && hello === 'done' && W.tour.ready ? MOVE_IN_TOTAL : at + 1;
+  const barAt = step === 'hello' && hello === 'done' ? MOVE_IN_TOTAL : at + 1;
   return (
     <div data-move-in={step} className={cn('absolute inset-0 z-[45] overflow-y-auto overflow-x-hidden', colors.textMain)} style={{ background: 'var(--bytelight-page)' }}>
       <div className="mx-auto flex min-h-full w-full max-w-[520px] flex-col gap-[18px] px-[22px]" style={{ paddingTop: 'calc(var(--sat, 0px) + 20px)', paddingBottom: 'calc(var(--sab, 0px) + 20px)' }}>

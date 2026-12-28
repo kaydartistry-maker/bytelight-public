@@ -12,8 +12,10 @@ test('every app is either one that always stays or one with a switch, under the 
 });
 
 test('an older house, or a scrambled answer, has everything on and its own Home', () => {
-  for (const raw of [null, {}, { off: 'games', home: 'x' }, []]) assert.deepEqual(readHouseApps(raw), { off: [], home: 'classic' });
-  assert.deepEqual(readHouseApps({ off: ['games', 3], home: 'rooms' }), { off: ['games'], home: 'rooms' });
+  for (const raw of [null, {}, { off: 'games', home: 'x' }, []]) assert.deepEqual(readHouseApps(raw), { off: [], home: 'classic', tour: null });
+  assert.deepEqual(readHouseApps({ off: ['games', 3], home: 'rooms' }), { off: ['games'], home: 'rooms', tour: null });
+  assert.deepEqual(readHouseApps({ tour: { status: 'open', at: 'games' } }).tour, { status: 'open', at: 'games' });
+  assert.equal(readHouseApps({ tour: { status: 'x', at: 'games' } }).tour, null);
 });
 
 test('off takes the app and its widget away; the rest stay in order', () => {

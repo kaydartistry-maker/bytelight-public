@@ -303,6 +303,8 @@ export function CompanionsApp({
               <p className="text-xs px-2 py-1 rounded" style={{ backgroundColor: `${colors.accent}15`, color: colors.accent }}>{error}</p>
             )}
 
+            <p className={cn('px-1 text-xs leading-relaxed', colors.textMuted)}>{HOUSE_WORDS.companionCard.windowHint}</p>
+
             {/* Companion List */}
             {companions.map((c) => (
               <div

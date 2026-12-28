@@ -29,6 +29,14 @@ Do these after every UI-touching batch.
 - [ ] Turn it on → it's back, with everything in it
 - [ ] An existing house after updating: every app is there and Home looks the way it did
 
+### 1d. The house tour
+- [ ] After the first hello, **Show me around** → Studio, Surprise selfies, Bring in old chats, Get it on your phone, then the apps
+- [ ] **Set it up** on the first three opens the Studio's references, Agent → Wakes and Memory → Blocks; back on Home, the tour is where you left it
+- [ ] Theater → **Keep it** with no key → the key page; paste one → it shows as set in Integrations → Secrets
+- [ ] **Not for me** → that app is off in Settings
+- [ ] **Save my spot** → Home says Finish the tour, on your other device too
+- [ ] Settings → Apps in your house → **Take the tour again** starts from the top
+
 ### 1c. Journal with no brain
 - [ ] In a house with no brain, ask a companion to write in their journal → it shows in the Journal app, with no Mind tab
 - [ ] Ask for a dream → it shows with its vividness bar at 100%

@@ -71,7 +71,6 @@ export const HOUSE_WORDS = {
     notNow: 'Look around the house for now',
     openProviders: 'Open Providers',
     onTheComputer: 'On the computer your house runs on, open a terminal and type:',
-    enter: 'Come on in',
   },
 
   /** Why the first hello didn't happen, and what fixes it. */
@@ -86,12 +85,33 @@ export const HOUSE_WORDS = {
   },
 
   tour: {
-    /** The tour itself is not built yet. Until this is true, the last screen has one button: hello.enter. */
-    ready: false as boolean,
     title: 'Want the house tour?',
     lead: "One room at a time. Keep what you like, turn off the rest. Stop whenever you want and we'll save your spot.",
     yes: 'Show me around',
     later: 'Later, I want to talk to them',
+    name: 'House tour',
+    place: '{n} of {total}',
+    saveSpot: 'Save my spot',
+    needsKey: 'Needs a key?',
+    skipIf: 'Skip it if',
+    keep: 'Keep it',
+    drop: 'Not for me',
+    next: 'Later',
+    finish: 'Done',
+    changeMind: 'Change your mind anytime in Settings.',
+    noStudio: "Your house has neither yet, so there are no pictures until you add one. Set it up opens the Studio's settings.",
+    backTo: 'Back to {name}',
+    huntTitle: 'Key scavenger hunt',
+    pasteKey: 'Paste it here',
+    keyPlaceholder: 'Your key',
+    keySafe: "It's saved on your house, locked. Treat it like a password and never post it.",
+    saveKey: 'Save and keep touring',
+    homeTitle: 'Finish the tour',
+    homeNext: 'Next up: {name}',
+    homeGo: 'Go',
+    again: 'Take the tour again',
+    first: 'Take the house tour',
+    settingsHint: 'One app at a time: what it does, and whether to keep it.',
   },
 
   home: {
@@ -111,6 +131,7 @@ export const HOUSE_WORDS = {
   },
 
   companionCard: {
+    windowHint: 'A window clip is a short video that plays at the top of their card.',
     bioHint: 'A few lines, like the back of a book. Their full instructions live in CLAUDE.md.',
   },
 };

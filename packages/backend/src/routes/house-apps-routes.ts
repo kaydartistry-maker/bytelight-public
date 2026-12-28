@@ -1,6 +1,7 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import { Router } from 'express';
 import { appsOff, isAppOn, setAppOn } from '../services/house-apps.js';
+import { finishStop, goToStop, startTour, tourSpot } from '../services/house-tour.js';
 import { readMoveIn } from '../services/move-in.js';
 import { armTheaterMouth, stopTheaterMouth } from '../services/theater-mouth.js';
 import type { TheaterLane } from '../services/theater-couch.js';
@@ -12,6 +13,7 @@ import type { TheaterLane } from '../services/theater-couch.js';
 const view = () => ({
   off: appsOff(),
   home: readMoveIn().finished?.how === 'wizard' ? 'rooms' as const : 'classic' as const,
+  tour: tourSpot(),
 });
 
 export function createHouseAppsRoutes(): Router {
@@ -29,6 +31,16 @@ export function createHouseAppsRoutes(): Router {
       if (isAppOn('theater')) armTheaterMouth((req.app.locals.agentService as TheaterLane | undefined) ?? null);
       else stopTheaterMouth();
     }
+    res.json(view());
+  });
+
+  // The tour: { start: true }, { at: <stop> } to go to one, { done: <stop> } for the next.
+  router.put('/house-tour', (req, res) => {
+    const b = (req.body ?? {}) as { start?: unknown; at?: unknown; done?: unknown };
+    if (b.start === true) startTour();
+    else if (typeof b.at === 'string') goToStop(b.at);
+    else if (typeof b.done === 'string') finishStop(b.done);
+    else { res.status(400).json({ error: 'start, at or done is required' }); return; }
     res.json(view());
   });
 

@@ -10,6 +10,7 @@ import { CodexEngineCard } from './CodexEngineCard';
 import { IdentityApp } from './IdentityApp';
 import { ThemeConfig } from '../lib/theme';
 import { cn } from '../lib/utils';
+import { takeSpot } from '../lib/screen-spot';
 
 interface AgentAppProps {
   onClose: () => void;
@@ -34,7 +35,7 @@ const TABS: { id: Tab; label: string }[] = [
 // memory files behind the warm lane (Identity — formerly X-Ray).
 export function AgentApp({ onClose, themeConfig, themeMode, onOpenIntegrations }: AgentAppProps) {
   const colors = themeConfig[themeMode];
-  const [tab, setTab] = useState<Tab>('models');
+  const [tab, setTab] = useState<Tab>(() => (takeSpot('agent') ? 'wakes' : 'models'));
 
   return (
     <AppShell title="Agent" icon={Bot} onClose={onClose} themeConfig={themeConfig} themeMode={themeMode}>

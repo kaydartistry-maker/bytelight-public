@@ -1,5 +1,6 @@
 // Copyright 2026 Aerie Systems. Licensed under the Apache License 2.0.
 // Modified by ByteLight.
+import { takeSpot } from '../../lib/screen-spot';
 import { useState, useRef, useEffect, useCallback, type ChangeEvent, type MouseEvent, type TouchEvent } from 'react';
 import { apiFetch } from '../../bytelight';
 import { DRAW_CANVAS_BACKGROUND_BY_THEME, OPENART_MODELS, ANTIGRAVITY_DEFAULT_MODEL, clampDimension } from './constants';
@@ -33,7 +34,10 @@ export function useStudioState({
   const oneOffUploadRef = useRef<Promise<void>>(Promise.resolve());
 
   // View mode
-  const [viewMode, setViewMode] = useState<ViewMode>('generate');
+  const [viewMode, setViewMode] = useState<ViewMode>(() => {
+    const spot = takeSpot('studio');
+    return spot === 'studio-refs' ? 'refs' : spot === 'studio-settings' ? 'settings' : 'generate';
+  });
 
   // Codex (GPT) model state — persist selection across sessions
   const [codexModel, setCodexModel] = useState(() => {
