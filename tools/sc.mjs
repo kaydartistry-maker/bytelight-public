@@ -452,7 +452,7 @@ switch (cmd) {
     if (wantUsage || !prompt) {
       console.log('Usage: sc image "<prompt>" [--subjects name1,name2] [--size square|portrait|landscape] [--caption "..."] [--look <id>|none]');
       console.log('  --look = a look id, or none for a plain picture. Omitted: the default look (unless chat pictures are set to plain).');
-      console.log('  --subjects = any reference drawer (a companion's slug, user, or a custom one) — pulls their photos for likeness.');
+      console.log('  --subjects = any reference drawer (a companion slug, user, or a custom one) — pulls their photos for likeness.');
       console.log('  Off unless enabled in the Studio drawer. Free on the Codex/subscription lane.');
       break;
     }
