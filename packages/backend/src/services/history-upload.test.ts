@@ -69,7 +69,8 @@ describe('history-upload: an export sent in pieces', () => {
     const dropping = new Readable({ read() {} });
     const p = writePiece(dir, s.id, 0, dropping);
     dropping.push(Buffer.from('abcd'));
-    await new Promise((r) => setTimeout(r, 20));
+    // Until those bytes are really down, however busy the machine is.
+    while (pieceState(dir, s.id).received < 4) await new Promise((r) => setTimeout(r, 5));
     dropping.destroy(new Error('socket hang up'));
     await assert.rejects(p, (e: unknown) => e instanceof UploadError && e.received === 4);
     const st = await writePiece(dir, s.id, pieceState(dir, s.id).received, bytes('efghij'));

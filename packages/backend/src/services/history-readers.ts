@@ -467,6 +467,12 @@ export interface ReadChat {
   lines: PassageIn[];
   /** Messages left out because they were abandoned edits or regenerations. */
   dropped: number;
+  /** Other messages left out: pictures and sounds with no words, and the app's own workings. */
+  left?: { silent: number; behind: number };
+  /** These lines are another chat's earlier versions, kept beside it. */
+  earlier?: boolean;
+  /** The chat this one shares its messages with: its earlier versions, or the chat they came from. */
+  other?: string;
 }
 
 const ID = /^[\w-]{1,128}$/;
@@ -539,10 +545,20 @@ export function readClaudeChat(raw: unknown): ReadChat | null {
 // Each conversation is a tree (`mapping`) of nodes, one per message, every
 // edit and regeneration a branch of its own. The conversation as it was left
 // is the branch ending at `current_node`, walked back through `parent`.
-// Along that branch only what was said between the person and the assistant
-// is kept: system and tool messages, the assistant's calls out to tools,
+// Everything else the person and the assistant said to each other is kept
+// too, as a chat of its own beside it, titled "… (earlier versions)", so an
+// edit near the top of a long chat never costs the words under it and an
+// abandoned draft is never mistaken for what was settled on.
+//
+// Some exports lose their place: no `current_node`, or a `parent` that is not
+// in the file. The first is read back from the newest message; the second is
+// picked up again from the newest message said before the gap.
+//
+// Only what was said is kept: typed words and the written-down words of voice
+// messages. System and tool messages, the assistant's calls out to tools,
 // hidden context (custom instructions, memory) and reasoning summaries are
-// not anything either of them said in the chat.
+// not anything either of them said in the chat. What is left out is counted,
+// with why.
 
 interface GptMessage {
   id?: unknown;
@@ -559,63 +575,156 @@ const GPT_SPOKEN = new Set(['text', 'multimodal_text']);
 // (private-use characters around a reference, or 【12†source】).
 const GPT_CITATION = /\ue200[^\ue201]*\ue201|【[^】]*†[^】]*】/g;
 
+/** What the chat of set-aside branches is called, beside the chat it came from. */
+export const EARLIER_SUFFIX = ' (earlier versions)';
+export const earlierChatId = (chat: string) => `${chat}-earlier`;
+
 const gptTime = (v: unknown): string | null =>
   typeof v === 'number' && Number.isFinite(v) && v > 0 ? new Date(v < 1e12 ? v * 1000 : v).toISOString() : null;
 
-/** What the person or the assistant said in this message, or '' when it was not said in the chat. */
-function gptSpoken(m: GptMessage | null | undefined): { role: 'user' | 'assistant'; text: string } | null {
-  if (!m) return null;
-  const role = m.author?.role;
-  if (role !== 'user' && role !== 'assistant') return null;
-  if (m.metadata?.is_visually_hidden_from_conversation === true) return null;
-  if (role === 'assistant' && m.recipient !== undefined && m.recipient !== 'all') return null;
-  const type = m.content?.content_type;
-  if (!GPT_SPOKEN.has(String(type))) return null;
-  const parts = Array.isArray(m.content?.parts) ? (m.content!.parts as unknown[]) : [];
-  const text = parts.filter((x): x is string => typeof x === 'string').join('\n').replace(GPT_CITATION, '').trim();
-  return text ? { role, text } : null;
+/** The words in one part of a message: typed, or a voice message's transcript. */
+function gptPartText(part: unknown): string {
+  if (typeof part === 'string') return part;
+  const p = part as { content_type?: unknown; text?: unknown } | null;
+  return p && typeof p === 'object' && p.content_type === 'audio_transcription' && typeof p.text === 'string' ? p.text : '';
 }
 
-export function readChatGptChat(raw: unknown): ReadChat | null {
+type GptHeard =
+  | { kind: 'said'; id: string; role: 'user' | 'assistant'; text: string; at: string | null }
+  /** A picture or a sound with no words to keep. */
+  | { kind: 'silent' }
+  /** Tool calls, hidden context, reasoning. */
+  | { kind: 'behind' }
+  | { kind: 'none' };
+
+/** What this node was: something said in the chat, something said without words, or the app's own workings. */
+function gptHeard(node: GptNode | undefined): GptHeard {
+  const m = node?.message;
+  if (!m) return { kind: 'none' };
+  const role = m.author?.role;
+  if (role !== 'user' && role !== 'assistant') return { kind: role === 'tool' ? 'behind' : 'none' };
+  if (m.metadata?.is_visually_hidden_from_conversation === true) return { kind: 'behind' };
+  if (role === 'assistant' && typeof m.recipient === 'string' && m.recipient !== 'all') return { kind: 'behind' };
+  if (!GPT_SPOKEN.has(String(m.content?.content_type))) return { kind: 'behind' };
+  const parts = Array.isArray(m.content?.parts) ? (m.content!.parts as unknown[]) : [];
+  const text = parts.map(gptPartText).filter(Boolean).join('\n').replace(GPT_CITATION, '').trim();
+  // An empty message (a stopped answer, a placeholder) is nothing; one holding only a picture or a sound is silent.
+  if (!text) return { kind: parts.some((x) => x && typeof x === 'object') ? 'silent' : 'none' };
+  const id = typeof m.id === 'string' && ID.test(m.id) ? m.id : typeof node!.id === 'string' && ID.test(node!.id) ? node!.id : null;
+  return id ? { kind: 'said', id, role, text, at: gptTime(m.create_time) } : { kind: 'behind' };
+}
+
+/**
+ * One conversation as the chats to keep: the one it was left as, and, when
+ * there are any, its earlier versions. A conversation with nothing to keep
+ * comes back as one chat with no lines, so it can be counted.
+ */
+export function readChatGptChat(raw: unknown): ReadChat[] {
   const c = raw as { id?: unknown; conversation_id?: unknown; title?: unknown; create_time?: unknown; mapping?: Record<string, GptNode>; current_node?: unknown };
-  if (!c || !c.mapping || typeof c.mapping !== 'object') return null;
-  const chatId = typeof c.conversation_id === 'string' ? c.conversation_id : typeof c.id === 'string' ? c.id : null;
-  if (!chatId || !ID.test(chatId)) return null;
-  const mapping = c.mapping;
+  if (!c || typeof c !== 'object') return [];
+  const chatId = typeof c.conversation_id === 'string' ? c.conversation_id : typeof c.id === 'string' ? c.id : '';
+  const title = (typeof c.title === 'string' ? c.title.trim() : '').slice(0, 300) || 'Untitled conversation';
+  const mapping = new Map(Object.entries(c.mapping && typeof c.mapping === 'object' && ID.test(chatId) ? c.mapping : {}).filter(([, n]) => n && typeof n === 'object'));
+
+  const heard = new Map<string, GptHeard>();
+  const children = new Map<string, string[]>();
+  const tops: string[] = [];
+  const parentOf = (key: string): string | null => {
+    const p = mapping.get(key)?.parent;
+    return typeof p === 'string' && p ? p : null;
+  };
+  for (const [key, node] of mapping) {
+    heard.set(key, gptHeard(node));
+    const p = parentOf(key);
+    if (p !== null && mapping.has(p)) children.set(p, [...(children.get(p) ?? []), key]);
+    else tops.push(key);
+  }
+
+  // Every node, a branch at a time; the piece of the tree each belongs to.
+  const order: string[] = [];
+  const pieceOf = new Map<string, string>();
+  const walk = (top: string) => {
+    const stack = [top];
+    while (stack.length) {
+      const key = stack.pop()!;
+      if (pieceOf.has(key)) continue;
+      pieceOf.set(key, top);
+      order.push(key);
+      const kids = children.get(key);
+      if (kids) for (let i = kids.length - 1; i >= 0; i--) stack.push(kids[i]);
+    }
+  };
+  tops.forEach(walk);
+  for (const key of mapping.keys()) if (!pieceOf.has(key)) walk(key); // a loop has no top
+
+  /** The newest thing said among some nodes, or null. Among equal or missing times, the later in the file. */
+  const newest = (ok: (key: string, at: string | null) => boolean): string | null => {
+    let best: string | null = null;
+    let bestAt = '';
+    for (const key of order) {
+      const h = heard.get(key)!;
+      if (h.kind !== 'said' || !ok(key, h.at)) continue;
+      if (best === null || (h.at ?? '') >= bestAt) { best = key; bestAt = h.at ?? ''; }
+    }
+    return best;
+  };
 
   // Walk back from where the conversation was left.
   const onPath = new Set<string>();
-  const chain: GptNode[] = [];
-  let at = typeof c.current_node === 'string' ? c.current_node : null;
-  while (at && mapping[at] && !onPath.has(at)) {
-    onPath.add(at);
-    chain.push(mapping[at]);
-    at = typeof mapping[at].parent === 'string' ? (mapping[at].parent as string) : null;
+  const back = (from: string): string[] => {
+    const chain: string[] = [];
+    for (let at: string | null = from; at !== null && mapping.has(at) && !onPath.has(at); at = parentOf(at)) {
+      onPath.add(at);
+      chain.push(at);
+    }
+    return chain.reverse();
+  };
+  let path: string[] = typeof c.current_node === 'string' && mapping.has(c.current_node) ? back(c.current_node) : [];
+  if (!path.some((k) => heard.get(k)!.kind === 'said')) {
+    onPath.clear();
+    const last = newest(() => true);
+    path = last === null ? path : back(last);
+    path.forEach((k) => onPath.add(k));
   }
-  chain.reverse();
+  // The link at the top leads nowhere: carry on from what was said just before the gap.
+  const joined = new Set(path.map((k) => pieceOf.get(k)!));
+  while (path.length && parentOf(path[0]) !== null && !mapping.has(parentOf(path[0])!)) {
+    const first = path.map((k) => heard.get(k)!).find((h) => h.kind === 'said' && h.at !== null);
+    const until = first?.kind === 'said' ? first.at : null;
+    const from = until === null ? null : newest((key, at) => at !== null && at < until && !joined.has(pieceOf.get(key)!));
+    if (from === null) break;
+    joined.add(pieceOf.get(from)!);
+    path = [...back(from), ...path];
+  }
 
   const lines: PassageIn[] = [];
-  for (const node of chain) {
-    const spoken = gptSpoken(node.message);
-    const id = typeof node.message?.id === 'string' ? node.message.id : typeof node.id === 'string' ? node.id : null;
-    if (!spoken || !id || !ID.test(id)) continue;
-    lines.push({
-      id,
-      prev: lines.length ? lines[lines.length - 1].id : null,
-      pos: lines.length,
-      role: spoken.role,
-      at: gptTime(node.message?.create_time),
-      text: spoken.text,
-    });
+  const taken = new Set<string>();
+  const add = (to: PassageIn[], h: GptHeard, prev: string | null) => {
+    if (h.kind !== 'said' || taken.has(h.id)) return;
+    taken.add(h.id);
+    to.push({ id: h.id, prev, pos: to.length, role: h.role, at: h.at, text: h.text });
+  };
+  for (const key of path) add(lines, heard.get(key)!, lines.length ? lines[lines.length - 1].id : null);
+
+  const earlier: PassageIn[] = [];
+  const left = { silent: 0, behind: 0 };
+  let lastKey: string | null = null;
+  for (const key of order) {
+    const h = heard.get(key)!;
+    if (h.kind === 'silent') left.silent++;
+    if (h.kind === 'behind') left.behind++;
+    if (onPath.has(key)) { lastKey = null; continue; }
+    // Linked to the line before it only while the branch carries straight on.
+    if (parentOf(key) !== lastKey) lastKey = null;
+    const before = earlier.length;
+    add(earlier, h, lastKey !== null && before ? earlier[before - 1].id : null);
+    if (lastKey !== null || earlier.length > before) lastKey = key;
   }
-  if (!lines.length) return null;
 
-  // Messages someone could have read that are not on the kept branch: the abandoned drafts.
-  let dropped = 0;
-  for (const [key, node] of Object.entries(mapping)) if (!onPath.has(key) && gptSpoken(node?.message)) dropped++;
-
-  const title = (typeof c.title === 'string' ? c.title.trim() : '').slice(0, 300) || 'Untitled conversation';
-  return { chat: chatId, title, startedAt: gptTime(c.create_time) ?? lines[0].at, lines, dropped };
+  const startedAt = gptTime(c.create_time) ?? lines[0]?.at ?? null;
+  const out: ReadChat[] = [{ chat: chatId, title, startedAt, lines, dropped: 0, left, other: earlierChatId(chatId) }];
+  if (earlier.length) out.push({ chat: earlierChatId(chatId), title: title.slice(0, 300 - EARLIER_SUFFIX.length) + EARLIER_SUFFIX, startedAt, lines: earlier, dropped: 0, earlier: true, other: chatId });
+  return out;
 }
 
 // ── Gemini ───────────────────────────────────────────────────────────────────
@@ -922,7 +1031,7 @@ export function chatReader(source: ExportSource): ChatReader {
   }
   const one = (raw: unknown): ReadChat[] => {
     if (source === 'claude') { const c = readClaudeChat(raw); return c ? [c] : []; }
-    if (source === 'chatgpt') { const c = readChatGptChat(raw); return c ? [c] : []; }
+    if (source === 'chatgpt') return readChatGptChat(raw);
     if (source === 'grok') { const c = readGrokChat(raw); return c ? [c] : []; }
     if (source === 'letta') return readLettaAgent(raw);
     return [];

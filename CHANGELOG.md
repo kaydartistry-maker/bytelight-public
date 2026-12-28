@@ -16,6 +16,7 @@ byte-light is a fork of [Resonant](https://github.com/codependentai/resonant), t
 - **Shared replies show under the right names.** A house set up under its first companion's name showed every shared reply as that companion's. It is put right once, the first time the house starts after this update, old replies included.
 - With one companion in the house, their replies always show their name and face, old ones included.
 - Moving in names anyone whose box is still empty before going on, and their first hello shows as just their words.
+- **Bringing in ChatGPT chats keeps more of them.** Voice messages come in as their written-down words. Edits and regenerated answers you left behind are kept too, as a chat of their own beside the first, titled "(earlier versions)". A chat whose file lost its place is read back instead of cut short, and the screen says what was left out and why. Bringing the same export in again adds only what was missing.
 
 ---
 

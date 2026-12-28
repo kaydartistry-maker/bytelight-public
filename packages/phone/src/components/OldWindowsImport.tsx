@@ -12,25 +12,29 @@ import { amount, sendInPieces, type PieceProgress } from '../lib/send-in-pieces'
 
 interface Colors { accent: string; panelBg: string; panelBorder: string; textMuted: string }
 
-interface MonthCount { chats: number; messages: number; dropped: number }
-interface Preview {
+/** What was read, and what was not kept, by why (backend services/history-import.ts Counted). */
+interface Counted {
+  chats: number;
+  dropped: number;
+  earlier?: number;
+  silent?: number;
+  behind?: number;
+  empty?: number;
+}
+interface MonthCount extends Counted { messages: number }
+interface Preview extends MonthCount {
   sourceLabel: string;
   readable: boolean;
-  chats: number;
-  messages: number;
-  dropped: number;
   months: Record<string, MonthCount>;
   sample: { title: string; startedAt: string | null; messages: number }[];
   /** Where the words will be kept: this machine, or the house's brain. */
   home?: 'local' | 'brain';
 }
-interface Status {
+interface Status extends Counted {
   state: 'idle' | 'reading' | 'indexing' | 'done' | 'failed';
   sourceLabel: string | null;
   month: string | null;
-  chats: number;
   stored: number;
-  dropped: number;
   indexed: number;
   toIndex: number;
   pieces: number;
@@ -44,6 +48,22 @@ const PIECES_PER_SECOND = 6;
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const monthLabel = (m: string) => (m === 'undated' ? 'Undated' : `${MONTH_NAMES[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`);
+
+const some = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+/** What happened to everything that is not simply in its chat: earlier versions, and what was left out and why. */
+export function restWords(c: Counted): string {
+  const out: string[] = [];
+  if (c.earlier) out.push(`${some(c.earlier, 'message is an earlier version', 'messages are earlier versions')}, kept beside the chat and marked.`);
+  const left = [
+    c.dropped ? some(c.dropped, 'abandoned draft', 'abandoned drafts') : '',
+    c.silent ? some(c.silent, 'picture or sound with no words', 'pictures or sounds with no words') : '',
+    c.behind ? some(c.behind, 'behind-the-scenes step', 'behind-the-scenes steps') : '',
+    c.empty ? some(c.empty, 'empty chat', 'empty chats') : '',
+  ].filter(Boolean);
+  out.push(left.length ? `Left out: ${left.join(', ')}.` : 'Nothing was left out.');
+  return out.join(' ');
+}
 
 function roughTime(messages: number): string {
   const minutes = Math.ceil(messages / PIECES_PER_SECOND / 60);
@@ -163,7 +183,7 @@ export function OldWindowsImport({ colors, onImported }: { colors: Colors; onImp
 
   const reset = () => { setChosen(null); setPreview(null); setMonth(null); setError(null); setPathText(''); };
 
-  const pick = month && preview ? preview.months[month] : preview ? { chats: preview.chats, messages: preview.messages, dropped: preview.dropped } : null;
+  const pick = month && preview ? preview.months[month] : preview;
   const months = preview ? Object.keys(preview.months).sort((a, b) => b.localeCompare(a)) : [];
   const chip = (active: boolean) => cn('shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-medium border transition-colors', colors.panelBorder, !active && colors.panelBg);
   const chipStyle = (active: boolean) => (active ? { background: colors.accent, color: 'var(--bytelight-on-accent)', borderColor: colors.accent } : undefined);
@@ -199,7 +219,7 @@ export function OldWindowsImport({ colors, onImported }: { colors: Colors; onImp
           {status.state === 'reading' && `${status.chats.toLocaleString()} chats read, ${status.stored.toLocaleString()} new messages kept.`}
           {status.state === 'indexing' && `${status.indexed.toLocaleString()} of ${status.toIndex.toLocaleString()} messages · ${roughTime(left)} left. You can leave this screen; it keeps going.`}
           {status.state === 'done' && (status.stored
-            ? `${status.stored.toLocaleString()} messages from ${status.chats.toLocaleString()} chats, word for word. ${status.dropped.toLocaleString()} abandoned drafts left out. ${status.pieces.toLocaleString()} new pieces indexed.`
+            ? `${status.stored.toLocaleString()} messages from ${status.chats.toLocaleString()} chats, word for word. ${restWords(status)} ${status.pieces.toLocaleString()} new pieces indexed.`
             : status.pieces
               ? `Those chats were already kept; ${status.pieces.toLocaleString()} pieces of them are now indexed.`
               : 'Everything in that export was already here, so nothing new was added.')}
@@ -282,7 +302,7 @@ export function OldWindowsImport({ colors, onImported }: { colors: Colors; onImp
               <span className={colors.textMuted}> · {chosen?.label}</span>
             </div>
             <div className="mt-1.5 grid grid-cols-3 gap-2 text-center">
-              {[['chats', pick.chats], ['messages', pick.messages], ['drafts left out', pick.dropped]].map(([label, n]) => (
+              {[['chats', pick.chats], ['messages', pick.messages], ['earlier versions', pick.earlier ?? 0]].map(([label, n]) => (
                 <div key={label as string}>
                   <div className="text-sm font-semibold tabular-nums">{(n as number).toLocaleString()}</div>
                   <div className={cn('text-[9px]', colors.textMuted)}>{label}</div>
@@ -311,7 +331,7 @@ export function OldWindowsImport({ colors, onImported }: { colors: Colors; onImp
           )}
 
           <div className={cn('text-[10px] mt-2.5 leading-relaxed', colors.textMuted)}>
-            {preview.home === 'brain' ? 'Kept word for word in your brain, not on this machine.' : 'Kept word for word on this machine.'} Abandoned edits and regenerations are left out. Indexing takes {roughTime(pick.messages)}, in the background. Chats already here are skipped.
+            {preview.home === 'brain' ? 'Kept word for word in your brain, not on this machine.' : 'Kept word for word on this machine.'} {restWords(pick)} Indexing takes {roughTime(pick.messages)}, in the background. Anything already here is skipped.
           </div>
           <button
             onClick={() => void start()}

@@ -4,8 +4,8 @@
 // Two steps, and the first one never writes:
 //
 //   preview  reads the export and says what is in it: which app made it, how
-//            many chats and messages, how many abandoned drafts would be left
-//            out, and which months it covers.
+//            many chats and messages, what would be left out and why, and
+//            which months it covers.
 //   import   stores the kept messages word for word in the house's history
 //            store (history-store.ts: the local file, or the brain when the
 //            house has one), then brings the search index up to date from
@@ -24,18 +24,42 @@ import Database from 'better-sqlite3';
 /** Whose history the house index holds: the voice old windows answer for. */
 export const HOUSE_VOICE = OLD_WINDOW_VOICE;
 
-export interface MonthCount { chats: number; messages: number; dropped: number }
+/** What was read, and everything that was not kept, by why. */
+export interface Counted {
+  chats: number;
+  /** Every message kept, the earlier versions included. */
+  messages: number;
+  /** Of those, how many are earlier versions of a chat, kept beside it. */
+  earlier: number;
+  /** Left out: abandoned edits and regenerations (apps whose earlier versions are not kept). */
+  dropped: number;
+  /** Left out: pictures and sounds with no words. */
+  silent: number;
+  /** Left out: tool calls, hidden instructions, reasoning. */
+  behind: number;
+  /** Chats with nothing in them to keep. */
+  empty: number;
+}
+export type MonthCount = Counted;
+
+const nothing = (): Counted => ({ chats: 0, messages: 0, earlier: 0, dropped: 0, silent: 0, behind: 0, empty: 0 });
+
+function countChat(to: Omit<Counted, 'messages'>, chat: ReadChat): void {
+  if (chat.earlier) to.earlier += chat.lines.length;
+  else if (chat.lines.length) to.chats++;
+  else to.empty++;
+  to.dropped += chat.dropped;
+  to.silent += chat.left?.silent ?? 0;
+  to.behind += chat.left?.behind ?? 0;
+}
 
 export interface PreviewChat { title: string; startedAt: string | null; messages: number }
 
-export interface ImportPreview {
+export interface ImportPreview extends Counted {
   source: ExportSource;
   sourceLabel: string;
   readable: boolean;
-  chats: number;
-  messages: number;
-  dropped: number;
-  /** Per month the chat started in ('YYYY-MM', or 'undated'): its chats, messages and dropped drafts. */
+  /** The same counts per month the chat started in ('YYYY-MM', or 'undated'). */
   months: Record<string, MonthCount>;
   /** A few chats, newest first, so the person can recognise the export. */
   sample: PreviewChat[];
@@ -54,19 +78,18 @@ function assertFile(path: string): void {
 export async function previewExport(path: string, opts: { month?: string } = {}): Promise<ImportPreview> {
   assertFile(path);
   let source: ExportSource | null = null;
-  const p: ImportPreview = { source: 'unknown', sourceLabel: SOURCE_LABEL.unknown, readable: false, chats: 0, messages: 0, dropped: 0, months: {}, sample: [] };
+  const p: ImportPreview = { source: 'unknown', sourceLabel: SOURCE_LABEL.unknown, readable: false, ...nothing(), months: {}, sample: [] };
   const sample: PreviewChat[] = [];
   let reader: ChatReader | null = null;
   const count = (chat: ReadChat) => {
     const month = monthOf(chat.startedAt);
-    const m = (p.months[month] ??= { chats: 0, messages: 0, dropped: 0 });
-    m.chats++;
+    const m = (p.months[month] ??= nothing());
+    countChat(m, chat);
     m.messages += chat.lines.length;
-    m.dropped += chat.dropped;
     if (opts.month && month !== opts.month) return;
-    p.chats++;
+    countChat(p, chat);
     p.messages += chat.lines.length;
-    p.dropped += chat.dropped;
+    if (chat.earlier || !chat.lines.length) return;
     sample.push({ title: chat.title, startedAt: chat.startedAt, messages: chat.lines.length });
     if (sample.length > 40) {
       sample.sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
@@ -94,14 +117,12 @@ export async function previewExport(path: string, opts: { month?: string } = {})
 
 export type ImportState = 'idle' | 'reading' | 'indexing' | 'done' | 'failed';
 
-export interface ImportStatus {
+export interface ImportStatus extends Omit<Counted, 'messages'> {
   state: ImportState;
   sourceLabel: string | null;
   month: string | null;
   /** Reading: chats read, and messages newly stored (a repeat stores nothing). */
-  chats: number;
   stored: number;
-  dropped: number;
   /** Indexing: messages fingerprinted out of those waiting. */
   indexed: number;
   toIndex: number;
@@ -112,7 +133,7 @@ export interface ImportStatus {
 }
 
 const idle = (): ImportStatus => ({
-  state: 'idle', sourceLabel: null, month: null, chats: 0, stored: 0, dropped: 0,
+  state: 'idle', sourceLabel: null, month: null, chats: 0, stored: 0, earlier: 0, dropped: 0, silent: 0, behind: 0, empty: 0,
   indexed: 0, toIndex: 0, pieces: 0, startedAt: null, finishedAt: null, error: null,
 });
 
@@ -173,9 +194,8 @@ async function runImport(path: string, opts: { month?: string }, deps: ImportDep
     const storeWaiting = async () => {
       while (waiting.length) {
         const chat = waiting.shift()!;
-        status.chats++;
-        status.dropped += chat.dropped;
-        status.stored += await home.addChat({ source: source!, chat: chat.chat, title: chat.title, voice: HOUSE_VOICE, lines: chat.lines });
+        countChat(status, chat);
+        if (chat.lines.length) status.stored += await home.addChat({ source: source!, chat: chat.chat, title: chat.title, voice: HOUSE_VOICE, lines: chat.lines, other: chat.other });
       }
     };
     await readExportElements(path, (raw) => {

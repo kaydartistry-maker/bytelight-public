@@ -33,6 +33,8 @@ export interface ChatIn {
   title: string;
   voice: string;
   lines: PassageIn[];
+  /** The chat that may hold some of these messages from an earlier import (history-readers.ts ReadChat.other). */
+  other?: string;
 }
 
 export interface ChatSummary { source: string; chat: string; title: string; startedAt: string | null; messages: number; snippet?: string }
@@ -67,6 +69,9 @@ const SCHEMA = `
 export class PassageStore {
   readonly db: Database.Database;
   private insert: Database.Statement;
+  private has: Database.Statement;
+  private place: Database.Statement;
+  private move: Database.Statement;
 
   constructor(path: string = HISTORY_PASSAGES_PATH) {
     this.db = new Database(path);
@@ -76,16 +81,27 @@ export class PassageStore {
       `INSERT INTO passages (id, source, chat, title, voice, pos, role, at, body, prev)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING`,
     );
+    this.has = this.db.prepare('SELECT 1 FROM passages WHERE id = ?');
+    this.place = this.db.prepare('UPDATE passages SET pos = @pos, prev = @prev WHERE id = @id AND (pos <> @pos OR prev IS NOT @prev)');
+    this.move = this.db.prepare('UPDATE passages SET id = ?, chat = ?, title = ? WHERE id = ?');
   }
 
-  /** Store one chat's kept messages. A message already stored keeps its first copy. Returns how many were new. */
+  /**
+   * Store one chat's kept messages. A message already stored keeps its first
+   * copy of the words and takes its place in the chat as it is now, so lines
+   * found later land where they were said. One stored under `other` moves
+   * here instead of being kept twice. Returns how many were new.
+   */
   addChat(chat: ChatIn): number {
     const prefix = `${chat.source}:${chat.chat}:`;
     let added = 0;
     this.db.transaction(() => {
       for (const l of chat.lines) {
-        const r = this.insert.run(prefix + l.id, chat.source, chat.chat, chat.title, chat.voice, l.pos, l.role, l.at, l.text, l.prev ? prefix + l.prev : null);
-        added += r.changes;
+        const id = prefix + l.id;
+        const prev = l.prev ? prefix + l.prev : null;
+        if (!this.has.get(id) && chat.other) this.move.run(id, chat.chat, chat.title, `${chat.source}:${chat.other}:${l.id}`);
+        if (this.has.get(id)) this.place.run({ id, pos: l.pos, prev });
+        else added += this.insert.run(id, chat.source, chat.chat, chat.title, chat.voice, l.pos, l.role, l.at, l.text, prev).changes;
       }
     })();
     return added;

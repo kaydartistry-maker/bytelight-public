@@ -168,19 +168,71 @@ describe('reading a Claude export', () => {
 
 describe('reading a ChatGPT export', () => {
   it('keeps only what was said on the branch that was kept', () => {
-    const chat = readChatGptChat(gptChat('g1', 1760000000))!;
+    const [chat, earlier, ...more] = readChatGptChat(gptChat('g1', 1760000000));
     assert.deepEqual(chat.lines.map((l) => [l.id, l.role, l.prev]), [
       ['u2', 'user', null], ['a4', 'assistant', 'u2'], ['u5', 'user', 'a4'], ['a8', 'assistant', 'u5'],
     ]);
-    assert.equal(chat.dropped, 1);
+    assert.deepEqual([chat.dropped, chat.left], [0, { silent: 0, behind: 3 }]);
+    assert.deepEqual([more.length, earlier.earlier, earlier.chat, earlier.title], [0, true, 'g1-earlier', 'GPT g1 (earlier versions)']);
+    assert.deepEqual(earlier.lines.map((l) => [l.id, l.role, l.prev, l.pos]), [['a3', 'assistant', null, 0]]);
     assert.equal(chat.title, 'GPT g1');
     assert.equal(chat.startedAt, new Date(1760000000 * 1000).toISOString());
   });
 
   it('takes the words from a message with a picture, and strips citation markers', () => {
-    const chat = readChatGptChat(gptChat('g1', 1760000000))!;
+    const [chat] = readChatGptChat(gptChat('g1', 1760000000));
     assert.equal(chat.lines[2].text, said(5));
     assert.equal(chat.lines[3].text, said(8));
+  });
+
+  /** A chat from [id, parent, role, parts, time] rows; `now` is where it was left. */
+  const tree = (id: string, rows: [string, string | null, string, unknown[], number?][], now?: string) => ({
+    id, conversation_id: id, title: id, create_time: 1000, ...(now ? { current_node: now } : {}),
+    mapping: Object.fromEntries(rows.map(([k, parent, role, parts, t]) => [k, {
+      id: k, parent, children: [],
+      message: role === 'root' ? null : { id: k, author: { role }, create_time: t ?? null, recipient: 'all', content: { content_type: parts.every((x) => typeof x === 'string') ? 'text' : 'multimodal_text', parts } },
+    }])),
+  });
+  const voice = (text: string) => [{ content_type: 'audio_transcription', text, direction: 'in' }, { content_type: 'audio_asset_pointer', asset_pointer: 'x' }];
+  const ids = (c?: { lines: { id: string }[] }) => c?.lines.map((l) => l.id);
+
+  it('keeps the words of voice messages, in their place among typed ones', () => {
+    const [chat, ...more] = readChatGptChat(tree('v', [['r', null, 'root', []], ['a', 'r', 'user', voice('spoken one'), 1], ['b', 'a', 'assistant', voice('spoken two'), 2], ['c', 'b', 'user', ['typed'], 3], ['d', 'c', 'user', [{ content_type: 'audio_asset_pointer' }], 4]], 'd'));
+    assert.deepEqual(chat.lines.map((l) => [l.id, l.text]), [['a', 'spoken one'], ['b', 'spoken two'], ['c', 'typed']]);
+    assert.deepEqual([chat.left, more.length], [{ silent: 1, behind: 0 }, 0]);
+  });
+
+  it('keeps everything under a message that was edited later, as earlier versions', () => {
+    const rows: [string, string | null, string, unknown[], number?][] = [['r', null, 'root', []], ['new', 'r', 'user', ['edited'], 500]];
+    for (let i = 0; i < 200; i++) rows.push([`m${i}`, i ? `m${i - 1}` : 'r', i % 2 ? 'assistant' : 'user', [`line ${i}`], 10 + i]);
+    const [chat, earlier] = readChatGptChat(tree('e', rows, 'new'));
+    assert.deepEqual(ids(chat), ['new']);
+    assert.deepEqual(ids(earlier), Array.from({ length: 200 }, (_, i) => `m${i}`));
+    assert.deepEqual([earlier.lines[0].prev, earlier.lines[199].prev], [null, 'm198']);
+  });
+
+  it('picks a chat up again across a link that leads nowhere', () => {
+    const [chat, earlier] = readChatGptChat(tree('b', [['r', null, 'root', []], ['a', 'r', 'user', ['one'], 1], ['b', 'a', 'assistant', ['two'], 2], ['c', 'gone', 'user', ['three'], 3], ['d', 'also-gone', 'assistant', ['four'], 4]], 'd'));
+    assert.deepEqual(ids(chat), ['a', 'b', 'c', 'd']);
+    assert.equal(earlier, undefined);
+  });
+
+  it('reads back from the newest message when the export does not say where the chat was left', () => {
+    const rows: [string, string | null, string, unknown[], number?][] = [['r', null, 'root', []], ['a', 'r', 'user', ['one'], 1], ['b1', 'a', 'assistant', ['old'], 2], ['b2', 'a', 'assistant', ['new'], 3]];
+    for (const now of [undefined, 'gone', 'r']) {
+      const [chat, earlier] = readChatGptChat(tree('n', rows, now));
+      assert.deepEqual([ids(chat), ids(earlier)], [['a', 'b2'], ['b1']]);
+    }
+  });
+
+  it('loses nothing when the links go in a circle or the times are missing', () => {
+    const [chat, earlier] = readChatGptChat(tree('c', [['a', 'b', 'user', ['one']], ['b', 'a', 'assistant', ['two']], ['c', 'gone', 'user', ['three']]], 'c'));
+    assert.deepEqual([ids(chat), ids(earlier)?.sort()], [['c'], ['a', 'b']]);
+  });
+
+  it('hands back a chat with nothing in it, so it can be counted', () => {
+    const [chat, ...more] = readChatGptChat(tree('p', [['r', null, 'root', []], ['a', 'r', 'user', [{ content_type: 'image_asset_pointer' }], 1]], 'a'));
+    assert.deepEqual([chat.lines.length, chat.left, more.length], [0, { silent: 1, behind: 0 }, 0]);
   });
 });
 
@@ -376,7 +428,8 @@ describe('preview and import', () => {
     assert.equal(p.sourceLabel, 'Claude');
     assert.equal(p.readable, true);
     assert.deepEqual([p.chats, p.messages, p.dropped], [1, 3, 1]);
-    assert.deepEqual(p.months, { '2026-10': { chats: 1, messages: 3, dropped: 1 }, '2026-11': { chats: 1, messages: 3, dropped: 1 } });
+    const month = { chats: 1, messages: 3, earlier: 0, dropped: 1, silent: 0, behind: 0, empty: 0 };
+    assert.deepEqual(p.months, { '2026-10': month, '2026-11': month });
     assert.equal(p.sample[0].title, 'Chat aaa');
     assert.equal(existsSync(passagesPath), false);
   });
@@ -393,9 +446,9 @@ describe('preview and import', () => {
   it('brings in a ChatGPT export the same way', async () => {
     const zip = zipOf('conversations.json', JSON.stringify([gptChat('g1', 1760000000)]));
     const p = await previewExport(zip);
-    assert.deepEqual([p.sourceLabel, p.readable, p.chats, p.messages, p.dropped], ['ChatGPT', true, 1, 4, 1]);
+    assert.deepEqual([p.sourceLabel, p.readable, p.chats, p.messages, p.earlier, p.dropped, p.behind], ['ChatGPT', true, 1, 5, 1, 0, 3]);
     const s = await startImport(zip, {}, { embed, passagesPath: join(dir, 'gpt-passages.db'), indexPath: join(dir, 'gpt-index.db') });
-    assert.deepEqual([s.state, s.sourceLabel, s.stored], ['done', 'ChatGPT', 4]);
+    assert.deepEqual([s.state, s.sourceLabel, s.stored], ['done', 'ChatGPT', 5]);
   });
 
   it('imports one month, then the rest, and a repeat adds nothing', async () => {
@@ -479,5 +532,25 @@ describe('reading the chats back', () => {
     const s = snippetAround(body, 'needle', 60);
     assert.ok(s.startsWith('…') && s.endsWith('…') && s.includes('needle'), s);
     assert.ok(s.length <= 62);
+  });
+});
+
+describe('importing again after the reader learned to keep more', () => {
+  it('adds only what was missing, puts it where it was said, and never keeps a message twice', () => {
+    const store = new PassageStore(join(dir, 'again.db'));
+    const line = (id: string, pos: number, prev: string | null) => ({ id, prev, pos, role: 'user' as const, at: null, text: `words ${id}` });
+    const head = { source: 'chatgpt', voice: HOUSE_VOICE };
+    // The first import missed b (a voice message) and kept x, since edited away.
+    assert.equal(store.addChat({ ...head, chat: 'k', title: 'K', lines: [line('a', 0, null), line('c', 1, 'a'), line('x', 2, 'c')] }), 3);
+    const main = { ...head, chat: 'k', title: 'K', other: 'k-earlier', lines: [line('a', 0, null), line('b', 1, 'a'), line('c', 2, 'b')] };
+    const earlier = { ...head, chat: 'k-earlier', title: 'K (earlier versions)', other: 'k', lines: [line('x', 0, null), line('y', 1, 'x')] };
+    assert.deepEqual([store.addChat(main), store.addChat(earlier)], [1, 1]);
+    const said = (chat: string) => store.chat(HOUSE_VOICE, 'chatgpt', chat)!.lines.map((l) => l.text);
+    assert.deepEqual(said('k'), ['words a', 'words b', 'words c']);
+    assert.deepEqual(said('k-earlier'), ['words x', 'words y']);
+    assert.deepEqual([store.addChat(main), store.addChat(earlier)], [0, 0]);
+    // Only the new ones wait for the index.
+    assert.equal(store.countAfter(HOUSE_VOICE, 3), 2);
+    store.close();
   });
 });
