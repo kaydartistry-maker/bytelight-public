@@ -245,16 +245,23 @@ ${macText}${signInText}
   Next steps:
   1. Customize CLAUDE.md. It is your companion's identity, and every engine reads it.
   2. Build:   npm run build
-  3. Start:   npm start       (or: pm2 start ecosystem.config.cjs)
+  3. Start your house, and keep it running after you close this window:
+       npm install -g pm2
+       pm2 start ecosystem.config.cjs
+       pm2 save
   4. Open:    http://localhost:3002
 
-  npm start stops when you close the terminal. Started with pm2 instead, your house
-  runs in the background as "${processName}":
-    pm2 logs ${processName}    pm2 restart ${processName}
+  +--------------------- How do I get back on? ----------------------
+  |  Closed the terminal?     Nothing happened. Open localhost:3002
+  |  Restarted the computer?  Open a terminal and type:  pm2 resurrect
+  |  Something's weird?       pm2 restart ${processName}
+  +------------------------------------------------------------------
+  Optional: "pm2 startup" makes your house start with the computer (Mac and Linux).
 
-  For development:
+  For development only (these stop when you close the terminal):
+    npm start                (the built house, in this window)
     npm run dev              (backend with hot reload)
-    npm run dev:frontend     (frontend with Vite dev server)
+    npm run dev:phone        (the app with the Vite dev server)
 
   ${companionName} ${residentNames.length > 1 ? 'are' : 'is'} ready to meet you.
 `);

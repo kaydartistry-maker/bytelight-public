@@ -193,16 +193,25 @@ Save the file. They read it every time they respond.
 
 ```bash
 npm run build
-npm start
 ```
 
 The build takes a few minutes. **Some lines in the build say "Error" and it's still fine**, specifically:
 - `Error when using sourcemap for reporting an error`
 - `Cannot find base config file .svelte-kit/tsconfig.json`
 
-Those come from the older classic web app being built alongside the main one. If the build ends without stopping and `npm start` runs, you're good.
+Those come from the older classic web app being built alongside the main one. If the build ends without stopping, you're good.
 
-**✅ Checkpoint:** you see:
+Now start your house. These three lines keep it running after you close the terminal:
+
+```bash
+npm install -g pm2
+pm2 start ecosystem.config.cjs
+pm2 save
+```
+
+(`pm2` is a small helper that runs your house in the background. A red `EACCES` on the first line? Do "check this first" at the top of Step 5.)
+
+**✅ Checkpoint:** type `pm2 status`. Your house is in the list, and it says `online`. To see it say hello, type `pm2 logs` and look for these lines (press `Ctrl + C` to stop reading; the house keeps running):
 ```
 Server running at http://127.0.0.1:3002
 Companion: <their name> | User: <your name>
@@ -222,6 +231,14 @@ You'll land in the app (it's built for phones, and it works fine on a computer t
 
 (The older web app is still there at `/classic`. You don't need it.)
 
+> ### How do I get back on?
+>
+> **Closed the terminal?** Nothing happened. Open [localhost:3002](http://localhost:3002).
+>
+> **Restarted the computer?** Open a terminal and type: `pm2 resurrect`
+>
+> **Something's weird?** Type: `pm2 restart myhouse` (with your house's name; `pm2 status` shows it)
+
 📱 **Want it on your phone?** See "Reaching it from your phone" below. Your computer has to stay awake for this; that's what a VM fixes.
 
 ---
@@ -240,7 +257,7 @@ Something broke? It will, and it's fine.
 | Node version error during install or build | You're on Node 20, or 25+ | Install Node 22 (Step 1) |
 | Stuck at "Initializing database..." | You installed with one Node version and are running with another | Use the same Node you installed with, or run `npm rebuild better-sqlite3` |
 | "Claude Code process exited with code 1" | Claude isn't signed in, or the plan lapsed | Run `claude auth login`; check your plan at [claude.ai](https://claude.ai) |
-| "The Claude CLI lane is switched off in this house" | The house didn't find `CLAUDE_CLI_HEARTBEAT_ENABLED=true` in the `.env` at the top of your `bytelight-public` folder | Run `npm run setup` again (it adds the missing switch and keeps everything else), or add that line to `.env` yourself. If your copy is older than this guide, `git pull` and `npm run build` first: older copies didn't read that file under `npm start`. Restart. |
+| "The Claude CLI lane is switched off in this house" | The house didn't find `CLAUDE_CLI_HEARTBEAT_ENABLED=true` in the `.env` at the top of your `bytelight-public` folder | Run `npm run setup` again (it adds the missing switch and keeps everything else), or add that line to `.env` yourself. If your copy is older than this guide, `git pull` and `npm run build` first: older copies didn't always read that file. Restart. |
 | The app says **offline** when you open it through a tunnel or domain | The house only accepts live connections from addresses it knows | Add your address under `cors.origins` in `bytelight.yaml` (see "Reaching it from anywhere"), then restart |
 | Check-ins arrive hours early or late | The house is on the wrong timezone (usually UTC on a VM) | Set `timezone` under `identity` in `bytelight.yaml`, or run `npm run setup` again |
 | "Cannot find module" | Dependencies are missing | Run `npm install` again from inside `bytelight-public` |
@@ -264,11 +281,11 @@ node-gyp rebuild
 cd ../..
 ```
 
-You only do this once. After that, `npm run build` and `npm start` work normally.
+You only do this once. After that, `npm run build` works normally.
 
 ### The companion doesn't respond
 
-- Look at the terminal (or `pm2 logs <your house name>`) for errors.
+- Type `pm2 logs <your house name>` and look for errors.
 - Make sure you're online; every engine needs the internet.
 - Check you're signed in to the engine you picked (Step 5).
 
@@ -278,26 +295,22 @@ Open `bytelight.yaml`, find the `password` line under `auth`, clear it, and rest
 
 ---
 
-## Keeping it running when you close the terminal
-
-`npm start` stops when the terminal closes. PM2 keeps it alive:
-
-```bash
-npm install -g pm2
-pm2 start ecosystem.config.cjs
-pm2 save
-pm2 startup
-```
+## Looking after your house
 
 The wizard named the background process after your house (Step 4, question 7). The examples below use `myhouse`; use yours. `pm2 status` shows the name.
 
-**Useful PM2 commands:**
 ```bash
 pm2 status             # Is it running? What's it called?
-pm2 logs myhouse       # What is it saying?
+pm2 logs myhouse       # What is it saying? (Ctrl + C to stop reading; the house keeps running)
 pm2 restart myhouse    # Restart after changing bytelight.yaml or .env
 pm2 stop myhouse       # Stop it
 ```
+
+**Optional: start with the computer.** On a Mac or Linux, type `pm2 startup`. It prints one line for you to copy, paste and run (that one line does use `sudo`, and that's fine: it's for your computer's startup list, not for npm). Then type `pm2 save`. After that you won't need `pm2 resurrect`.
+
+### Development notes
+
+`npm start` runs the house inside the terminal window, and it stops when you close that window. It's handy while changing code, and not how you live in it. Use one or the other: with the pm2 house running, `npm start` finds the door (port 3002) already taken.
 
 ---
 

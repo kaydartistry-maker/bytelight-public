@@ -199,7 +199,7 @@ npm install
 npm run build
 ```
 
-Then restart byte-light: `Ctrl + C` and `npm start` again, or `pm2 restart bytelight` if you use PM2.
+Then restart byte-light: `pm2 restart myhouse`, with your house's name (`pm2 status` shows it).
 
 Your `bytelight.yaml`, your companion's `CLAUDE.md` and your `data/` folder are not touched by an update.
 

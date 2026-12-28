@@ -202,7 +202,7 @@ Current code expects a JSON-RPC-style endpoint that can answer the `vale_status`
 - [ ] `claude login`
 - [ ] `node scripts/setup.mjs`
 - [ ] `npm run build`
-- [ ] `npm start`
+- [ ] `npm install -g pm2`, then `pm2 start ecosystem.config.cjs` and `pm2 save`
 
 ### Recommended Private Setup
 
@@ -235,7 +235,7 @@ Current code expects a JSON-RPC-style endpoint that can answer the `vale_status`
 
 - All optional features degrade gracefully — byte-light works without them
 - Keys go in `.env` file in the project root (copy from `examples/.env.example`)
-- After changing `.env`, restart the server (`pm2 restart bytelight` or re-run `npm start`)
+- After changing `.env`, restart the server (`pm2 restart <your house name>`)
 - See [Hidden Powers](../README.md#hidden-powers-worth-knowing) for a quick overview of what each system does
 
 

@@ -67,10 +67,12 @@ npm install
 npm run setup                # who lives here, engine, your name, password, timezone, house name
 # sign in to the engine you picked (the wizard prints how)
 npm run build
-npm start
+npm install -g pm2
+pm2 start ecosystem.config.cjs   # runs in the background; closing the terminal doesn't stop it
+pm2 save
 ```
 
-Open `http://localhost:3002`.
+Open `http://localhost:3002`. After a computer restart, type `pm2 resurrect`.
 
 🔑 **Want voice, web search, GIFs or the Theater's subtitles?** Each needs a key from somewhere else. [docs/KEYS.md](docs/KEYS.md) lists them all: where to get each one and where to paste it.
 

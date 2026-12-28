@@ -81,12 +81,11 @@ Save the file.
 
 ### A4. Restart byte-light
 
-If you run it with `npm start`: click the terminal, press `Ctrl + C`, then run `npm start` again.
-
-If you run it with PM2:
 ```bash
-pm2 restart bytelight
+pm2 restart myhouse
 ```
+
+(Use your house's name; `pm2 status` shows it.)
 
 ### A5. Open it on your phone
 
@@ -174,7 +173,7 @@ If you've already been talking to your companion on your laptop and want that hi
 
 **Be careful with the `data/` folder.** The memory lives in a database file, and copying it while byte-light is running, or zipping the folder and unzipping it over the top of the VM's copy, can corrupt it. We learned that the hard way. The safe way:
 
-1. Stop byte-light on the laptop completely (`pm2 stop bytelight`, or `Ctrl + C` in the terminal).
+1. Stop byte-light on the laptop completely (`pm2 stop myhouse`, with your house's name).
 2. Make a clean backup copy of the database and move *that*:
    ```bash
    sqlite3 data/bytelight.db ".backup data/bytelight-backup.db"
