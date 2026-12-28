@@ -1,22 +1,15 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import React, { useState } from 'react';
-import { brainPath, editJournalBody, normJournals, shortDay, whoName, type JournalRow } from '../../lib/mind-console';
+import { brainPath, editJournalBody, normJournals, shortDay, type JournalRow, type Who } from '../../lib/mind-console';
 import { cn } from '../../lib/utils';
 import { ActionButton, ActionError, ActionRow, EditBox, Notice, useBrainAction } from './actions';
 import { ShareToChatButton } from './SendToHouse';
-import { BackTo, Chip, Colors, Detail, Empty, ErrorNote, Loading, Pills, RowCard, useBrain, useSelected } from './parts';
-
-type Whose = 'all' | 'companion-a' | 'companion-b' | 'shared';
-const WHOSE: { id: Whose; label: string }[] = [
-  { id: 'all', label: 'Everyone' },
-  { id: 'companion-a', label: 'Companion A' },
-  { id: 'companion-b', label: 'Companion B' },
-  { id: 'shared', label: 'Shared' },
-];
+import { BackTo, Chip, Colors, Detail, Empty, ErrorNote, Loading, Pills, RowCard, useBrain, useWho, useSelected } from './parts';
 
 // Journals: the entries the boys write in their own hand.
 export function JournalsRoom({ colors }: { colors: Colors }) {
-  const [whose, setWhose] = useState<Whose>('all');
+  const { filters } = useWho();
+  const [whose, setWhose] = useState<Who>('all');
   const journals = useBrain(brainPath(['journals'], { companion: whose === 'all' ? undefined : whose }), normJournals);
   const [open, setOpen] = useSelected<JournalRow>();
   const [notice, setNotice] = useState<string | null>(null);
@@ -34,7 +27,7 @@ export function JournalsRoom({ colors }: { colors: Colors }) {
   return (
     <div className="space-y-3">
       <Notice colors={colors} text={notice} onClose={() => setNotice(null)} />
-      <Pills<Whose> colors={colors} value={whose} options={WHOSE} onChange={setWhose} />
+      <Pills<Who> colors={colors} value={whose} options={filters} onChange={setWhose} />
       {journals.state === 'loading' && <Loading colors={colors} what="journals" />}
       {journals.state === 'error' && <ErrorNote colors={colors} error={journals.error} onRetry={journals.reload} />}
       {journals.state === 'ready' && (journals.data.length === 0
@@ -47,8 +40,9 @@ export function JournalsRoom({ colors }: { colors: Colors }) {
 }
 
 function JournalMarks({ j, colors }: { j: JournalRow; colors: Colors }) {
+  const { nameOf } = useWho();
   return <>
-    {j.companion && <Chip colors={colors}>{whoName(j.companion)}</Chip>}
+    {j.companion && <Chip colors={colors}>{nameOf(j.companion)}</Chip>}
     {j.emotion && <Chip colors={colors}>{j.emotion}</Chip>}
   </>;
 }

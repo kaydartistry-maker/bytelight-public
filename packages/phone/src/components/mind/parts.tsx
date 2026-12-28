@@ -1,10 +1,10 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, Loader2, RefreshCw } from 'lucide-react';
 import type { ThemeColors } from '../../lib/theme';
 import { cn } from '../../lib/utils';
 import { apiFetch } from '../../bytelight';
-import { brainGet, type FetchFn } from '../../lib/mind-console';
+import { brainGet, whoFilters, whoName, type FetchFn, type WhoRoster } from '../../lib/mind-console';
 import { useBackHandler } from '../../lib/use-back-handler';
 
 // The small pieces every Mind room is made of: the glass card, the quiet
@@ -14,6 +14,17 @@ import { useBackHandler } from '../../lib/use-back-handler';
 export const fetchFn: FetchFn = (url, init) => apiFetch(url, init);
 
 export type Colors = ThemeColors;
+
+/** The house's companions, for every room's names and filter pills. */
+export const MindRoster = createContext<WhoRoster>([]);
+
+export function useWho() {
+  const companions = useContext(MindRoster);
+  return useMemo(() => ({
+    filters: whoFilters(companions),
+    nameOf: (who: string) => whoName(who, companions),
+  }), [companions]);
+}
 
 export function cardClass(colors: Colors, extra?: string) {
   return cn('rounded-2xl border p-4 backdrop-blur-md', colors.panelBg, colors.panelBorder, extra);

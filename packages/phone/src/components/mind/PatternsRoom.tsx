@@ -1,12 +1,13 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import React from 'react';
-import { brainPath, normPatterns, normPersonality, whoName } from '../../lib/mind-console';
+import { brainPath, normPatterns, normPersonality } from '../../lib/mind-console';
 import { cn } from '../../lib/utils';
-import { cardClass, Chip, Colors, Empty, ErrorNote, Label, Loading, useBrain } from './parts';
+import { cardClass, Chip, Colors, Empty, ErrorNote, Label, Loading, useBrain, useWho } from './parts';
 
 // Patterns: who and what has been alive this week, how the notes are
 // settling, and the personality each of the boys keeps showing.
 export function PatternsRoom({ colors }: { colors: Colors }) {
+  const { nameOf } = useWho();
   const patterns = useBrain(brainPath(['patterns']), normPatterns);
   const personality = useBrain(brainPath(['personality']), normPersonality);
 
@@ -52,7 +53,7 @@ export function PatternsRoom({ colors }: { colors: Colors }) {
         <div className="grid grid-cols-3 gap-2">
           {personality.data.ledgers.map((l) => (
             <div key={l.who} className={cardClass(colors, 'px-2 text-center')}>
-              <div className={cn('text-[10px] font-semibold uppercase tracking-wider', colors.textMuted)}>{whoName(l.who)}</div>
+              <div className={cn('text-[10px] font-semibold uppercase tracking-wider', colors.textMuted)}>{nameOf(l.who)}</div>
               <div className={cn('mt-1 text-lg font-bold', colors.textMain)}>{l.type || '–'}</div>
               <div className={cn('text-[10px]', colors.textMuted)}>{l.signals} signs</div>
             </div>

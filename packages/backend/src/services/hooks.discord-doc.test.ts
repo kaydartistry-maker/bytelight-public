@@ -8,7 +8,7 @@ const block = hooks.split("'  Discord:'")[1]?.split("'  byte-light:'")[0] ?? '';
 test('orientation teaches implemented Discord commands with positional text', () => {
   assert.ok(block.includes('discord send "message" --channel CHANNEL_ID'));
   assert.ok(block.includes('discord send_voice "text" --channel CHANNEL_ID'));
-  assert.ok(block.includes('discord send_voice "text" --voice companion-a --channel CHANNEL_ID'));
+  assert.ok(block.includes('discord send_voice "text" --voice ${who[0].id} --channel CHANNEL_ID'));
   for (const verb of ['discord', 'send', 'send_voice']) assert.ok(cli.includes("case '" + verb + "':"));
   assert.ok(cli.includes('body.message = positional[0]'));
   assert.ok(cli.includes('body.text = positional[0]'));

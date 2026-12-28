@@ -452,7 +452,7 @@ switch (cmd) {
     if (wantUsage || !prompt) {
       console.log('Usage: sc image "<prompt>" [--subjects name1,name2] [--size square|portrait|landscape] [--caption "..."] [--look <id>|none]');
       console.log('  --look = a look id, or none for a plain picture. Omitted: the default look (unless chat pictures are set to plain).');
-      console.log('  --subjects = any reference drawer (companion-a, companion-b, user, or custom ones) — pulls their photos for likeness.');
+      console.log('  --subjects = any reference drawer (a companion's slug, user, or a custom one) — pulls their photos for likeness.');
       console.log('  Off unless enabled in the Studio drawer. Free on the Codex/subscription lane.');
       break;
     }
@@ -465,8 +465,8 @@ switch (cmd) {
     // the operator's Spellbook — saved scenes with their people as [Character N].
     // sc spellbook search ["words"] [--filter all|mine|community|unmade] [--tag Couple]
     // sc spellbook surprise [--filter unmade] [--tag Spice]
-    // sc spellbook cast <spellId> --cast user,companion-b [--look grungy-film|keep|<id>] [--size portrait|square|landscape] [--caption "..."]
-    // sc spellbook read --cast user,companion-a [--look keep] [--credit "who posted it"]   (reads the newest picture the operator dropped here)
+    // sc spellbook cast <spellId> --cast user,<slug> [--look grungy-film|keep|<id>] [--size portrait|square|landscape] [--caption "..."]
+    // sc spellbook read --cast user,<slug> [--look keep] [--credit "who posted it"]   (reads the newest picture the operator dropped here)
     // cast/read render in the background and post into this thread + pin to her wall.
     const verb = args[0];
     const rest = args.slice(1);
@@ -491,8 +491,8 @@ switch (cmd) {
     else {
       console.log('Usage: sc spellbook search ["words"] [--filter all|mine|community|unmade] [--tag T]');
       console.log('       sc spellbook surprise [--filter unmade] [--tag T]');
-      console.log('       sc spellbook cast <spellId> --cast user,companion-b [--look grungy-film|keep|<lookId>] [--size portrait] [--caption "..."]');
-      console.log('       sc spellbook read --cast user,companion-a [--look keep] [--credit "who"]   (the newest picture the operator dropped here)');
+      console.log('       sc spellbook cast <spellId> --cast user,<slug> [--look grungy-film|keep|<lookId>] [--size portrait] [--caption "..."]');
+      console.log('       sc spellbook read --cast user,<slug> [--look keep] [--credit "who"]   (the newest picture the operator dropped here)');
     }
     break;
   }
@@ -602,12 +602,12 @@ switch (cmd) {
       const uri = args[1];
       const as = flagValue(args, '--as');
       if (!uri || !as) {
-        console.log('Usage: sc spotify drop <spotify:track|album|playlist:ID> --as <companion-a|companion-b>');
+        console.log('Usage: sc spotify drop <spotify:track|album|playlist:ID> --as <your slug>');
         break;
       }
       await post('spotify/drop', { companion: as, uri }, 20000);
     } else {
-      console.log('Usage: sc spotify drop <spotify:track|album|playlist:ID> --as <companion-a|companion-b>');
+      console.log('Usage: sc spotify drop <spotify:track|album|playlist:ID> --as <your slug>');
     }
     break;
   }

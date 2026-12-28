@@ -15,6 +15,7 @@
 
 import { getDb } from './init.js';
 import { listCompanions } from './rooms.js';
+import { exampleSlugs, residentIds } from '../residents.js';
 
 export const OWNER = 'owner';
 export const OWNER_PRESENCES = ['here', 'busy', 'away', 'asleep'] as const;
@@ -146,7 +147,7 @@ export function setOwnerStatus(input: { presence?: unknown; line?: unknown; tags
  */
 export function setCompanionStatus(input: { companion?: unknown; line?: unknown; mood?: unknown }, now = new Date()): CompanionStatus {
   const slug = typeof input.companion === 'string' ? input.companion.trim().toLowerCase() : '';
-  if (!slug) throw new StatusError('companion is required: your slug, like companion-a or companion-b.');
+  if (!slug) throw new StatusError(`companion is required: your slug, like ${exampleSlugs()}.`);
   if (slug === OWNER || !listCompanions().some((c) => c.id === slug)) {
     throw new StatusError(`No companion called ${slug} lives here.`);
   }
@@ -231,7 +232,7 @@ export function statusContext(snapshot: StatusSnapshot, userName: string, now: D
       lines.push(`Stale (up ${STATUS_STALE_HOURS}h or more): ${stale.join(', ')}. That's an old moment still on her phone, so refresh it in this reply with a tag, in your own words.`);
     }
   }
-  lines.push("Change yours when it genuinely shifts: put [<your slug> status: what you're doing] or [<your slug> mood: 1–3 words] anywhere in your reply (e.g. [companion-a mood: playful]); it's taken out before she sees it. It stays up until you change it. set_status or `sc status` work too.");
+  lines.push(`Change yours when it genuinely shifts: put [<your slug> status: what you're doing] or [<your slug> mood: 1–3 words] anywhere in your reply (e.g. [${residentIds()[0] ?? 'your-slug'} mood: playful]); it's taken out before she sees it. It stays up until you change it. set_status or \`sc status\` work too.`);
   return lines.join('\n');
 }
 

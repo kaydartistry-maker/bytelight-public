@@ -42,6 +42,11 @@ export function isResident(id: unknown): id is string {
   return typeof id === 'string' && residentIds().includes(id);
 }
 
+/** The house's slugs as an example, for tool help and errors: "teacup or lantern". */
+export function exampleSlugs(): string {
+  return residentIds().join(' or ') || 'the one on your card';
+}
+
 /** "A", "A and B", "A, B and C" — plain English list of names. */
 export function joinNames(names: readonly string[]): string {
   if (names.length <= 1) return names[0] ?? '';

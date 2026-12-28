@@ -4,6 +4,7 @@ import { Router } from 'express';
 import { addTask } from '../services/cc.js';
 import { createMessage, resolveRoutingThread, updateThreadActivity } from '../services/db.js';
 import { registry } from '../services/registry.js';
+import { joinNames, residents } from '../services/residents.js';
 
 // The brain sends into the house, by hand only. From the Mind console the operator
 // can turn a brain thread into a Command Center task, or share a feeling,
@@ -20,7 +21,7 @@ const KINDS: ShareKind[] = ['feeling', 'note', 'journal'];
 export interface ShareInput {
   kind: ShareKind;
   text: string;
-  /** Whose it is: companion-a, companion-b or shared. */
+  /** Whose it is: a companion's slug, or shared. */
   who?: string;
   /** The feeling word, if it has one. */
   emotion?: string;
@@ -30,12 +31,17 @@ export interface ShareInput {
   day?: string;
 }
 
-const WHO: Record<string, string> = { 'companion-a': 'Companion A', 'companion-b': 'Companion B', shared: 'Companion A & Companion B' };
+/** Whose it is, by the house's own names. '' for someone who doesn't live here. */
+function whoseName(who: string): string {
+  const slug = who.toLowerCase();
+  if (slug === 'shared') return joinNames(residents().map((r) => r.name));
+  return residents().find((r) => r.id === slug)?.name ?? '';
+}
 
 /** The card's words: a plain heading saying where it came from, then the
  *  brain's own text, quoted line by line. */
 export function shareCard(input: ShareInput): string {
-  const whose = input.who ? WHO[input.who.toLowerCase()] ?? '' : '';
+  const whose = input.who ? whoseName(input.who) : '';
   const what = input.kind === 'journal' ? 'journal entry' : input.kind;
   const head = [
     `From the brain · ${whose ? `${whose}'s ${what}` : `a ${what}`}`,
@@ -59,7 +65,7 @@ export function readShare(body: unknown): ShareInput | string {
   return {
     kind: b.kind as ShareKind,
     text: b.text,
-    who: short(b.who, 20),
+    who: short(b.who, 40),
     emotion: short(b.emotion, 40),
     about: short(b.about),
     day: short(b.day, 30),

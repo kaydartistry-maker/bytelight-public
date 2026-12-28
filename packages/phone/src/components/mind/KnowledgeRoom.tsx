@@ -1,11 +1,12 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import React, { useState } from 'react';
-import { WHO_FILTERS, brainPath, normKnowItems, normKnowledge, whoName, whoQuery, type KnowItem, type Who } from '../../lib/mind-console';
+import { brainPath, normKnowItems, normKnowledge, whoQuery, type KnowItem, type Who } from '../../lib/mind-console';
 import { cn } from '../../lib/utils';
-import { cardClass, Chip, Colors, Empty, ErrorNote, Label, Loading, Pills, useBrain } from './parts';
+import { cardClass, Chip, Colors, Empty, ErrorNote, Label, Loading, Pills, useBrain, useWho } from './parts';
 
 // Knowledge: what the boys have learned and are practising.
 export function KnowledgeRoom({ colors }: { colors: Colors }) {
+  const { filters, nameOf } = useWho();
   const [who, setWho] = useState<Who>('all');
   const land = useBrain(brainPath(['know'], { who: whoQuery(who) }), normKnowledge);
   const items = useBrain(brainPath(['know', 'items'], { who: whoQuery(who), limit: 50 }), normKnowItems);
@@ -14,7 +15,7 @@ export function KnowledgeRoom({ colors }: { colors: Colors }) {
     <div key={k.id} className={cardClass(colors)}>
       <div className="mb-1 flex flex-wrap gap-1.5">
         {k.category && <Chip colors={colors}>{k.category}</Chip>}
-        {k.who && <Chip colors={colors}>{whoName(k.who)}</Chip>}
+        {k.who && <Chip colors={colors}>{nameOf(k.who)}</Chip>}
         {k.status && k.status !== 'active' && <Chip colors={colors}>{k.status}</Chip>}
       </div>
       <p className={cn('whitespace-pre-wrap break-words text-sm leading-relaxed', colors.textMain)}>{k.content}</p>
@@ -23,7 +24,7 @@ export function KnowledgeRoom({ colors }: { colors: Colors }) {
 
   return (
     <div className="space-y-3">
-      <Pills<Who> colors={colors} value={who} options={WHO_FILTERS} onChange={setWho} />
+      <Pills<Who> colors={colors} value={who} options={filters} onChange={setWho} />
       {land.state === 'loading' && <Loading colors={colors} what="knowledge" />}
       {land.state === 'error' && <ErrorNote colors={colors} error={land.error} onRetry={land.reload} />}
       {land.state === 'ready' && (

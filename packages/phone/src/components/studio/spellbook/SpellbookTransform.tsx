@@ -144,7 +144,7 @@ export function SpellbookTransform({ mode, base, drawers, colors, accentStyle }:
             <div>
               <span className={label}>Who goes where</span>
               <input value={assignments} onChange={(e) => setAssignments(e.target.value)} maxLength={1000} disabled={busy}
-                placeholder={faces.length === 2 ? 'left: Companion A, right: me' : 'left: Companion A, middle: Companion B, right: me'} className={field} />
+                placeholder={faces.map((f, i) => `${(faces.length === 2 ? ['left', 'right'] : ['left', 'middle', 'right'])[i]}: ${faceName(f, i)}`).join(', ')} className={field} />
             </div>
           )}
           <div>

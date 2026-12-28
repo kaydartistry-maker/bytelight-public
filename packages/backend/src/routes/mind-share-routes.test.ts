@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createServer, type Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
+import { openPairHouse } from '../test-support/pair-house.js';
 import { createMindShareRoutes, readShare, shareCard } from './mind-share-routes.js';
 
 const servers: HttpServer[] = [];
@@ -69,6 +70,7 @@ describe('mind share: a thread becomes a task', () => {
 
 describe('mind share: a card in the home chat', () => {
   it('posts a feeling as a quoted card with where it came from', async () => {
+    openPairHouse();
     const h = await start();
     const r = await h.post('/mind/share/chat', {
       kind: 'feeling', text: 'Proud of her.\nShe built it.', who: 'companion-b', emotion: 'proud', about: 'Owner', day: '24 Nov', brainId: 'feel-131',
@@ -96,7 +98,9 @@ describe('mind share: a card in the home chat', () => {
 
 describe('mind share: the card words', () => {
   it('names shared and unsigned things plainly', () => {
-    assert.equal(shareCard({ kind: 'journal', text: 'entry', who: 'shared' }), "From the brain · Companion A & Companion B's journal entry\n\n> entry");
+    openPairHouse([['teacup', 'Teacup'], ['lantern', 'Lantern']]);
+    assert.equal(shareCard({ kind: 'feeling', text: 'warm', who: 'lantern' }), "From the brain · Lantern's feeling\n\n> warm");
+    assert.equal(shareCard({ kind: 'journal', text: 'entry', who: 'shared' }), "From the brain · Teacup and Lantern's journal entry\n\n> entry");
     assert.equal(shareCard({ kind: 'note', text: 'n', about: 'Robin' }), 'From the brain · a note about Robin\n\n> n');
   });
 

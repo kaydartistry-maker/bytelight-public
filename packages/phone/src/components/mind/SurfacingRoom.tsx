@@ -1,14 +1,15 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import React, { useState } from 'react';
-import { brainPath, normFeelings, normSurface, shortDay, whoName, type FeelingRow, type SurfaceItem } from '../../lib/mind-console';
+import { brainPath, normFeelings, normSurface, shortDay, type FeelingRow, type SurfaceItem } from '../../lib/mind-console';
 import { ActionRow, Notice } from './actions';
 import { ShareToChatButton } from './SendToHouse';
 import { NoteActions } from './NoteActions';
-import { BackTo, Chip, Colors, Detail, Empty, ErrorNote, Label, Loading, RowCard, useBrain, useSelected } from './parts';
+import { BackTo, Chip, Colors, Detail, Empty, ErrorNote, Label, Loading, RowCard, useBrain, useWho, useSelected } from './parts';
 
 // What's surfacing: the notes the brain is holding up right now, and the
 // feelings most worth sitting with.
 export function SurfacingRoom({ colors }: { colors: Colors }) {
+  const { nameOf } = useWho();
   const surface = useBrain(brainPath(['surface'], { limit: 10 }), normSurface);
   const feelings = useBrain(brainPath(['feelings', 'surface'], { limit: 10 }), normFeelings);
   const [note, setNote] = useSelected<SurfaceItem>();
@@ -29,7 +30,7 @@ export function SurfacingRoom({ colors }: { colors: Colors }) {
   if (feeling) return (
     <div className="space-y-3">
       <BackTo colors={colors} onBack={() => setFeeling(null)}>What's surfacing</BackTo>
-      <Detail colors={colors} title={feeling.emotion || 'A feeling'} marks={<><Chip colors={colors}>{whoName(feeling.who)}</Chip>{feeling.intensity && <Chip colors={colors}>{feeling.intensity}</Chip>}{feeling.entity && <Chip colors={colors}>about {feeling.entity}</Chip>}</>} text={feeling.content}>
+      <Detail colors={colors} title={feeling.emotion || 'A feeling'} marks={<><Chip colors={colors}>{nameOf(feeling.who)}</Chip>{feeling.intensity && <Chip colors={colors}>{feeling.intensity}</Chip>}{feeling.entity && <Chip colors={colors}>about {feeling.entity}</Chip>}</>} text={feeling.content}>
         <ActionRow>
           <ShareToChatButton kind="feeling" colors={colors} item={{ id: feeling.id, content: feeling.content, who: feeling.who, emotion: feeling.emotion, about: feeling.entity, day: feeling.at }} />
         </ActionRow>
@@ -55,7 +56,7 @@ export function SurfacingRoom({ colors }: { colors: Colors }) {
       {feelings.state === 'ready' && (feelings.data.length === 0
         ? <Empty colors={colors}>No feelings are asking for attention.</Empty>
         : feelings.data.map((f) => (
-          <RowCard key={f.id} colors={colors} onClick={() => setFeeling(f)} title={f.emotion} marks={<Chip colors={colors}>{whoName(f.who)}</Chip>} side={shortDay(f.at)} text={f.content} />
+          <RowCard key={f.id} colors={colors} onClick={() => setFeeling(f)} title={f.emotion} marks={<Chip colors={colors}>{nameOf(f.who)}</Chip>} side={shortDay(f.at)} text={f.content} />
         )))}
     </div>
   );

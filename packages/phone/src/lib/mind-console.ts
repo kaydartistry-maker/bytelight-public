@@ -450,16 +450,21 @@ export function normThreads(raw: unknown): ThreadRow[] {
 
 // ─── Feelings ───────────────────────────────────────────────────────────
 
-export type Who = 'all' | 'companion-a' | 'companion-b' | 'shared';
-export const WHO_FILTERS: { id: Who; label: string }[] = [
-  { id: 'all', label: 'Everyone' },
-  { id: 'companion-a', label: 'Companion A' },
-  { id: 'companion-b', label: 'Companion B' },
-  { id: 'shared', label: 'Shared' },
-];
+/** 'all', 'shared', or a companion's slug. */
+export type Who = string;
+/** The companions as the house names them. */
+export type WhoRoster = ReadonlyArray<{ slug: string; display_name: string }>;
 
-export function whoName(who: string): string {
-  return WHO_FILTERS.find((w) => w.id === who)?.label ?? (who || 'Unsigned');
+export function whoFilters(companions: WhoRoster): { id: Who; label: string }[] {
+  return [
+    { id: 'all', label: 'Everyone' },
+    ...companions.map((c) => ({ id: c.slug, label: c.display_name })),
+    { id: 'shared', label: 'Shared' },
+  ];
+}
+
+export function whoName(who: string, companions: WhoRoster): string {
+  return whoFilters(companions).find((w) => w.id === who)?.label ?? (who || 'Unsigned');
 }
 
 export interface FeelingRow {
@@ -755,7 +760,10 @@ export function normSoul(raw: unknown): SoulPortrait[] {
     who: str(s?.who), active: soulVersion(s?.active), pending: soulVersion(s?.pending),
     history: list(s?.history).map(soulVersion).filter((v): v is SoulVersion => !!v),
   });
-  return r.who ? [one(r)] : ['companion-a', 'companion-b'].filter((w) => r[w]).map((w) => one(r[w]));
+  // One portrait, or one per companion keyed by slug.
+  if (r.who) return [one(r)];
+  return Object.keys(r).filter((w) => r[w] && typeof r[w] === 'object' && !Array.isArray(r[w]))
+    .map((w) => ({ ...one(r[w]), who: str(r[w].who) || w }));
 }
 
 // ─── Health's back rooms ────────────────────────────────────────────────

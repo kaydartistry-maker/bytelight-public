@@ -1,9 +1,9 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import React, { useState } from 'react';
-import { brainPath, editDreamBody, normDreams, shortDay, whoName, type DreamRow } from '../../lib/mind-console';
+import { brainPath, editDreamBody, normDreams, shortDay, type DreamRow } from '../../lib/mind-console';
 import { cn } from '../../lib/utils';
 import { ActionButton, ActionError, ActionRow, EditBox, Notice, useBrainAction } from './actions';
-import { BackTo, Chip, Colors, Detail, Empty, ErrorNote, Loading, RowCard, useBrain, useSelected } from './parts';
+import { BackTo, Chip, Colors, Detail, Empty, ErrorNote, Loading, RowCard, useBrain, useWho, useSelected } from './parts';
 
 // Dreams: what the brain made overnight. Dreams fade unless they are
 // recalled or anchored, so each one shows how vivid it is now.
@@ -42,9 +42,10 @@ export function vividLabel(d: DreamRow): string {
 }
 
 function DreamMarks({ d, colors }: { d: DreamRow; colors: Colors }) {
+  const { nameOf } = useWho();
   return <>
     {vividLabel(d) && <Chip colors={colors}>{vividLabel(d)}</Chip>}
-    {d.companion && <Chip colors={colors}>{whoName(d.companion)}</Chip>}
+    {d.companion && <Chip colors={colors}>{nameOf(d.companion)}</Chip>}
   </>;
 }
 

@@ -784,7 +784,7 @@ export class DiscordService {
         ? 'Replying to the last message in this batch.'
         : 'Answering the room after a beat: the message below opened it, and the transcript holds everything said since.',
       'Keep responses appropriate to the platform — not as terse as Telegram, but don\'t write essays.',
-      'IMPORTANT: Do NOT use --- (horizontal rules) between Companion A and Companion B sections — they render as literal dashes in Discord. Use a blank line instead.',
+      'IMPORTANT: Do NOT use --- (horizontal rules), between speakers or anywhere else — they render as literal dashes in Discord. Use a blank line instead.',
       ...NO_RECAP_LINES,
       ...speakerLines,
       ...(needsPublicSafety(batch.guildId, isOwner) ? [publicSafetyLine(ownerName)] : []),

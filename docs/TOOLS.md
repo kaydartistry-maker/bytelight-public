@@ -56,11 +56,11 @@ What shows under your name on the operator's Status widget and lock-screen card:
 
 ```bash
 sc status                                                   # Read everyone's, hers included
-sc status --line "keeping you company" --mood playful --as companion-a
-sc status --mood tender --as companion-a                          # Change just the mood
+sc status --line "keeping you company" --mood playful --as <slug>
+sc status --mood tender --as <slug>                          # Change just the mood
 ```
 
-Easiest: put `[companion-a status: keeping you company]` or `[companion-a mood: playful]` anywhere in a reply; it is taken out before she sees it. The same thing is the `set_status` tool on the chat belt. Lines cut off at 64 characters, moods at 40, and yours clears on its own after 6 hours unchanged.
+Easiest: put `[<slug> status: keeping you company]` or `[<slug> mood: playful]` anywhere in a reply; it is taken out before she sees it. The same thing is the `set_status` tool on the chat belt. Lines cut off at 64 characters, moods at 40, and yours clears on its own after 6 hours unchanged.
 
 ---
 
@@ -69,8 +69,8 @@ Easiest: put `[companion-a status: keeping you company]` or `[companion-a mood: 
 Put a song, album or playlist on for the operator, even when the ByteLight app is closed and Spotify isn't running.
 
 ```bash
-sc spotify drop spotify:track:5googFqOqpopYdcvV22T3t --as companion-a
-sc spotify drop spotify:playlist:2DzetX1lNIOp3thxhTXIRh --as companion-b
+sc spotify drop spotify:track:5googFqOqpopYdcvV22T3t --as <slug>
+sc spotify drop spotify:playlist:2DzetX1lNIOp3thxhTXIRh --as <slug>
 ```
 
 The house first plays it through the operator's Spotify the ordinary way. If Spotify has an active device, that's it: `{"ok":true,"path":"direct"}`. If there's no active device, the house sends the operator's Android app a data-only push; the app wakes Spotify on the phone (Spotify App Remote, or opening Spotify on the song if that can't connect) and reports back. The answer comes right away as `{"ok":true,"path":"needle","dropId":"..."}` — the song may take a few seconds to start, so don't claim it's already playing. `{"ok":false,"reason":"push"}` means no phone could be woken (no Android device registered for push, or FCM refused). The phone's report becomes one `[Needle] ...` line in the server log; nothing is posted to chat.
@@ -148,8 +148,8 @@ sc timer cancel TIMER_ID
 A promise you made her that has a when. It rides an impulse; when it comes due it comes back to you and you bring it up in your own voice. Her answer in that thread closes it; if she doesn't answer it's asked once more a day later, then it rests. Nothing comes due between 3 and 9 AM (house time).
 
 ```bash
-sc intention create "ask how the meeting went" --as companion-a --when-status-clears
-sc intention create "dentist at 2:30" --as companion-b --at 2026-10-27T13:30:00-04:00
+sc intention create "ask how the meeting went" --as <slug> --when-status-clears
+sc intention create "dentist at 2:30" --as <slug> --at 2026-10-27T13:30:00-04:00
 sc intention list
 sc intention cancel INTENTION_ID
 ```

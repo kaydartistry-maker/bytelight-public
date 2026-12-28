@@ -36,7 +36,9 @@ export function OnSetApp({ onClose, themeConfig, themeMode, openTakeId }: {
 }) {
   const colors = themeConfig[themeMode];
   const { companions } = useHouseRoster();
-  const names: [string, string] = [companions[0]?.display_name ?? 'Companion A', companions[1]?.display_name ?? 'Companion B'];
+  // A house of one plays both parts, as the server casts it (cold-open.ts onStage).
+  const lead = companions[0]?.display_name ?? 'your companion';
+  const names: [string, string] = [lead, companions[1]?.display_name ?? lead];
   const [hand, setHand] = useState<ColdOpenHand>(() => dealHand(null));
   const [take, setTake] = useState(1);
   const [rolling, setRolling] = useState(false);

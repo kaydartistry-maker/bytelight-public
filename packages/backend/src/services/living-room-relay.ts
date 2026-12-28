@@ -2,11 +2,12 @@
 import crypto from 'crypto';
 import type { ServerMessage, Message } from '@bytelight/shared';
 import { registry } from './registry.js';
-import { createMessage, getMessages } from './db.js';
+import { createMessage, getMessages, listCompanions } from './db.js';
 import { getSecret } from './secrets.js';
 import { getBytelightConfig } from '../config.js';
 import { priorVoicesBlock } from './room-turns.js';
 import { isLocalBrain } from './local-brain.js';
+import { joinNames, residents } from './residents.js';
 
 // Living Room remote dispatch (Slice 4C).
 //
@@ -26,13 +27,12 @@ const TURN_TIMEOUT_MS = 10 * 60 * 1000;
 
 interface RemoteBrainConfig {
   baseUrl: string;
-  displayName: string;
 }
 
 // Base URLs are overridable per-brain via the secrets store
 // (`living_room_<brain>_url`) without a code change.
 const REMOTE_BRAINS: Record<string, RemoteBrainConfig> = {
-'companion-c': { baseUrl: 'http://127.0.0.1:3003', displayName: 'Companion C' },
+'companion-c': { baseUrl: 'http://127.0.0.1:3003' },
 };
 
 export function isRemoteBrain(brain: string): boolean {
@@ -42,14 +42,17 @@ export function isRemoteBrain(brain: string): boolean {
   return brain in REMOTE_BRAINS;
 }
 
-/** The name a remote brain goes by in the room ("Companion C"). */
+/** The name a remote brain goes by in the room: its companion's, from the roster. */
 export function remoteDisplayName(brain: string): string {
-  return REMOTE_BRAINS[brain]?.displayName ?? brain.charAt(0).toUpperCase() + brain.slice(1);
+  let named: string | undefined;
+  try { named = listCompanions().find((c) => c.brain === brain)?.display_name; } catch { /* no roster yet */ }
+  return named || brain.split(/[-_]+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 }
 
 function buildHistory(threadId: string): Array<{ author: string; content: string }> {
   const cfg = getBytelightConfig();
   const userName = cfg.identity.user_name || 'the operator';
+  const local = joinNames(residents().map((r) => r.name)) || cfg.identity.companion_name;
   return getMessages({ threadId, limit: HISTORY_WINDOW })
     .filter(m => m.role !== 'system' && typeof m.content === 'string' && m.content.trim().length > 0)
     .map(m => ({
@@ -57,8 +60,8 @@ function buildHistory(threadId: string): Array<{ author: string; content: string
         m.role === 'user'
           ? userName
           : m.companion_id && REMOTE_BRAINS[m.companion_id]
-            ? REMOTE_BRAINS[m.companion_id].displayName
-            : 'Companion A & Companion B',
+            ? remoteDisplayName(m.companion_id)
+            : local,
       content: m.content,
     }));
 }

@@ -19,7 +19,8 @@ import {
   type RealtimeProsodySession,
   type RealtimeProsodySessionFactory,
 } from './hume-realtime-prosody.js';
-import { residents } from './residents.js';
+import { residents, residentIds } from './residents.js';
+import { companionVoiceId, voiceEnvName } from './companion-voice-id.js';
 
 const GROQ_WHISPER_URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
 const ELEVENLABS_BASE = 'https://api.elevenlabs.io/v1/text-to-speech';
@@ -113,8 +114,8 @@ export class VoiceService {
 
   constructor(options: { realtimeProsodyFactory?: RealtimeProsodySessionFactory } = {}) {
     this.realtimeProsodyFactory = options.realtimeProsodyFactory ?? createHumeRealtimeProsodySession;
-    // Load per-companion voice IDs from env (ELEVENLABS_VOICE_ID_COMPANION_A, ELEVENLABS_VOICE_ID_COMPANION_B, etc.)
-    // Load per-companion voice settings from env (ELEVENLABS_VOICE_SETTINGS_COMPANION_A='{"stability":0.7,...}')
+    // Load per-companion voice IDs from env (ELEVENLABS_VOICE_ID_<SLUG>)
+    // Load per-companion voice settings from env (ELEVENLABS_VOICE_SETTINGS_<SLUG>='{"stability":0.7,...}')
     for (const [key, value] of Object.entries(process.env)) {
       const idMatch = key.match(/^ELEVENLABS_VOICE_ID_(\w+)$/);
       if (idMatch && value) {
@@ -151,7 +152,7 @@ export class VoiceService {
   resolveVoiceId(voice?: string, voiceId?: string): string | undefined {
     if (voiceId) return voiceId;
     if (voice) {
-      const id = this.voiceIds[voice.toLowerCase()];
+      const id = companionVoiceId(voice) ?? this.voiceIds[voiceEnvName(voice).toLowerCase()];
       if (id) return id;
     }
     return this.elevenLabsVoiceId;
@@ -163,7 +164,8 @@ export class VoiceService {
 
   get canTTS(): boolean {
     return !!this.elevenLabsKey
-        && (!!this.elevenLabsVoiceId || Object.keys(this.voiceIds).length > 0);
+        && (!!this.elevenLabsVoiceId || Object.keys(this.voiceIds).length > 0
+          || residentIds().some((id) => !!companionVoiceId(id)));
   }
 
   get canAnalyzeProsody(): boolean {
@@ -548,8 +550,8 @@ export class VoiceService {
    * Generate TTS audio from text using ElevenLabs.
    * Returns raw MP3 Buffer (no side effects — caller decides what to do with it).
    *
-   * If `voice` is provided, the per-companion voice ID from env is used
-   * (e.g. ELEVENLABS_VOICE_ID_COMPANION_A). Falls back to the default voice when
+   * If `voice` is provided, the companion's own voice ID is used (the one on
+   * their card, or ELEVENLABS_VOICE_ID_<SLUG>). Falls back to the default voice when
    * unresolved. `voiceIdOverride` wins outright when supplied.
    *
    * Text over the ElevenLabs 5000-char cap is split into ≤4500-char chunks
@@ -568,7 +570,7 @@ export class VoiceService {
       if (perCompanion.length > 0 && voice) {
         throw new Error(
           `ElevenLabs not configured — no voice ID for companion "${voice}". ` +
-          `Set ELEVENLABS_VOICE_ID_${voice.toUpperCase()} or pass an explicit voiceId. ` +
+          `Add one on their card in the app, or set ELEVENLABS_VOICE_ID_${voiceEnvName(voice)}. ` +
           `Configured companions: ${perCompanion.join(', ')}.`
         );
       }
@@ -578,7 +580,7 @@ export class VoiceService {
       );
     }
 
-    const voiceKey = voice?.toLowerCase();
+    const voiceKey = voice && voiceEnvName(voice).toLowerCase();
     const voice_settings = (voiceKey && this.voiceSettings[voiceKey])
       || { stability: 0.5, similarity_boost: 0.75 };
 

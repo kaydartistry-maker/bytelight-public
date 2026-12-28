@@ -7,7 +7,7 @@
  * the one the chat voice uses), with no sign-in of its own. Leaves voice.ts and
  * the chat voices alone.
  *
- * Voices are the chat's own: ELEVENLABS_VOICE_ID_<NAME> for each companion
+ * Voices are the chat's own: the ID on each companion's card, or ELEVENLABS_VOICE_ID_<NAME>
  * (and any other ELEVENLABS_VOICE_ID_<NAME>), read here directly so there is never a quiet
  * fall back to the default voice. A voice with no ID says "Set up voice".
  *
@@ -16,6 +16,7 @@
  * estimate, labeled as one.
  */
 
+import { companionVoiceId, voiceEnvName } from './companion-voice-id.js';
 import { promises as fs } from 'fs';
 import { basename, extname, join } from 'path';
 import { getSecret } from './secrets.js';
@@ -136,10 +137,11 @@ export function listStudioVoices(): StudioVoice[] {
     if (m && v && v.trim()) named.set(m[1].toLowerCase(), v.trim());
   }
   const title = (id: string) => id.charAt(0).toUpperCase() + id.slice(1);
-  const roster = [...new Set(deps.companions())].filter((id) => /^\w+$/.test(id));
-  const voices: StudioVoice[] = roster.map((id) => ({ id, name: title(id), ready: named.has(id) }));
+  const roster = [...new Set(deps.companions())].filter((id) => /^[\w-]+$/.test(id));
+  const voices: StudioVoice[] = roster.map((id) => ({ id, name: title(id), ready: !!companionVoiceId(id, env) }));
+  const taken = new Set(roster.map((id) => voiceEnvName(id).toLowerCase()));
   for (const id of [...named.keys()].sort()) {
-    if (!roster.includes(id)) voices.push({ id, name: title(id), ready: true });
+    if (!taken.has(id)) voices.push({ id, name: title(id), ready: true });
   }
   return voices;
 }
@@ -156,7 +158,7 @@ export function chatVoiceId(name: string | undefined): string {
     if (!/^[A-Za-z0-9]{8,64}$/.test(id)) throw new ImageGenError('That Studio voice is not one the house knows. Pick it again.');
     return id;
   }
-  const id = deps.env()[`ELEVENLABS_VOICE_ID_${name.toUpperCase()}`]?.trim();
+  const id = companionVoiceId(name, deps.env());
   if (!id) throw new ImageGenError(`${name.charAt(0).toUpperCase()}${name.slice(1)}'s voice is not set up yet.`);
   return id;
 }

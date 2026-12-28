@@ -12,6 +12,7 @@
  * mechanism agent.ts uses). All HTTP is mocked — no live endpoints hit.
  */
 
+import { openPairHouse } from '../test-support/pair-house.js';
 import { describe, it, before, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -471,6 +472,7 @@ describe('schedule, timers, stars, impulses, watchers, Telegram and backfill', (
   });
 
   it('telegram_send covers text, voice, gif, link photo, link document and react', async () => {
+    openPairHouse();
     await executeBeltTool('telegram_send', { type: 'text', text: 'hi' });
     await executeBeltTool('telegram_send', { type: 'voice', text: '[whispers] hi', voice: 'companion-b' });
     await executeBeltTool('telegram_send', { type: 'gif', query: 'happy dance', caption: 'you' });

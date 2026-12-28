@@ -11,7 +11,8 @@ import {
   PROPOSAL_CAP, ROOMS, brainGet, brainPath, countLabel, countTensions, normSurface, normWeather,
   roomById, type RoomId, type Weather,
 } from '../lib/mind-console';
-import { cardClass, Colors, Empty, fetchFn, Label } from './mind/parts';
+import { cardClass, Colors, Empty, fetchFn, Label, MindRoster } from './mind/parts';
+import { useHouseRoster } from '../lib/house';
 import { HealthRoom } from './mind/HealthRoom';
 import { EntitiesRoom } from './mind/EntitiesRoom';
 import { RecentRoom } from './mind/RecentRoom';
@@ -56,6 +57,7 @@ const EMPTY_FRONT: Front = { weather: null, weatherError: null, surfacing: null,
 
 export function MindApp({ themeConfig, themeMode }: MindAppProps) {
   const colors = themeConfig[themeMode];
+  const { companions } = useHouseRoster();
   const [room, setRoom] = useState<RoomId | null>(null);
   const [front, setFront] = useState<Front>(EMPTY_FRONT);
   const [loadingFront, setLoadingFront] = useState(true);
@@ -106,7 +108,9 @@ export function MindApp({ themeConfig, themeMode }: MindAppProps) {
             <RefreshCw size={14} />
           </button>
         </div>
-        <RoomView key={`${room}-${visit}`} room={room} colors={colors} />
+        <MindRoster.Provider value={companions}>
+          <RoomView key={`${room}-${visit}`} room={room} colors={colors} />
+        </MindRoster.Provider>
       </div>
     );
   }

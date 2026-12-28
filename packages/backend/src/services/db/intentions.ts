@@ -22,6 +22,7 @@ import crypto from 'crypto';
 import { getDb } from './init.js';
 import { getConfig, setConfig } from './config.js';
 import { listCompanions } from './rooms.js';
+import { exampleSlugs } from '../residents.js';
 import { cancelTrigger, createTrigger, rearmTrigger, updateTriggerConditions, type TriggerCondition } from './triggers.js';
 
 /** Open: pending, asked, nudged. Closed: answered (they replied after it was
@@ -239,7 +240,7 @@ export function createIntention(
 ): { intention: Intention; existing: boolean } {
   const companion = typeof input.companion === 'string' ? input.companion.trim().toLowerCase() : '';
   if (!companion || !listCompanions().some((c) => c.id === companion)) {
-    throw new IntentionError(companion ? `No companion called ${companion} lives here.` : 'companion is required: your slug, like companion-a or companion-b.');
+    throw new IntentionError(companion ? `No companion called ${companion} lives here.` : `companion is required: your slug, like ${exampleSlugs()}.`);
   }
   const text = cleanText(input.text);
   const kind: IntentionKind = input.kind === 'loose_end' ? 'loose_end' : 'promise';

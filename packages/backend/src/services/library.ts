@@ -5,6 +5,7 @@
 // its bookmarks need no schema: shelf.json holds the list and each reader's
 // place, books/<id>.json holds the text.
 
+import { exampleSlugs } from './residents.js';
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, rmSync, readdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { getBytelightConfig } from '../config.js';
@@ -989,7 +990,7 @@ export function addNote(
   const author = input.author.trim().toLowerCase();
   if (quote.length < 3) throw new LibraryError('Quote at least a few words from the page.');
   if (!note) throw new LibraryError('The note is empty.');
-  if (!/^[a-z0-9_-]{1,32}$/.test(author)) throw new LibraryError('Sign the note with your slug (e.g. companion-a, companion-b).');
+  if (!/^[a-z0-9_-]{1,32}$/.test(author)) throw new LibraryError(`Sign the note with your slug (${exampleSlugs()}).`);
   const reach = readAlong(input.bookId, input.chapter, root);
   const paragraph = reach.paragraphs.findIndex((p) => squash(p).includes(quote));
   if (paragraph === -1) throw new LibraryError('Those words are not on a page you can read in that chapter — quote them exactly.');

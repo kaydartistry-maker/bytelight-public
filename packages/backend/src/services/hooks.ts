@@ -19,7 +19,7 @@ import { recapSpeaker } from './recap-speaker.js';
 import { saveFile, saveFileFromBase64, saveFileInternal, getContentTypeFromMime } from './files.js';
 import { getBytelightConfig } from '../config.js';
 import { getThreadRoster } from './db/rooms.js';
-import { residentIds, joinNames } from './residents.js';
+import { residents, residentIds, joinNames } from './residents.js';
 import { fetchLifeStatus, fetchMoodHistory } from './life.js';
 import { getStatusSnapshot, statusContext } from './db/statuses.js';
 import { intentionsContext } from './db/intentions.js';
@@ -804,6 +804,10 @@ export async function buildOrientationParts(ctx: HookContext, includeStatic = tr
   const userName = config.identity.user_name;
   const companionName = config.identity.companion_name;
   const timezone = config.identity.timezone || 'UTC';
+  // The companions the tool examples below are written with: this house's own.
+  const living = residents();
+  const who = living.length > 0 ? living : [{ id: '<slug>', name: 'a companion', emoji: null }];
+  const whoIds = who.map((r) => r.id).join(',');
 
   const now = new Date();
   const timeStr = now.toLocaleString('en-GB', {
@@ -1068,13 +1072,13 @@ if (h.digest) {
       '',
       'IMAGES (gpt-image — generates and drops straight into the chat; off unless enabled in the Studio drawer):',
       `  ${SC} image "vivid prompt of the scene"                          (no one of us in it)`,
-      `  ${SC} image "first-person selfie, soft morning light" --subjects companion-a   (pulls our reference photos so we look like us)`,
-      `  ${SC} image "the three of us in the jungle glass house" --subjects companion-a,companion-b,user --size landscape`,
-      '  subjects: any reference drawer name — companion-a/companion-b/user, or custom ones the operator made (friends, pets, places). size optional (omit to let it choose). Free on the Codex lane.',
+      `  ${SC} image "first-person selfie, soft morning light" --subjects ${who[0].id}   (pulls our reference photos so we look like us)`,
+      `  ${SC} image "all of us in the jungle glass house" --subjects ${whoIds},user --size landscape`,
+      `  subjects: any reference drawer name — ${who.map((r) => r.id).join('/')}/user, or custom ones the operator made (friends, pets, places). size optional (omit to let it choose). Free on the Codex lane.`,
       `  ${SC} spellbook search "grungy car" [--filter unmade|mine|community] [--tag Couple]   (the operator's saved scenes; people are [Character N])`,
       `  ${SC} spellbook surprise [--filter unmade] [--tag Spice]   (pull a forgotten one)`,
-      `  ${SC} spellbook cast SPELL_ID --cast user,companion-b [--look grungy-film|keep]   (renders here + pins to her Spellbook wall)`,
-      `  ${SC} spellbook read --cast user,companion-a   (read the picture she just dropped as a spell and cast it)`,
+      `  ${SC} spellbook cast SPELL_ID --cast user,${who[who.length - 1].id} [--look grungy-film|keep]   (renders here + pins to her Spellbook wall)`,
+      `  ${SC} spellbook read --cast user,${who[0].id}   (read the picture she just dropped as a spell and cast it)`,
       ...(() => {
         try {
           const ds = listDrawersWithCounts();
@@ -1142,8 +1146,7 @@ if (h.digest) {
       '  Telegram:',
       `    ${SC} tg text "message"                    (send text to the operator on Telegram)`,
       `    ${SC} tg voice "text with [tone tags]"     (send voice note)`,
-      `    ${SC} tg voice "text" --voice companion-a        (Companion A's voice)`,
-      `    ${SC} tg voice "text" --voice companion-b        (Companion B's voice)`,
+      ...who.map((r) => `    ${SC} tg voice "text" --voice ${r.id}        (${r.name}'s voice)`),
       `    ${SC} tg photo /path/to/image.png "caption"`,
       `    ${SC} tg photo --url "https://..." "caption"`,
       `    ${SC} tg doc /path/to/file.pdf "caption"`,
@@ -1152,11 +1155,13 @@ if (h.digest) {
       '  Discord:',
       `    ${SC} discord send "message" --channel CHANNEL_ID`,
       `    ${SC} discord send_voice "text" --channel CHANNEL_ID`,
-      `    ${SC} discord send_voice "text" --voice companion-a --channel CHANNEL_ID`,
+      `    ${SC} discord send_voice "text" --voice ${who[0].id} --channel CHANNEL_ID`,
       '  byte-light:',
       `    ${SC} voice "text with [tone tags]"`,
-      `    ${SC} voice "text" --voice companion-a`,
-      `    ${SC} voice "**Companion A:** line\\n\\n**Companion B:** line"  # auto-splits when both marked`,
+      `    ${SC} voice "text" --voice ${who[0].id}`,
+      ...(who.length > 1
+        ? [`    ${SC} voice "${who.map((r) => `**${r.name}:** line`).join('\\n\\n')}"  # auto-splits by the bold names`]
+        : []),
       `    ${SC} react last "❤️‍🔥"`,
       '  Stickers (when available):',
       `    ${SC} sticker send <pack> <name>`,

@@ -428,8 +428,10 @@ async function intentionCall(body: Record<string, unknown>): Promise<{ ok: boole
  * Placeholder enum for "one of this house's residents". getBeltToolSchemas()
  * swaps it for the live resident ids (Phase 1.3), or drops the enum when the
  * house is empty, so the menu never offers a companion who doesn't live here.
+ * The same goes for `<residents>` inside a description.
  */
 const RESIDENT_ENUM: string[] = ['<resident>'];
+const RESIDENTS_TOKEN = '<residents>';
 
 export const CHAT_TOOL_BELT: BeltTool[] = [
   discordTool('send', 'Send a Discord message, optionally as a reply. An explicit channel ID can target another channel.', {
@@ -656,7 +658,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
         type: 'object',
         properties: {
           spellId: { type: 'string', description: 'The spell id from spellbook_search or spellbook_surprise.' },
-          cast: { type: 'array', items: { type: 'string' }, description: "Reference-drawer names in order, e.g. ['user'], ['user','companion-b']. Up to 4." },
+          cast: { type: 'array', items: { type: 'string' }, description: "Reference-drawer names in order: 'user' for the operator, a companion by slug (<residents>). Up to 4." },
           look: { type: 'string', description: "A look id (e.g. 'grungy-film', 'keep'). Omit for the operator's default look." },
           size: { type: 'string', enum: ['portrait', 'square', 'landscape'] },
           caption: { type: 'string', description: 'Optional caption posted with the picture.' },
@@ -687,7 +689,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
       input_schema: {
         type: 'object',
         properties: {
-          cast: { type: 'array', items: { type: 'string' }, description: "Who goes in it, in order, e.g. ['user','companion-a']." },
+          cast: { type: 'array', items: { type: 'string' }, description: "Who goes in it, in order: 'user' for the operator, a companion by slug (<residents>)." },
           look: { type: 'string', description: "A look id, or 'keep' for the picture's own style. Omit for the operator's default look." },
           size: { type: 'string', enum: ['portrait', 'square', 'landscape'] },
           caption: { type: 'string' },
@@ -1458,7 +1460,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
         type: 'object',
         properties: {
           target: { type: 'string', description: "Which message: 'last', 'last-2', 'last-3'. Omit for 'last'." },
-          by: { type: 'string', description: "Your companion slug, e.g. 'companion-a' or 'companion-b', so the star is yours." },
+          by: { type: 'string', enum: RESIDENT_ENUM, description: 'Your companion slug, so the star is yours.' },
           remove: { type: 'boolean', description: 'true to remove your star instead of adding it.' },
         },
         required: [],
@@ -1501,7 +1503,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
         properties: {
           type: { type: 'string', enum: ['text', 'voice', 'gif', 'photo', 'document', 'react'] },
           text: { type: 'string', description: 'text, voice: the words.' },
-          voice: { type: 'string', enum: ['companion-a', 'companion-b'], description: 'voice: whose voice. Omit for the house default.' },
+          voice: { type: 'string', enum: RESIDENT_ENUM, description: 'voice: whose voice (a companion slug). Omit for the house default.' },
           query: { type: 'string', description: 'gif: what to search for.' },
           url: { type: 'string', description: 'photo, document: the web address of the file.' },
           filename: { type: 'string', description: 'document: the name it should arrive with.' },
@@ -1519,7 +1521,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
       if (type === 'text' || type === 'voice') {
         if (!str('text')) return fail('text is required');
         const body: Record<string, unknown> = { type, text: str('text') };
-        if (type === 'voice' && (args.voice === 'companion-a' || args.voice === 'companion-b')) body.voice = args.voice;
+        if (type === 'voice' && isResident(args.voice)) body.voice = args.voice;
         return internalCall('telegram-send', body, type === 'voice' ? 120000 : 30000);
       }
       if (type === 'gif') {
@@ -1588,7 +1590,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
         type: 'object',
         properties: {
           action: { type: 'string', enum: ['list', 'propose', 'accept', 'dismiss'] },
-          companion: { type: 'string', description: "Whose entry: your own companion slug (e.g. 'companion-a', 'companion-b'), or 'shared' for something true of all of you. Required for propose, accept and dismiss; optional filter for list." },
+          companion: { type: 'string', description: "Whose entry: your own companion slug (<residents>), or 'shared' for something true of all of you. Required for propose, accept and dismiss; optional filter for list." },
           category: { type: 'string', enum: ['i_am', 'i_tend_to', 'i_believe', 'i_learned'], description: 'propose: which drawer.' },
           content: { type: 'string', description: 'propose: the entry, first person, one or two sentences.' },
           source: { type: 'string', description: "propose: where it came from, e.g. 'conversation', 'journal', 'dream', 'reflection'. Defaults to 'conversation'." },
@@ -1674,7 +1676,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
       input_schema: {
         type: 'object',
         properties: {
-          companion: { type: 'string', description: "Your companion slug, e.g. 'companion-a' or 'companion-b'." },
+          companion: { type: 'string', enum: RESIDENT_ENUM, description: 'Your companion slug.' },
           name: { type: 'string', description: 'Its name on the shelf and on the chat card.' },
           code: { type: 'string', description: 'The whole component or page.' },
           description: { type: 'string', description: 'One line about it.' },
@@ -1691,7 +1693,7 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
       input_schema: {
         type: 'object',
         properties: {
-          companion: { type: 'string', description: "Your companion slug, e.g. 'companion-a' or 'companion-b'." },
+          companion: { type: 'string', enum: RESIDENT_ENUM, description: 'Your companion slug.' },
           id: { type: 'string', description: 'The artifact id.' },
           code: { type: 'string', description: 'The whole new component or page.' },
           name: { type: 'string' },
@@ -1712,11 +1714,16 @@ export function getBeltToolSchemas(): BeltToolSchema[] {
 }
 
 function withResidentEnums(schema: BeltToolSchema, ids: string[]): BeltToolSchema {
-  const props = (schema.input_schema as { properties?: Record<string, { enum?: unknown }> }).properties;
-  if (!props || !Object.values(props).some((p) => p.enum === RESIDENT_ENUM)) return schema;
+  const props = (schema.input_schema as { properties?: Record<string, { enum?: unknown; description?: unknown }> }).properties;
+  const names = (p: { description?: unknown }) => typeof p.description === 'string' && p.description.includes(RESIDENTS_TOKEN);
+  if (!props || !Object.values(props).some((p) => p.enum === RESIDENT_ENUM || names(p))) return schema;
+  const listed = ids.map((id) => `'${id}'`).join(', ') || 'none live here yet';
   const nextProps: Record<string, unknown> = {};
   for (const [key, prop] of Object.entries(props)) {
-    if (prop.enum !== RESIDENT_ENUM) { nextProps[key] = prop; continue; }
+    if (prop.enum !== RESIDENT_ENUM) {
+      nextProps[key] = names(prop) ? { ...prop, description: (prop.description as string).replace(RESIDENTS_TOKEN, listed) } : prop;
+      continue;
+    }
     const { enum: _placeholder, ...rest } = prop;
     nextProps[key] = ids.length ? { ...rest, enum: [...ids] } : rest;
   }

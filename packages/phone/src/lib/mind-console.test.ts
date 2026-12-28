@@ -10,8 +10,7 @@ import {
   normSearch, normSoul, normStats, normTensions, normThreads, resultText, sectionName, whoQuery,
   ROOMS, brainPath, brainRequest, countLabel, countTensions, healthText, normEntities,
   normEntityDetail, normHealthScores, normRecent, normSurface, normWeather, parseSurface, plainError,
-  type FetchFn,
-} from './mind-console';
+  type FetchFn, whoFilters, whoName, } from './mind-console';
 
 // A pretend house: remembers what was asked and answers with what it's given.
 function fakeFetch(status: number, body: string) {
@@ -277,4 +276,13 @@ test('house sends: a task from a thread, a card from a feeling', async () => {
   assert.equal(r.data.threadName, 'The boys');
   const no = await housePost(fakeFetch(400, '{"error":"text is required"}').fn, 'task', {});
   assert.deepEqual(no, { ok: false, status: 400, error: 'The house said: text is required.' });
+});
+
+test("the tabs and names are the house's own companions, however many", () => {
+  const house = [{ slug: 'teacup', display_name: 'Teacup' }, { slug: 'paper-boat', display_name: 'Paper Boat' }];
+  assert.deepEqual(whoFilters(house).map((f) => f.label), ['Everyone', 'Teacup', 'Paper Boat', 'Shared']);
+  assert.deepEqual(whoFilters(house.slice(0, 1)).map((f) => f.id), ['all', 'teacup', 'shared']);
+  assert.equal(whoName('paper-boat', house), 'Paper Boat');
+  assert.equal(whoName('', house), 'Unsigned');
+  assert.deepEqual(normSoul({ teacup: { active: null }, 'paper-boat': { active: null } }).map((p) => p.who), ['teacup', 'paper-boat']);
 });
