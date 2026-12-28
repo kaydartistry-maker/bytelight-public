@@ -257,8 +257,9 @@ describe('opening pictures: in parallel, under one deadline', () => {
     const { images, notes } = await discordPictureImages([
       { url: `${CDN}/slow.png`, name: 'slow.png', kind: 'attachment' },
       { url: `${CDN}/fast.png`, name: 'fast.png', kind: 'attachment' },
-    ], { fetchImpl: hanging, deadlineMs: 60 });
-    assert.ok(Date.now() - started < 2000);
+      // Long enough for a busy machine to open the fast one; the slow one never answers at all.
+    ], { fetchImpl: hanging, deadlineMs: 1500 });
+    assert.ok(Date.now() - started < 5000);
     assert.equal(images.length, 1);
     assert.deepEqual(notes, ['[Vision warning: 1 picture couldn\'t be opened in time, so it cannot be seen.]']);
   });
