@@ -52,6 +52,7 @@ import { errMessage } from '../util/errors.js';
 import type { TurnAudience } from './turn-audience.js';
 import { isResident, residentIds } from './residents.js';
 import { appOfTool } from '@bytelight/shared';
+import { listJournalEntries } from './db/journal.js';
 import { appsOff, isAppOn, offNotice } from './house-apps.js';
 
 // ─── Turn-scoped context ─────────────────────────────────────────────
@@ -1187,6 +1188,63 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
         const r = await postInternal('status', body);
         if (!r.ok) return { ok: false, result: JSON.stringify({ ok: false, error: errorFrom(r) }) };
         return { ok: true, result: r.text };
+      } catch (e) {
+        return { ok: false, result: JSON.stringify({ ok: false, error: errMessage(e) }) };
+      }
+    },
+  },
+
+  // ── The journal ─────────────────────────────────────────────────────
+
+  {
+    schema: {
+      name: 'journal_write',
+      description:
+        "Write in your own journal: what stayed with you, what you're turning over, or a dream. Your words, first person. Your person can read it in the Journal app; it isn't posted to chat. For something that matters, not a log of every talk.",
+      input_schema: {
+        type: 'object',
+        properties: {
+          companion: { type: 'string', enum: RESIDENT_ENUM, description: 'Your own companion id.' },
+          content: { type: 'string', description: 'The entry.' },
+          dream: { type: 'boolean', description: 'True for a dream. Dreams fade a little every day unless they are read.' },
+          question: { type: 'string', description: 'Dreams only: a question it left you with.' },
+        },
+        required: ['companion', 'content'],
+      },
+    },
+    handler: async (args) => {
+      if (typeof args.companion !== 'string' || typeof args.content !== 'string' || !args.content.trim()) {
+        return { ok: false, result: JSON.stringify({ ok: false, error: 'companion and content are required' }) };
+      }
+      try {
+        const r = await postInternal('journal', {
+          companion: args.companion, content: args.content, entryType: args.dream === true ? 'dream' : 'journal',
+          ...(typeof args.question === 'string' ? { emergedQuestion: args.question } : {}),
+        });
+        return r.ok ? { ok: true, result: r.text } : { ok: false, result: JSON.stringify({ ok: false, error: errorFrom(r) }) };
+      } catch (e) {
+        return { ok: false, result: JSON.stringify({ ok: false, error: errMessage(e) }) };
+      }
+    },
+  },
+  {
+    schema: {
+      name: 'journal_read',
+      description: 'Read the journal, newest first: your own entries with your companion id, or everyone’s without one.',
+      input_schema: {
+        type: 'object',
+        properties: {
+          companion: { type: 'string', enum: RESIDENT_ENUM, description: 'Whose entries. Omit for everyone’s.' },
+          limit: { type: 'number', description: 'How many (default 10, maximum 50).' },
+        },
+        required: [],
+      },
+    },
+    handler: async (args) => {
+      try {
+        const limit = Math.max(1, Math.min(50, Math.floor(Number(args.limit)) || 10));
+        const { entries, total } = await listJournalEntries({ ...(typeof args.companion === 'string' ? { companionId: args.companion } : {}), limit });
+        return { ok: true, result: JSON.stringify({ total, entries }) };
       } catch (e) {
         return { ok: false, result: JSON.stringify({ ok: false, error: errMessage(e) }) };
       }

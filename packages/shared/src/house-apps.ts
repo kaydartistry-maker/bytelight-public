@@ -112,7 +112,17 @@ export const HOUSE_APPS: readonly HouseAppPage[] = [
   { id: 'theater', name: 'Theater', doors: ['theater'], skills: ['theater'] },
   { id: 'treehouse', name: 'Treehouse', doors: ['treehouse', 'treehouse-post'] },
   { id: 'commandcenter', name: 'Command Center' },
-  { id: 'journal', name: 'Journal', doors: ['journal'] },
+  {
+    id: 'journal', name: 'Journal',
+    theirs: [
+      'JOURNAL (yours: what stayed with you, in your own words; your person can read it):',
+      '  {sc} journal write "<entry>" --as <your slug>',
+      '  {sc} journal dream "<dream>" --as <your slug> [--question "<what it left you asking>"]',
+      '  {sc} journal read [--as <your slug>] [--limit N]     (newest first)',
+      '  Dreams fade a little every day and come back some when they are read.',
+    ],
+    tools: ['journal_'], doors: ['journal'],
+  },
   { id: 'letters', name: 'Letters', doors: ['letters'] },
   { id: 'fieldnotes', name: 'Field Notes', doors: ['field-notes'] },
   { id: 'inbox', name: 'Inbox' },

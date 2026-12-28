@@ -83,13 +83,13 @@ test('network failures become a plain-English 502', async () => {
   } finally { failRemote = false; }
 });
 
-test('a house with no brain connected says so instead of answering empty', async () => {
+test('a house with no brain connected has a journal of its own, and says where it lives', async () => {
   const url = process.env.MIND_API_URL;
   process.env.MIND_API_URL = '';
   try {
     const list = await callRoute('GET', '/');
-    assert.equal(list.statusCode, 503);
-    assert.equal((list.jsonBody as { code?: string }).code, 'brain_not_connected');
+    assert.equal(list.statusCode, 200);
+    assert.deepEqual(list.jsonBody, { total: 0, entries: [], brain: false });
   } finally {
     process.env.MIND_API_URL = url;
   }

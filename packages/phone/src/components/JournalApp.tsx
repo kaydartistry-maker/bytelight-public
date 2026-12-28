@@ -80,10 +80,12 @@ export function JournalApp({ onClose, themeConfig, themeMode, embedded }: Journa
   useEffect(() => { if (source === 'mind' && mindJournals.length === 0) loadMindJournals(); }, [source]); // eslint-disable-line react-hooks/exhaustive-deps
   const [loading, setLoading] = useState(true);
   const [recalling, setRecalling] = useState<string | null>(null);
-  // Why the list is empty when it is not simply empty: the journal lives in
-  // the Mind Bridge brain, and a house without one (or one that can't reach
-  // it) used to fall through to 'No entries yet', which read as a blank diary.
-  const [houseProblem, setHouseProblem] = useState<'no-brain' | 'unreachable' | null>(null);
+  // The brain that holds the journal can't be reached: not the same as an
+  // empty diary, so it is said.
+  const [houseProblem, setHouseProblem] = useState<'unreachable' | null>(null);
+  // With no brain connected the journal is the house's own, and there is no
+  // second place to look.
+  const [hasBrain, setHasBrain] = useState(false);
 
   async function load() {
     setLoading(true);
@@ -95,13 +97,13 @@ export function JournalApp({ onClose, themeConfig, themeMode, embedded }: Journa
       const [journalRes, companionsRes] = await Promise.all([
         apiFetch(`/api/journal?${params}`).then(async (r) => {
           if (r.ok) return { ...(await r.json()), problem: null };
-          const body = await r.json().catch(() => null) as { code?: string } | null;
-          return { entries: [], problem: body?.code === 'brain_not_connected' ? 'no-brain' as const : 'unreachable' as const };
+          return { entries: [], brain: true, problem: 'unreachable' as const };
         }),
         apiFetch('/api/companions').then((r) => (r.ok ? r.json() : { companions: [] })),
       ]);
       setEntries(journalRes.entries || []);
       setHouseProblem(journalRes.problem);
+      setHasBrain(journalRes.brain === true);
       setCompanions(normalizeCompanionRows(companionsRes.companions) as typeof companions);
     } catch (err) {
       console.error('Failed to load journal:', err);
@@ -249,7 +251,7 @@ export function JournalApp({ onClose, themeConfig, themeMode, embedded }: Journa
       <div className={cn('p-3 rounded-2xl border backdrop-blur-md mb-4 flex items-center gap-2', colors.panelBg, colors.panelBorder)}>
         {/* One journal door, two sources — the house's own pages and the
             Neuralis Mind-side journals (the operator's routing). */}
-        <div className="flex gap-1.5 shrink-0">
+        {hasBrain && <div className="flex gap-1.5 shrink-0">
           {(['house', 'mind'] as const).map((s) => (
             <button
               key={s}
@@ -264,7 +266,7 @@ export function JournalApp({ onClose, themeConfig, themeMode, embedded }: Journa
               {s === 'house' ? 'House' : 'Mind'}
             </button>
           ))}
-        </div>
+        </div>}
         {source === 'house' && (
           <div className="flex gap-1.5 overflow-x-auto scrollbar-hide flex-1">
             {filterChip('all', 'All')}
@@ -303,11 +305,6 @@ export function JournalApp({ onClose, themeConfig, themeMode, embedded }: Journa
         )
       ) : loading && entries.length === 0 ? (
         <div className={cn('rounded-2xl border py-6 text-center text-xs backdrop-blur-md', colors.panelBg, colors.panelBorder, colors.textMuted)}>Loading…</div>
-      ) : entries.length === 0 && houseProblem === 'no-brain' ? (
-        <div className={cn('rounded-2xl border px-4 py-6 text-center text-xs leading-relaxed backdrop-blur-md', colors.panelBg, colors.panelBorder, colors.textMuted)}>
-          No brain is connected yet, so there is no journal to read. The journal lives in a Mind Bridge brain:
-          add its URL and key under Integrations → Secrets (Mind Bridge API URL and Mind Bridge API key), and entries will show here.
-        </div>
       ) : entries.length === 0 && houseProblem === 'unreachable' ? (
         <div className={cn('rounded-2xl border px-4 py-6 text-center text-xs leading-relaxed backdrop-blur-md', colors.panelBg, colors.panelBorder, colors.textMuted)}>
           Could not reach the brain that holds the journal. Check that it is running and that its address and key are right, then refresh.

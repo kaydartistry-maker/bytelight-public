@@ -757,6 +757,23 @@ switch (cmd) {
     break;
   }
 
+  case 'journal': {
+    // Your own journal. In the house, or in the brain when one is connected.
+    const sub = args[0];
+    const usage = 'Usage: sc journal write "<entry>" --as <slug> | sc journal dream "<dream>" --as <slug> [--question "..."] | sc journal read [--as <slug>] [--limit N]';
+    const as = flagValue(args, '--as');
+    if (sub === 'read') {
+      const q = new URLSearchParams({ limit: flagValue(args, '--limit') ?? '10', ...(as ? { companion: as } : {}) });
+      await get(`journal?${q}`);
+    } else if ((sub === 'write' || sub === 'dream') && args[1] && !args[1].startsWith('--') && as) {
+      const question = flagValue(args, '--question');
+      await post('journal', { companion: as, content: args[1], entryType: sub === 'dream' ? 'dream' : 'journal', ...(question ? { emergedQuestion: question } : {}) });
+    } else {
+      console.log(usage);
+    }
+    break;
+  }
+
   case 'status': {
     // What shows under your name on her Status widget. No flags = read
     // everyone's (hers included). An empty value clears that one.
@@ -834,7 +851,7 @@ switch (cmd) {
 
   default:
     console.log('sc — bytelight internal API CLI');
-    console.log('Commands: share, canvas, voice, discord, image, spellbook, schedule, timer, react, star, impulse, watch, tg, search, backfill, memory, library, battleship, places, spotify, status, intention, note, artifact');
+    console.log('Commands: share, canvas, voice, discord, image, spellbook, schedule, timer, react, star, impulse, watch, tg, search, backfill, memory, library, battleship, places, spotify, status, intention, note, journal, artifact');
     break;
 }
 

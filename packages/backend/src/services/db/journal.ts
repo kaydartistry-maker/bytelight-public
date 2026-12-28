@@ -1,9 +1,16 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
-// Companion journal — a unified client for the Mind API's journals and dreams.
+// Companion journal. With a brain connected, entries live in the brain (the
+// Mind API's journals and dreams); with none, in the house (house-journal.ts).
+// Ids say which: j:/d: are the brain's, h: the house's. Entries written before
+// a brain was connected stay where they are and are listed with the rest.
 
 import { memoryReceipt } from '../memory-ledger.js';
 import { mindUrl, mindKey } from '../mind-secrets.js';
 import { errMessage } from '../../util/errors.js';
+import { anchorHouseEntry, deleteHouseEntry, editHouseEntry, houseEntry, isHouseEntry, listHouseEntries, recallHouseEntry, writeHouseEntry } from './house-journal.js';
+
+/** Whether new entries go to a connected brain. */
+export const journalInBrain = (): boolean => !!mindUrl() && !!mindKey();
 
 export interface JournalEntry {
   id: string;
@@ -74,6 +81,11 @@ export async function createJournalEntry(entry: {
   dreamType?: string | null; emergedQuestion?: string | null;
 }): Promise<JournalEntry> {
   const entryType = entry.entryType === 'dream' ? 'dream' : 'journal';
+  if (!journalInBrain()) {
+    const kept = writeHouseEntry({ ...entry, entryType });
+    memoryReceipt({ actor: entry.companionId, action: `journal.${entryType}.create`, subjectType: 'journal_entry', subjectId: kept.id, detail: `Created a ${entryType} entry.` });
+    return kept;
+  }
   const path = entryType === 'dream' ? '/api/dreams' : '/api/journals';
   const body = entryType === 'dream'
     ? { content: entry.content, companion: entry.companionId, dream_type: entry.dreamType || 'processing', emerged_question: entry.emergedQuestion || null }
@@ -85,6 +97,8 @@ export async function createJournalEntry(entry: {
 }
 
 export async function getJournalEntry(id: string): Promise<JournalEntry | null> {
+  if (isHouseEntry(id)) return houseEntry(id);
+  if (!journalInBrain()) return null;
   const parsed = parseId(id);
   if (!parsed) return null;
   const family = parsed.kind === 'journal' ? 'journals' : 'dreams';
@@ -98,57 +112,57 @@ export async function listJournalEntries(opts?: {
 }): Promise<{ entries: JournalEntry[]; total: number }> {
   const query = opts?.companionId ? `?companion=${encodeURIComponent(opts.companionId)}` : '';
   // The remote API supplies at most 100 rows per family; pagination is local after the merge.
+  const brain = journalInBrain();
   const [journals, dreams] = await Promise.all([
-    opts?.entryType === 'dream' ? Promise.resolve([]) : remoteFetch(`/api/journals${query}`),
-    opts?.entryType === 'journal' ? Promise.resolve([]) : remoteFetch(`/api/dreams${query}`),
+    !brain || opts?.entryType === 'dream' ? Promise.resolve([]) : remoteFetch(`/api/journals${query}`),
+    !brain || opts?.entryType === 'journal' ? Promise.resolve([]) : remoteFetch(`/api/dreams${query}`),
   ]);
-  const entries = [...(journals as RemoteJournal[]).map(mapJournal), ...(dreams as RemoteDream[]).map(mapDream)]
+  const entries = [...listHouseEntries(opts), ...(journals as RemoteJournal[]).map(mapJournal), ...(dreams as RemoteDream[]).map(mapDream)]
     .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   const offset = opts?.offset ?? 0;
   return { entries: entries.slice(offset, offset + (opts?.limit ?? 50)), total: entries.length };
 }
 
 export async function recallJournalEntry(id: string): Promise<JournalEntry | null> {
-  const parsed = parseId(id);
-  if (!parsed) return null;
   const entry = await getJournalEntry(id);
   if (!entry) return null;
-  const recalled = parsed.kind === 'journal' ? entry
+  const parsed = parseId(id);
+  const recalled = !parsed ? recallHouseEntry(id)! : parsed.kind === 'journal' ? entry
     : mapDream(await remoteFetch(`/api/dreams/${parsed.remoteId}/recall`, { method: 'POST' }) as RemoteDream);
   memoryReceipt({ actor: entry.companion_id, action: 'journal.recall', subjectType: 'journal_entry', subjectId: id, detail: 'Recalled a journal entry.' });
   return recalled;
 }
 
 export async function anchorJournalEntry(id: string): Promise<JournalEntry | null> {
-  const parsed = parseId(id);
-  if (!parsed) return null;
   const entry = await getJournalEntry(id);
   if (!entry) return null;
-  const anchored = parsed.kind === 'journal' ? entry
+  const parsed = parseId(id);
+  const anchored = !parsed ? anchorHouseEntry(id)! : parsed.kind === 'journal' ? entry
     : mapDream(await remoteFetch(`/api/dreams/${parsed.remoteId}/anchor`, { method: 'POST' }) as RemoteDream);
   memoryReceipt({ actor: entry.companion_id, action: 'journal.anchor', subjectType: 'journal_entry', subjectId: id, detail: 'Anchored a journal entry.' });
   return anchored;
 }
 
 export async function updateJournalEntry(id: string, content: string): Promise<JournalEntry | null> {
-  const parsed = parseId(id);
-  if (!parsed) return null;
   const entry = await getJournalEntry(id);
   if (!entry) return null;
-  const family = parsed.kind === 'journal' ? 'journals' : 'dreams';
-  const row = await remoteFetch(`/api/${family}/${parsed.remoteId}`, { method: 'PUT', body: JSON.stringify({ content }) });
-  const updated = parsed.kind === 'journal' ? mapJournal(row as RemoteJournal) : mapDream(row as RemoteDream);
+  const parsed = parseId(id);
+  let updated: JournalEntry;
+  if (parsed) {
+    const family = parsed.kind === 'journal' ? 'journals' : 'dreams';
+    const row = await remoteFetch(`/api/${family}/${parsed.remoteId}`, { method: 'PUT', body: JSON.stringify({ content }) });
+    updated = parsed.kind === 'journal' ? mapJournal(row as RemoteJournal) : mapDream(row as RemoteDream);
+  } else updated = editHouseEntry(id, content)!;
   memoryReceipt({ actor: entry.companion_id, action: 'journal.update', subjectType: 'journal_entry', subjectId: id, detail: 'Updated a journal entry.' });
   return updated;
 }
 
 export async function deleteJournalEntry(id: string): Promise<boolean> {
-  const parsed = parseId(id);
-  if (!parsed) return false;
   const entry = await getJournalEntry(id);
   if (!entry) return false;
-  const family = parsed.kind === 'journal' ? 'journals' : 'dreams';
-  await remoteFetch(`/api/${family}/${parsed.remoteId}`, { method: 'DELETE' });
+  const parsed = parseId(id);
+  if (parsed) await remoteFetch(`/api/${parsed.kind === 'journal' ? 'journals' : 'dreams'}/${parsed.remoteId}`, { method: 'DELETE' });
+  else deleteHouseEntry(id);
   memoryReceipt({ actor: entry.companion_id || 'house', action: 'journal.delete', subjectType: 'journal_entry', subjectId: id, detail: 'Deleted a journal entry.' });
   return true;
 }

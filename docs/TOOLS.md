@@ -388,17 +388,17 @@ All tools wrap localhost-only REST endpoints under `/api/internal`, served on th
 The `sc` CLI is the recommended interface. Direct API access is available for custom integrations.
 
 
-### Companion Journal (Wave 2 — stored in the Mind)
+### Companion Journal
 
-Use the internal listener (default `http://127.0.0.1:3012`). These tools require localhost and use companion registry IDs. Entries are stored in the remote Mind, in the same archive as the long-standing Mind journals — writing here IS writing to the brain:
+Use the internal listener (default `http://127.0.0.1:3012`). These tools require localhost and use companion registry IDs. With a brain connected, entries are stored in it, in the same archive as its other journals. With none, they are stored in the house. The easy way in is `sc journal write|dream|read` or the `journal_write` and `journal_read` tools:
 
 - `POST /api/internal/journal`: `{ "companion": "<registry id>", "content": "...", "entryType": "journal" }`. Use `entryType: "dream"` with optional `dreamType` and `emergedQuestion` for a dream.
-- `GET /api/internal/journal?companion=<id>&type=dream`: read entries with effective vividness. Omit filters to read all; `limit` defaults to 20, maximum 100. Entry ids are prefixed — `j:<n>` for journals, `d:<n>` for dreams.
+- `GET /api/internal/journal?companion=<id>&type=dream`: read entries with effective vividness. Omit filters to read all; `limit` defaults to 20, maximum 100. Entry ids are prefixed — `j:<n>` for journals and `d:<n>` for dreams in the brain, `h:<uuid>` for the house's own.
 - `PATCH /api/internal/journal/:id`: `{ "content": "..." }` edits content.
 - `POST /api/internal/journal/:id/recall`: for dreams, restores up to 15 vividness and resets the decay clock; for journals, a receipt-only acknowledgement.
 - `POST /api/internal/journal/:id/anchor`: for dreams, freezes current vividness. It does **not** automatically file to Cortex; use its configured tools separately when desired.
 
-If the Mind is unreachable, these tools answer 502 with a plain message — entries are never silently written elsewhere. The authenticated app API provides `GET /api/journal` (companion/type/limit/offset), `GET /api/journal/:id`, `POST /api/journal/:id/recall`, and `DELETE /api/journal/:id`. Journal UI is deferred. Create/edit broadcasts `journal_entry`; Svelte explicitly consumes the event without a Journal screen.
+If a connected brain is unreachable, these tools answer 502 with a plain message — entries are never silently written elsewhere. The authenticated app API provides `GET /api/journal` (companion/type/limit/offset), `GET /api/journal/:id`, `POST /api/journal/:id/recall`, and `DELETE /api/journal/:id`. Journal UI is deferred. Create/edit broadcasts `journal_entry`; Svelte explicitly consumes the event without a Journal screen.
 
 ### Permanent Letters (Wave 2 — local vault)
 

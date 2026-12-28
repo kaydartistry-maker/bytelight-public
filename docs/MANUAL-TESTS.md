@@ -29,6 +29,10 @@ Do these after every UI-touching batch.
 - [ ] Turn it on → it's back, with everything in it
 - [ ] An existing house after updating: every app is there and Home looks the way it did
 
+### 1c. Journal with no brain
+- [ ] In a house with no brain, ask a companion to write in their journal → it shows in the Journal app, with no Mind tab
+- [ ] Ask for a dream → it shows with its vividness bar at 100%
+
 ### 2. WebSocket reconnect
 - [ ] Inspect the backend log after connecting → it reports only whether a cookie exists; the cookie value/session token is absent
 - [ ] With chat open, stop the backend (`Ctrl+C` in terminal)

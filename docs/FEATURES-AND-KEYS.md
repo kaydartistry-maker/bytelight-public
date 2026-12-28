@@ -243,7 +243,7 @@ Current code expects a JSON-RPC-style endpoint that can answer the `vale_status`
 
 ### Companion Journal backend
 
-Journal entries and fading dreams are stored in the remote Mind (via the existing `mind_api_url`/`mind_api_key` secrets), in the same archive as the pre-existing Mind journals — one brain, no local copy (migration 024 drops the interim local table). Entries carry per-companion attribution and unified `j:<n>`/`d:<n>` ids; mutation receipts land in the existing memory ledger after the remote write succeeds. Dreams start at 100, fade four points per day since creation/recall, regain 15 on recall (ceiling 100), and freeze when anchored — all computed server-side. Pre-existing Mind entries stay unattributed and outside the fading lifecycle. No scheduler, no new config keys, no dedicated Journal screen. See TOOLS.md for companion and authenticated app endpoints.
+With a brain connected (`mind_api_url`/`mind_api_key`), journal entries and dreams live in the brain, under `j:<n>`/`d:<n>` ids. With none, they live in the house itself (table `house_journal`, migration 084, `h:<uuid>` ids). If a brain is connected later, new entries go to it, and the ones already in the house stay there and are listed with the rest. A brain that can't be reached is reported; nothing is written elsewhere in its place. Dreams start at 100, fade four points a day since they were written or last read, regain 15 when read (ceiling 100), and stop fading once anchored, by the same rule in both places. Companions write with `journal_write`/`journal_read` or `sc journal`. No keys, no toggle beyond the app's own switch. See TOOLS.md.
 
 ### Permanent Letters vault
 

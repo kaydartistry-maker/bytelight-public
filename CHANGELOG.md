@@ -14,6 +14,7 @@ byte-light is a fork of [Resonant](https://github.com/codependentai/resonant), t
 - A companion's photo can go straight to their Studio references for selfies.
 - **A new Home for new houses:** "Welcome home", who's there and the last thing they said, and the apps you kept. Houses that were already lived in keep their Home as it is.
 - **One switch per app**, in Settings → Apps in your house. Off takes an app off Home, out of the drawer and out of search, stops what it does on its own, and closes your companions' way into it. Nothing in it is deleted. Every existing house starts with everything on. Messages, Companions, Memory, Agent, Integrations, Settings, Status, Files and Studio are always on.
+- **The Journal works without a brain.** A house with no brain connected keeps its companions' journal in the house itself. Connect one later and the old entries stay and still show. Companions can finally write in it on their own: `journal_write`, `journal_read`, or `sc journal`.
 - Companions are told about the apps that are on, one short page each (`packages/shared/src/house-apps.ts`), instead of one long list. Two Places commands they were told about never existed; they're gone.
 - A house with no brain connected is never told it has one.
 - **Shared replies show under the right names.** A house set up under its first companion's name showed every shared reply as that companion's. It is put right once, the first time the house starts after this update, old replies included.
