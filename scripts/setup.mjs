@@ -218,6 +218,9 @@ ${engineYaml.providersYaml}`;
     watch: false,
     max_restarts: 10,
     restart_delay: 3000,
+    // Longer than the house's 8-second clean shutdown, so it can close the
+    // database before pm2 kills it (pm2's own default is 1.6 seconds).
+    kill_timeout: 10000,
     log_file: './logs/bytelight.log',
     out_file: './logs/bytelight-out.log',
     error_file: './logs/bytelight-error.log',

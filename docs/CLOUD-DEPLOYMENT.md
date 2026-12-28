@@ -163,6 +163,7 @@ module.exports = {
     autorestart: true,
     max_restarts: 10,
     restart_delay: 3000,
+    kill_timeout: 10000, // longer than the house's 8 s clean shutdown
     max_memory_restart: '800M',
   }]
 };

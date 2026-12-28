@@ -21,6 +21,7 @@ import { getSecret, sealPlainSecrets } from './services/secrets.js';
 import { loadVectorCache } from './services/vector-cache.js';
 import { createWebSocketServer, setVoiceService, setGatewayServices, registry, recoverCutOffTurns } from './services/ws.js';
 import { holdTurnLeases } from './services/db/turn-leases.js';
+import { closeDbForExit, SHUTDOWN_SAFETY_MS } from './services/db/close-for-exit.js';
 import { startMemoryProfiler } from './services/memory-profiler.js';
 import { startMemoryMonitor } from './services/memory-monitor.js';
 import { Orchestrator } from './services/orchestrator.js';
@@ -544,15 +545,17 @@ async function gracefulShutdown(signal: string): Promise<void> {
   // 5. Close HTTP server and database
   server.close(() => {
     console.log('Server closed');
-    db.close();
+    closeDbForExit(db);
     process.exit(0);
   });
 
-  // 6. Safety timeout — force exit if cleanup hangs
+  // 6. Safety timeout — force exit if cleanup hangs, but fold the WAL into the
+  // database and close it first, so the forced exit still leaves one whole file.
   setTimeout(() => {
-    console.error('Graceful shutdown timed out after 8s — force exiting');
+    console.error(`Graceful shutdown timed out after ${SHUTDOWN_SAFETY_MS / 1000}s — force exiting`);
+    closeDbForExit(db);
     process.exit(1);
-  }, 8000).unref();
+  }, SHUTDOWN_SAFETY_MS).unref();
 }
 
 
