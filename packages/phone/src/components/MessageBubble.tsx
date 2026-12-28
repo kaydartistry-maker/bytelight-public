@@ -28,6 +28,9 @@ import { LongPressImage } from './HoldToSaveImage';
 import { thumbSrc } from '../lib/thumb';
 import { ringStyle } from '../lib/statuses';
 import { useMoodRing } from './useStatuses';
+import { DEFAULT_LOOK, type BubbleLook } from '../lib/bubble-look';
+import { edgeStyle, railIndent, showsFace, showsNameOver } from '../lib/bubble-chrome';
+import { themeInk } from '../lib/theme-ink';
 import { discordEmotesToMarkdown, prepareChatText, stickerSizeClass, stickerSrc } from '../lib/chat-text';
 
 /**
@@ -135,6 +138,9 @@ interface MessageBubbleProps {
   // Meta-only preamble bubbles (leading thinking/tool badges before the
   // first voice) render centered with no speech-bubble tail.
   centered?: boolean;
+  // The Bubbles switches (faces, names, edges). Left out, the bubble looks as
+  // it always has.
+  look?: BubbleLook;
 }
 
 const EMOJIS = ['❤️', '👍', '🔥', '😂', '😮'];
@@ -143,7 +149,7 @@ const EMOJIS = ['❤️', '👍', '🔥', '😂', '😮'];
 // `?.` so the bubble also renders outside Vite (components/room-table-faces.test.ts).
 const ELEVENLABS_API_KEY = import.meta.env?.VITE_ELEVENLABS_API_KEY || "";
 
-export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, onReroll, rerollRemoves, onReply, onCopy, copyText, onJumpToReply, themeConfig, themeMode, elevenLabsApiKey, contacts, voiceRoster, isPrivateTab, onMediaLoad, customEmojis, voice, groupPos = 'only', userAvatar, userAvatarColor, centered }: MessageBubbleProps) {
+export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, onReroll, rerollRemoves, onReply, onCopy, copyText, onJumpToReply, themeConfig, themeMode, elevenLabsApiKey, contacts, voiceRoster, isPrivateTab, onMediaLoad, customEmojis, voice, groupPos = 'only', userAvatar, userAvatarColor, centered, look = DEFAULT_LOOK }: MessageBubbleProps) {
   const [showReactions, setShowReactions] = useState(false);
   // The voice rail's ring wears this speaker's mood (one shared status read).
   const voiceRing = ringStyle(useMoodRing(voice?.slug, voice?.color), 'transparent');
@@ -597,7 +603,7 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
         </div>
       )}
       {/* Voice avatar rail — one face per speaking companion */}
-      {!isUser && !isPrivateTab && !isSystem && voice && (
+      {!isUser && !isPrivateTab && !isSystem && voice && showsFace(look, 'companion') && (
         <div className="-ml-1.5 mr-2 mt-0.5 shrink-0 self-start" title={voice.display_name}>
           {voice.avatar_url ? (
             <img
@@ -624,7 +630,7 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
         (isPrivateTab || isSystem) ? "items-center" : (isUser && !centered) ? "items-end" : "items-start",
         // Indent meta-only preamble bubbles by the avatar-rail width so
         // their left edge lines up with the voice bubbles below them.
-        centered && !isPrivateTab && !isSystem && "ml-[38px]"
+        centered && !isPrivateTab && !isSystem && railIndent(look)
       )}>
         {/* Guest name label — who is speaking through the bridge.
             Bare text here sat straight on her wallpaper and had to compete with
@@ -651,6 +657,17 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
             >
               {message.via.toUpperCase()}
             </span>
+          </div>
+        )}
+        {/* Names (the Bubbles page): the companion's name over the first of
+            their bubbles, in their own color fitted to read on this theme. */}
+        {!isUser && !isPrivateTab && !isSystem && voice && !isSplit && showsNameOver(look, isGroupFirst) && (
+          <div
+            data-bubble-name={voice.slug}
+            className="mb-0.5 px-1 text-[11px] font-bold uppercase tracking-wide select-none"
+            style={{ color: themeInk(voice.slug, voice.color, colors, themeMode) }}
+          >
+            {voice.display_name}
           </div>
         )}
         <div className="relative max-w-full min-w-0">
@@ -689,7 +706,7 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
             )}
             style={isPrivateTab
               ? { color: (colors as any).noteText || (themeMode === 'light' ? '#000000' : '#ffffff') }
-              : undefined}
+              : (!isUser && !isSystem && !isSplit && !centered && voice ? edgeStyle(look, voice.color) : undefined)}
           >
             {message.replyToPreview && !isEditing && isGroupFirst && (
               <button
@@ -853,6 +870,7 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
                 themeConfig={themeConfig}
                 themeMode={themeMode}
                 customEmojis={customEmojis}
+                look={look}
               />
             ) : hasSegments ? (
               <MessageSegments
@@ -870,6 +888,7 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
                 colors={colors}
                 textColorClass={textColorClass}
                 isLightText={isLightText}
+                look={look}
               />
             ) : textContent && !isVoice && (
             <div className={cn(
@@ -1586,7 +1605,7 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
         )}
       </div>
       {/* Owner avatar rail — mirrors the companion rail on the right */}
-      {isUser && !isPrivateTab && userAvatar && (
+      {isUser && !isPrivateTab && userAvatar && showsFace(look, 'owner') && (
         <div className="ml-2 -mr-1.5 mt-0.5 shrink-0 self-start" title="You">
           <img
             src={userAvatar}

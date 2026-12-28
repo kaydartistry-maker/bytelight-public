@@ -160,6 +160,9 @@ export function cleanLook(raw: unknown): Look {
   if (face) out.lockFace = face;
   const cards = oneOf(raw.lockCards, ['dark', 'light', 'auto'] as const);
   if (cards) out.lockCards = cards as Look['lockCards'];
+  for (const k of ['bubbleFaces', 'bubbleNames', 'bubbleEdges'] as const) {
+    if (typeof raw[k] === 'boolean') out[k] = raw[k] as boolean;
+  }
   if (Array.isArray(raw.stickyNoteColors)) {
     const cs = raw.stickyNoteColors.filter(isColour).slice(0, 12);
     if (cs.length) out.stickyNoteColors = cs;

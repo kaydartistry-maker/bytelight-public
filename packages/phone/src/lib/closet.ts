@@ -33,6 +33,9 @@ export const LOOK_KEYS = [
   'lockFace',
   'lockCards',
   'stickyNoteColors',
+  'bubbleFaces',
+  'bubbleNames',
+  'bubbleEdges',
 ] as const satisfies readonly (keyof AppTheme)[];
 
 export type LookKey = (typeof LOOK_KEYS)[number];

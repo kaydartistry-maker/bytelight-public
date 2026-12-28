@@ -128,6 +128,7 @@ import { roomBreaks } from './lib/discord-rooms';
 import { useDiscordDirectory } from './components/DiscordPickers';
 import { splitMessageVoices } from './lib/voices';
 import { setHouseBrain, setHouseResidents } from './lib/house-engine';
+import { bubbleLookOf } from './lib/bubble-look';
 import { deliverLastCrashReport } from './bytelight/pocket-voice';
 import { normalizeCompanionRow } from './lib/companion-row';
 import { buildSearchRequest, parseSearchPage, searchDelayMs, type SearchMode } from './lib/search-domain';
@@ -1871,6 +1872,13 @@ export default function App() {
     return { channel: (id: string) => channels.get(id), guild: (id: string) => guilds.get(id) };
   }, [discordDirectory]);
 
+  // The Bubbles switches (Settings → The Look → Bubbles). Kept stable per
+  // switch so the bubble list below only rebuilds when one is flipped.
+  const bubbleLook = useMemo(
+    () => bubbleLookOf({ bubbleFaces: theme.bubbleFaces, bubbleNames: theme.bubbleNames, bubbleEdges: theme.bubbleEdges }),
+    [theme.bubbleFaces, theme.bubbleNames, theme.bubbleEdges],
+  );
+
   const renderedMessages = useMemo(() => {
     const voiceRoster = threadCompanions.length > 0 ? threadCompanions : dbCompanions;
     // Where Discord talk moved to, one quiet line per room change.
@@ -1956,6 +1964,7 @@ export default function App() {
           customEmojis={appSettings.customEmojis}
           userAvatar={ownerAvatar}
           userAvatarColor={appSettings.userAvatarColor}
+          look={bubbleLook}
         />
       );
       if (voiceSections && voiceSections.length > 0) {
@@ -2009,6 +2018,7 @@ export default function App() {
     ownerAvatar,
     appSettings.userAvatarColor,
     discordNames,
+    bubbleLook,
   ]);
 
   useEffect(() => {
@@ -2378,6 +2388,7 @@ export default function App() {
             onClose={closeApp}
             themeConfig={activeTheme}
             themeMode={theme.mode}
+            bubbleLook={bubbleLook}
           />
         )}
         {osState === 'letters' && (
@@ -2421,6 +2432,7 @@ export default function App() {
             onClose={closeApp}
             themeConfig={activeTheme}
             themeMode={theme.mode}
+            bubbleLook={bubbleLook}
           />
         )}
         {osState === 'fieldnotes' && (

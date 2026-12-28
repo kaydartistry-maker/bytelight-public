@@ -52,6 +52,7 @@ import { SetupSync } from "./SetupSync";
 import { AppUpdate } from "./AppUpdate";
 import { SEND_ICONS, DEFAULT_SEND_ICON_ID } from "../lib/sendIcons";
 import { Toggle } from "./Toggle";
+import { BubblesCard } from "./BubblesCard";
 import { GlassCard } from "./GlassCard";
 import { SoundsCard } from "./SoundsCard";
 import { TypeCard } from "./TypeCard";
@@ -1243,6 +1244,11 @@ export const SettingsDashboard: React.FC<SettingsDashboardProps> = ({
                         )}
                       </div>
                   </TypeCard>
+
+                  {/* Bubbles (F30): three switches over how the chat bubbles look.
+                      Each starts as the chat has always looked, and every color
+                      comes from the house's own roster and theme. */}
+                  <BubblesCard theme={theme} onThemeChange={onThemeChange} colors={colors} />
               </SettingsGroup>
 
               <SettingsGroup id="you" title="You" summary="Avatar, names, send button, sticky notes, sounds" colors={colors}>

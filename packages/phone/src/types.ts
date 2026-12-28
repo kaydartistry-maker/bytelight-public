@@ -103,6 +103,11 @@ export interface AppTheme {
   // Her Type card (lib/fonts.ts): a font per role. Unset = the old controls carry over.
   type?: import('./lib/fonts').TypeSettings;
   textOverride?: string | null; // her Text color pick (hex); null = the theme's own text
+  // The Bubbles switches (lib/bubble-look.ts, F30). Unset is how the chat has
+  // always looked: faces on, names and companion-colored edges off.
+  bubbleFaces?: boolean;
+  bubbleNames?: boolean;
+  bubbleEdges?: boolean;
   wallpaper?: string; // Base64 or URL (Single)
   lockScreenWallpaper?: string; // Base64 or URL for lock screen (falls back to wallpaper)
   wallpapers?: string[]; // Array of Base64 or URLs for slideshow

@@ -7,9 +7,10 @@
 // so anything their person changes in Look & feel follows into every room with nothing
 // to keep in sync.
 //
-// byte-light adaptation: byte-light's MessageBubble has no `look`, `ownerName`,
-// `mirror` or `emojiPacks` props (its look comes from the theme, its owner face
-// from userAvatar), so those are not handed on and are left off the settings.
+// byte-light adaptation: byte-light's MessageBubble has no `ownerName`,
+// `mirror` or `emojiPacks` props (its owner face comes from userAvatar), so
+// those are not handed on and are left off the settings. Its `look` is the
+// Bubbles switches from the theme (F30), handed on so the rooms follow the chat.
 // `mirror` is still accepted, so RoomTable.tsx ports whole; a bubble here sits
 // on the side the chat gives it.
 import React, { createContext, useContext } from 'react';
@@ -17,6 +18,7 @@ import { MessageBubble } from './MessageBubble';
 import type { ThemeConfig } from '../lib/theme';
 import type { VoiceCompanion } from '../lib/voices';
 import type { Message, ThemeMode, CustomEmoji } from '../types';
+import type { BubbleLook } from '../lib/bubble-look';
 
 export interface RoomBubbleSettings {
   themeConfig: ThemeConfig;
@@ -24,6 +26,8 @@ export interface RoomBubbleSettings {
   userAvatar?: string;
   userAvatarColor?: string;
   customEmojis?: CustomEmoji[];
+  /** The Bubbles switches, so the rooms follow the chat (F30). */
+  look?: BubbleLook;
 }
 
 export const RoomBubbleContext = createContext<RoomBubbleSettings | null>(null);
@@ -81,6 +85,7 @@ export function RoomBubble({ id, content, createdAt, fromOwner = false, voice = 
       userAvatar={s.userAvatar}
       userAvatarColor={s.userAvatarColor}
       customEmojis={s.customEmojis}
+      look={s.look}
       isPrivateTab={false}
     />
   );

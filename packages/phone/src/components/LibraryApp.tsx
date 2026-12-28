@@ -18,6 +18,7 @@ import { cn } from '../lib/utils';
 import { apiFetch, sendUserMessageToThread, useThreads, useRoutingThreadId, useActiveThreadId } from '../bytelight';
 import { getOwnerAvatar, useHouseRoster } from '../lib/house';
 import type { RoomBubbleSettings } from './RoomBubble';
+import type { BubbleLook } from '../lib/bubble-look';
 import { useBackHandler } from '../lib/use-back-handler';
 import { markPage, segmentForParagraph, chapterParagraphs, chapterSegments, toParagraphs, HIGHLIGHT_COLORS, type MarginNote, type Segment, type Highlight, type HighlightColor } from '../lib/library-reader';
 import { spineLook, spineTitle } from '../lib/story-shelf';
@@ -65,6 +66,8 @@ interface LibraryAppProps {
   onClose: () => void;
   themeConfig: ThemeConfig;
   themeMode: 'light' | 'dark';
+  /** The chat's Bubbles switches, carried into this room's bubbles. */
+  bubbleLook?: BubbleLook;
 }
 
 interface Progress { chapter: number; fraction: number; updatedAt: string }
@@ -199,7 +202,7 @@ function BookCover({ book, className }: { book: { title: string; authors: string
   );
 }
 
-export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps) {
+export function LibraryApp({ onClose, themeConfig, themeMode, bubbleLook }: LibraryAppProps) {
   const colors = themeConfig[themeMode];
   const [tab, setTab] = useState<'shelf' | 'find'>('shelf');
   const [shelf, setShelf] = useState<ShelfBook[] | null>(null);
@@ -230,8 +233,8 @@ export function LibraryApp({ onClose, themeConfig, themeMode }: LibraryAppProps)
   useBackHandler(onSet !== false, () => setOnSet(false));
   const roomBubbles = useMemo<RoomBubbleSettings>(() => {
     const owner = getOwnerAvatar();
-    return { themeConfig, themeMode, userAvatar: owner.url, userAvatarColor: owner.color };
-  }, [themeConfig, themeMode]);
+    return { themeConfig, themeMode, userAvatar: owner.url, userAvatarColor: owner.color, look: bubbleLook };
+  }, [themeConfig, themeMode, bubbleLook]);
 
   const [uploading, setUploading] = useState(false);
   const uploadRef = useRef<HTMLInputElement>(null);

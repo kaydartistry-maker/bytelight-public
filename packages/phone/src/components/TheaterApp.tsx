@@ -35,6 +35,7 @@ import { apiFetch, markRead, usePresence } from '../bytelight';
 import { useBackHandler } from '../lib/use-back-handler';
 import { getOwnerAvatar, useHouseRoster, type HouseCompanion } from '../lib/house';
 import { RoomBubbleContext, type RoomBubbleSettings } from './RoomBubble';
+import type { BubbleLook } from '../lib/bubble-look';
 import {
   DEFAULT_REACTIONS,
   canTryAnother,
@@ -73,6 +74,8 @@ interface TheaterAppProps {
   onClose: () => void;
   themeConfig: ThemeConfig;
   themeMode: 'light' | 'dark';
+  /** The chat's Bubbles switches, carried into this room's bubbles. */
+  bubbleLook?: BubbleLook;
 }
 
 const LABEL = 'text-[10px] font-bold uppercase tracking-[0.14em]';
@@ -97,7 +100,7 @@ async function errorOf(res: Response, fallback: string): Promise<string> {
   return data?.error || fallback;
 }
 
-export function TheaterApp({ onClose, themeConfig, themeMode }: TheaterAppProps) {
+export function TheaterApp({ onClose, themeConfig, themeMode, bubbleLook }: TheaterAppProps) {
   const colors = themeConfig[themeMode];
   const { companions } = useHouseRoster();
   const [home, setHome] = useState<TheaterHome | null>(null);
@@ -151,8 +154,8 @@ export function TheaterApp({ onClose, themeConfig, themeMode }: TheaterAppProps)
   // showed the raw `**Companion A —**` markers (Nov 2026).
   const roomBubbles = useMemo<RoomBubbleSettings>(() => {
     const owner = getOwnerAvatar();
-    return { themeConfig, themeMode, userAvatar: owner.url, userAvatarColor: owner.color };
-  }, [themeConfig, themeMode]);
+    return { themeConfig, themeMode, userAvatar: owner.url, userAvatarColor: owner.color, look: bubbleLook };
+  }, [themeConfig, themeMode, bubbleLook]);
 
   return (
     <RoomBubbleContext.Provider value={roomBubbles}>
