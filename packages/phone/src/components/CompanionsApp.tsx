@@ -1,6 +1,6 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { Users, Plus, Trash2, ChevronDown, ChevronUp, Camera, Minus, Check } from 'lucide-react';
+import { Users, Plus, ChevronDown, ChevronUp, Camera, Minus, Check } from 'lucide-react';
 import Cropper from 'react-easy-crop';
 import getCroppedImg from '../lib/cropImage';
 import { AppShell } from './AppShell';
@@ -67,7 +67,7 @@ export function CompanionsApp({
   const [error, setError] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
-  const [newCompanion, setNewCompanion] = useState({ name: '', slug: '', emoji: '💬', color: '#6366f1' });
+  const [newCompanion, setNewCompanion] = useState({ name: '', emoji: '💬', color: '#6366f1' });
   const [showEmojiPicker, setShowEmojiPicker] = useState<string | null>(null);
   const [showColorPicker, setShowColorPicker] = useState<string | null>(null);
 
@@ -242,8 +242,8 @@ export function CompanionsApp({
   }
 
   async function addCompanion() {
-    if (!newCompanion.name.trim() || !newCompanion.slug.trim()) {
-      setError('Name and slug are required');
+    if (!newCompanion.name.trim()) {
+      setError('They need a name to move in.');
       return;
     }
     setSaving('new');
@@ -253,38 +253,22 @@ export function CompanionsApp({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          slug: newCompanion.slug.toLowerCase().replace(/[^a-z0-9_]/g, '_'),
-          displayName: newCompanion.name,
+          display_name: newCompanion.name.trim(),
           emoji: newCompanion.emoji,
           color: newCompanion.color,
-          avatarUrl: `https://picsum.photos/seed/${newCompanion.slug}/400/400`,
         }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data.error || `HTTP ${res.status}`);
       }
-      setNewCompanion({ name: '', slug: '', emoji: '💬', color: '#6366f1' });
+      setNewCompanion({ name: '', emoji: '💬', color: '#6366f1' });
       setShowAddForm(false);
-      loadCompanions();
+      await loadProfiles();
+      await loadCompanions();
       onCompanionsChange?.();
     } catch (err) {
       setError(`Add failed: ${err instanceof Error ? err.message : 'unknown'}`);
-    } finally {
-      setSaving(null);
-    }
-  }
-
-  async function deleteCompanion(slug: string) {
-    if (!confirm(`Delete ${slug}? This cannot be undone.`)) return;
-    setSaving(slug);
-    try {
-      const res = await apiFetch(`/api/companions/${slug}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Failed to delete');
-      setCompanions(prev => prev.filter(c => c.slug !== slug));
-      onCompanionsChange?.();
-    } catch (err) {
-      setError(`Delete failed: ${err instanceof Error ? err.message : 'unknown'}`);
     } finally {
       setSaving(null);
     }
@@ -619,15 +603,6 @@ export function CompanionsApp({
                         placeholder="Enter voice ID"
                       />
                     </div>
-
-                    <div className="flex justify-end pt-2">
-                      <button
-                        onClick={() => deleteCompanion(c.slug)}
-                        className="flex items-center gap-1 text-xs hover:opacity-80" style={{ color: colors.accent }}
-                      >
-                        <Trash2 size={14} /> Delete
-                      </button>
-                    </div>
                   </div>
                 )}
               </div>
@@ -645,15 +620,12 @@ export function CompanionsApp({
                     value={newCompanion.name}
                     onChange={(e) => {
                       const name = e.target.value;
-                      const slug = name.toLowerCase().replace(/[^a-z0-9]/g, '');
-                      setNewCompanion(p => ({ ...p, name, slug }));
+                      setNewCompanion(p => ({ ...p, name }));
                     }}
                     className={cn('w-full bg-transparent border rounded-lg px-3 py-2 text-sm', colors.panelBorder, colors.textMain)}
                     placeholder="Companion name"
                   />
-                  {newCompanion.name && (
-                    <p className={cn('text-[10px] mt-1', colors.textMuted)}>ID: {newCompanion.slug || '...'}</p>
-                  )}
+                  <p className={cn('text-[10px] mt-1', colors.textMuted)}>They move into Home. Write their card next, so they know who they are.</p>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="relative">

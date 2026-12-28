@@ -11,6 +11,8 @@
  *   GET /api/companions                 — list all pickable companions
  *   GET /api/threads/:id/roster         — the companions seated in a thread
  *   PUT /api/threads/:id/roster         — replace a thread's roster
+ *   POST /api/companions                — move a new companion in (name, emoji,
+ *                                         color), seated in Home
  *   PATCH /api/companions/:id           — edit a companion's card (name, bio,
  *                                         status, phone)
  *
@@ -25,6 +27,10 @@
 
 import { Router } from 'express';
 import { getThread } from '../services/db.js';
+import { getDb } from '../services/db/init.js';
+import { getRoutingThread } from '../services/db/routing.js';
+import { ensureCompanionBlocks } from '../services/memory-blocks.js';
+import { moveInCompanion, MoveInError } from '../services/resident-seed.js';
 import { getOwnerSlug, ownerDisplayName } from '../services/db/owner-name.js';
 import { syncCardsIntoClaudeMd } from '../services/identity-cards.js';
 import {
@@ -89,6 +95,41 @@ export function createRoomsRoutes(): Router {
     } catch (err) {
       console.error('Failed to list companions:', err);
       res.status(500).json({ error: 'Failed to list companions' });
+    }
+  });
+
+  // POST /api/companions — someone new moves in, through the same door as the
+  // names typed in the setup wizard. They sit in Home from the start, so the
+  // next message there can be answered by them; other rooms are the owner's to
+  // seat.
+  router.post('/companions', (req, res) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const short = (v: unknown, max: number): string | null =>
+      typeof v === 'string' && v.trim() && v.trim().length <= max ? v.trim() : null;
+    if (typeof body.display_name !== 'string') {
+      res.status(400).json({ error: 'They need a name to move in.' });
+      return;
+    }
+    try {
+      const id = moveInCompanion(getDb(), {
+        name: body.display_name,
+        emoji: short(body.emoji, CARD_FIELDS.emoji),
+        color: short(body.color, CARD_FIELDS.color),
+      }, getLocalBrainId(), [getOwnerSlug()]);
+      const companion = listCompanions().find((c) => c.id === id)!;
+      ensureCompanionBlocks([{ slug: id, display_name: companion.display_name }]);
+      const home = getRoutingThread();
+      if (home) setThreadRoster(home.id, [...getThreadRoster(home.id).map((c) => c.id), id]);
+      syncCardsIntoClaudeMd();
+      if (companion.emoji) syncProfileFromCard(id, { emoji: companion.emoji });
+      res.status(201).json({ companion });
+    } catch (err) {
+      if (err instanceof MoveInError) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      console.error('Failed to add companion:', err);
+      res.status(500).json({ error: 'Failed to add companion' });
     }
   });
 
