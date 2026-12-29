@@ -1,11 +1,13 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import { Router } from 'express';
 import { getMessage } from '../services/db/messages.js';
+import { clearAllThreadSessions } from '../services/db/threads.js';
 import { restAllHeartbeats } from '../services/heartbeat/supervisor.js';
 import { finishMoveIn, movingIn, MOVE_IN_STEPS, readMoveIn, writeMoveIn, type MoveInState, type MoveInStep } from '../services/move-in.js';
 import { hasOwnWords, saveInstructions, sectionsFor, withoutMarks } from '../services/move-in-file.js';
 import { helloRunning, startHello, type HelloAgent } from '../services/move-in-hello.js';
 import { residents } from '../services/residents.js';
+import { forgetCodexRooms } from '../services/runtimes/index.js';
 
 // ============================================================================
 // Moving in (services/move-in.ts): the phone's first-open screens. Behind the
@@ -93,7 +95,10 @@ export function createMoveInRoutes(): Router {
       if (changed) {
         console.log(`[move-in] CLAUDE.md saved (${text.length} characters)${backup ? `; the one before is at ${backup}` : ''}`);
         // Anyone already awake wakes again with the new words, and says hello as themselves.
+        // The other engines' saved sessions go as well, or they'd carry on the old talk.
         restAllHeartbeats();
+        clearAllThreadSessions();
+        forgetCodexRooms();
       }
       writeMoveIn({ ...boxes, step: 'faces', ...(changed ? { hello: { status: 'idle' as const } } : {}) });
       res.json(view());

@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 
 const home = mkdtempSync(join(tmpdir(), 'brain-connected-'));
 const mcpPath = join(home, 'mcp.json');
@@ -16,6 +18,9 @@ loadConfig(join(home, 'config.yaml'));
 const { initDb } = await import('./db.js');
 const servers = await import('./db/mcp-servers.js');
 const { brainConnected } = await import('./brain-connected.js');
+const { setSecret, deleteSecret } = await import('./secrets.js');
+const { getManagedServerConfigs, getRouterTools, executeRouterTool } = await import('./mcp-bridge.js');
+const { buildNeuralisMcpConfig } = await import('./heartbeat/provision.js');
 const { buildOrientationParts } = await import('./hooks.js');
 const { thinNudge } = await import('./heartbeat/thin-nudge.js');
 const { getDefaultWakePrompts } = await import('./orchestrator.js');
@@ -68,18 +73,76 @@ test('a new house is never told about a brain, on any engine or in any wake', as
   assert.doesNotMatch(thinNudge(BIG_BLOCK, 8_000), BRAIN_WORDS);
 });
 
-test('the environment keys reach the Claude CLI lane, and only that one', async () => {
-  process.env.MIND_API_URL = 'https://brain.example';
-  assert.equal(brainConnected('claude-cli'), false, 'an address with no key is not a connection');
-  process.env.MIND_API_KEY = 'test-key';
-  assert.equal(brainConnected('claude-cli'), true);
-  assert.ok((await orientation('claude-cli')).some((p) => p.label === 'Brain'));
-  for (const engine of OTHERS) {
-    assert.equal(brainConnected(engine), false);
-    assert.ok(!(await orientation(engine)).some((p) => p.label === 'Brain'));
+test('an address and key reach every engine, saved in the app or in the environment', async () => {
+  const save: Array<[string, (name: string, value: string) => void]> = [
+    ['environment', (name, value) => { process.env[name.toUpperCase()] = value; }],
+    ['app', (name, value) => setSecret(name, value)],
+  ];
+  for (const [where, put] of save) {
+    delete process.env.MIND_API_URL;
+    delete process.env.MIND_API_KEY;
+    put('mind_api_url', 'https://brain.example/');
+    assert.equal(brainConnected(), false, 'an address with no key is not a connection');
+    put('mind_api_key', 'test-key');
+    for (const engine of ['claude-cli', ...OTHERS]) {
+      assert.equal(brainConnected(engine), true, `${where}: ${engine}`);
+      const brain = (await orientation(engine)).find((p) => p.label === 'Brain');
+      assert.ok(brain, `${where}: ${engine}`);
+      assert.equal(/neuralis-core/.test(brain.content), engine === 'claude-cli', 'only that lane has the pinned eight');
+      assert.doesNotMatch(brain.content, /ours, not hers|currently EMPTY|63 tools|\bwe\b/);
+    }
+    assert.deepEqual(getManagedServerConfigs(), [{ name: 'neuralis', url: 'https://brain.example/mcp', apiKey: 'test-key' }]);
+    const cli = buildNeuralisMcpConfig()!;
+    assert.match(cli, /https:\/\/brain\.example\/mcp\/core/);
+    assert.doesNotMatch(cli, /test-key/, 'the key never reaches the file');
   }
+  assert.equal(servers.listMcpServers().length, 0, 'and is never copied into the servers table');
   assert.match(getDefaultWakePrompts('Ivy').weekly_digest_prep, /Neuralis/);
   assert.match(thinNudge(BIG_BLOCK, 8_000), /to Cortex first/);
+});
+
+test('one added by hand is the one that counts, even switched off', () => {
+  setSecret('mind_api_url', 'https://brain.example');
+  setSecret('mind_api_key', 'test-key');
+  const id = addAppServer(['mind_orient']);
+  assert.deepEqual(getManagedServerConfigs().map((s) => s.name), ['memory']);
+  servers.setMcpServerEnabled(id, false);
+  assert.deepEqual(getManagedServerConfigs(), []);
+  assert.equal(brainConnected('codex-cli'), false);
+  servers.deleteMcpServer(id);
+  mcpJson({ neuralis: { type: 'http', url: 'https://elsewhere.example/mcp' } });
+  assert.deepEqual(getManagedServerConfigs(), []);
+});
+
+test('the saved brain’s tools are found, called with its key, and dropped when the key goes', async () => {
+  const seen: string[] = [];
+  const brain = createServer((req, res) => {
+    let body = '';
+    req.on('data', (d) => { body += d; });
+    req.on('end', () => {
+      seen.push(`${req.url} ${req.headers.authorization}`);
+      const msg = body ? JSON.parse(body) as { id?: number; method: string; params?: { name?: string } } : { method: '' };
+      if (msg.id === undefined) { res.writeHead(202).end(); return; }
+      const result = msg.method === 'initialize' ? { protocolVersion: '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'b', version: '1' } }
+        : msg.method === 'tools/list' ? { tools: [{ name: 'mind_orient', description: 'wake', inputSchema: { type: 'object', properties: {} } }] }
+          : { content: [{ type: 'text', text: `called ${msg.params?.name}` }] };
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result }));
+    });
+  });
+  await new Promise<void>((r) => brain.listen(0, '127.0.0.1', r));
+  try {
+    setSecret('mind_api_url', `http://127.0.0.1:${(brain.address() as AddressInfo).port}`);
+    setSecret('mind_api_key', 'test-key');
+    assert.ok((await getRouterTools()).some((t) => t.name === 'mind_orient'));
+    const said = await executeRouterTool('mind_orient', {});
+    assert.equal(said.ok, true);
+    assert.match(said.result, /called mind_orient/);
+    assert.ok(seen.length > 0 && seen.every((s) => s === '/mcp Bearer test-key'), seen.join());
+    deleteSecret('mind_api_key');
+    assert.ok(!(await getRouterTools()).some((t) => t.name === 'mind_orient'));
+  } finally {
+    brain.close();
+  }
 });
 
 test('a brain added in the app reaches the other engines while it is switched on', () => {

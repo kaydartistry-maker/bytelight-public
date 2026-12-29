@@ -34,6 +34,7 @@ describe('weekly maintenance wake registration', () => {
     assert.equal(task.category, 'routine');
     assert.ok(!task.conditional, 'janitor must fire regardless of user presence');
     assert.ok(!task.freshSession, 'janitor runs in the existing session');
+    assert.equal(task.defaultOff, true, 'a house without that board never hears it');
   });
 
   it('registers weekly_digest_prep weekly (Sunday 21:30, routine, unconditional)', () => {

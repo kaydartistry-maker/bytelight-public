@@ -179,7 +179,7 @@ Nothing prints. That means it worked.
 
 ## Step 4: Install it
 
-Go to [GETTING-STARTED.md](GETTING-STARTED.md) and start at **Step 1**. When you reach its Step 3 ("Download byte-light"), skip it. You already have your copy.
+Go to [GETTING-STARTED.md](GETTING-STARTED.md) and start at **Step 1**. When you reach its Step 2 ("Download bytelight"), skip it. You already have your copy.
 
 ---
 

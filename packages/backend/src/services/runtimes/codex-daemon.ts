@@ -909,6 +909,13 @@ export class InteractiveCodexRuntime implements AgentRuntime {
     }
   }
 
+  /** Let go of the conversation, so the next turn opens a new one. Never during a turn. */
+  forgetRoom(): void {
+    this.boundThreadId = null;
+    this.threadId = null;
+    this.resumePending = false;
+  }
+
   abort(): void {
     // BYTE-LIGHT ADAPTATION: byte-light's `AgentRuntime.abort` returns void
     // (the upstream version returned boolean). Slice 2 (from reference implementation

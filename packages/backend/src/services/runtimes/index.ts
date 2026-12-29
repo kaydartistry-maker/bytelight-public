@@ -201,6 +201,11 @@ function isOllamaEnabled(): boolean {
   return !!cfg.providers.ollama?.enabled && !!cfg.providers.ollama?.base_url;
 }
 
+/** Every Codex lane starts a new conversation on its next turn (their instructions were just replaced). */
+export function forgetCodexRooms(): void {
+  for (const lane of [codexCliRuntime, ...codexCliLaneRuntimes.values()]) lane.forgetRoom();
+}
+
 /**
  * Force-load the router tools registry so `getRouterTools()` populated
  * before any turn fires. Called by AgentService init in Step 4+; today

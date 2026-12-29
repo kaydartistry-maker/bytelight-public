@@ -102,6 +102,25 @@ describe('voice splitting from the registry', () => {
     assert.equal(VoiceService.splitByCompanion('I told Nova: no.', trio).length, 1);
   });
 
+  test('an emoji in the middle of a sentence never switches the voice', () => {
+    const pair: VoiceSpeaker[] = [{ id: 'teacup', name: 'Teacup', glyph: '🔥' }, { id: 'lantern', name: 'Lantern', glyph: '🌿' }];
+    assert.deepEqual(
+      VoiceService.splitByCompanion('**Teacup:** that was 🌿 good\n🔥 so good. Night, Lantern 🌿\n**🌿 Lantern:** night', pair).map((s) => s.voice),
+      ['teacup', 'lantern'],
+    );
+    assert.deepEqual(VoiceService.splitByCompanion('🔥 Teacup: hi\nLantern 🌿 hey', pair), [{ voice: 'teacup', text: 'hi' }, { voice: 'lantern', text: 'hey' }]);
+  });
+
+  test('after a rename, old messages still read in their own voice', () => {
+    const pair: VoiceSpeaker[] = [{ id: 'teacup', name: 'Kettle', glyph: null }, { id: 'paper-boat', name: 'Lantern', glyph: null }];
+    const voices = (t: string) => VoiceService.splitByCompanion(t, pair).map((s) => s.voice);
+    assert.deepEqual(voices('**Paper Boat:** hi\n**Teacup:** hey'), ['paper-boat', 'teacup']);
+    assert.deepEqual(voices('**Lantern:** hi\n**Kettle:** hey'), ['paper-boat', 'teacup']);
+    // A name someone has now is theirs, whoever had it first.
+    const swapped: VoiceSpeaker[] = [{ id: 'teacup', name: 'Lantern', glyph: null }, { id: 'lantern', name: 'Kettle', glyph: null }];
+    assert.deepEqual(VoiceService.splitByCompanion('**Lantern:** hi', swapped).map((s) => s.voice), ['teacup']);
+  });
+
   test('the house speakers come from residents, with legacy glyphs for rows without one', () => {
     house([['companion-a', 'Companion A'], ['companion-b', 'Companion B'], ['visitor', 'Visitor', 'elsewhere']]);
     const segs = VoiceService.splitByCompanion('🔷 hi\n🔶 yo');

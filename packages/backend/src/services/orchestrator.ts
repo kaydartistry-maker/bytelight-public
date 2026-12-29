@@ -522,7 +522,9 @@ export const DEFAULT_TASKS: TaskDefinition[] = [
   // Weekly maintenance routines — Sunday evening/night. Both are
   // reschedulable at runtime via `sc schedule reschedule <wakeType> "<cron>"`
   // (persisted in the config table like every other wake).
-  { wakeType: 'open_threads_janitor', label: 'Open Threads Janitor', cronExpr: '0 20 * * 0', category: 'routine' },
+  // The janitor ships OFF: it sweeps shared/open-threads.md, a board most
+  // houses don't keep.
+  { wakeType: 'open_threads_janitor', label: 'Open Threads Janitor', cronExpr: '0 20 * * 0', category: 'routine', defaultOff: true },
   { wakeType: 'weekly_digest_prep', label: 'Weekly Digest Prep', cronExpr: '30 21 * * 0', category: 'routine' },
   { wakeType: 'memory_diet', label: 'Memory Diet', cronExpr: '15 4 * * *', category: 'routine' },
   // The Treehouse at midday — Companion A and Companion B in

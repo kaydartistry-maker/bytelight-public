@@ -29,6 +29,7 @@ import { guestToolRefusal } from './turn-audience.js';
 import { createSingleFlight } from './single-flight.js';
 import { getMcpJsonTools, executeMcpJsonTool } from './mcp-json-bridge.js';
 import { managedServerKey } from './openart-auth.js';
+import { HOUSE_BRAIN_ID, houseBrainServer } from './house-brain.js';
 
 // ─── Local ToolSchema (NAMED ADAPTATION #2) ─────────────────────────
 // Field-for-field identical to the source fork's services/router.ts ToolSchema.
@@ -68,6 +69,8 @@ const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 // until this window elapses, capping churn at one attempt per window.
 const FAILURE_BACKOFF_MS = 5 * 60 * 1000; // 5 minutes — matches the success TTL cadence
 const failedDiscoveryAt: Map<number, number> = new Map();
+/** The brain address and key last looked at, so a changed one isn't served from memory. */
+let brainSeen = '';
 
 interface ManagedMcpServer {
   id: number;
@@ -81,12 +84,25 @@ interface ManagedMcpServer {
 
 const managedServers: Map<number, ManagedMcpServer> = new Map();
 
+/** The servers added in the app, and the brain saved in Secrets when there is one. */
+function serverRows() {
+  const brain = houseBrainServer();
+  return brain ? [...listMcpServers(), brain] : listMcpServers();
+}
+
 /**
  * Load and discover tools from DB-managed MCP servers.
  * Uses cached schemas with 5-min TTL — re-discovers when stale.
  */
 async function loadManagedServers(): Promise<void> {
-  const rows = listMcpServers();
+  const rows = serverRows();
+  // A new address or key for the brain is a new server: look again right away.
+  const brain = rows.find((r) => r.id === HOUSE_BRAIN_ID);
+  const known = brain ? `${brain.url}\n${brain.api_key}` : '';
+  if (known !== brainSeen) {
+    brainSeen = known;
+    invalidateManagedServer(HOUSE_BRAIN_ID);
+  }
   const now = Date.now();
 
   // Track which DB IDs still exist (for cleanup)
@@ -157,7 +173,7 @@ async function loadManagedServers(): Promise<void> {
       });
 
       // Persist cache to DB
-      updateMcpServerToolsCache(row.id, JSON.stringify(tools), new Date().toISOString());
+      if (row.id !== HOUSE_BRAIN_ID) updateMcpServerToolsCache(row.id, JSON.stringify(tools), new Date().toISOString());
       failedDiscoveryAt.delete(row.id); // recovered — clear any backoff
       console.log(`[MCP] managed:${row.name}: discovered ${tools.length} tools`);
     } catch (err) {
@@ -259,8 +275,7 @@ export async function getRouterTools(): Promise<ToolSchema[]> {
  * Returns { name, url, apiKey } for each enabled managed server.
  */
 export function getManagedServerConfigs(): Array<{ name: string; url: string; apiKey: string | null }> {
-  const rows = listMcpServers();
-  return rows
+  return serverRows()
     .filter(r => r.enabled)
     .map(r => ({ name: r.name, url: r.url, apiKey: r.api_key }));
 }

@@ -72,26 +72,43 @@ const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
  * shape across speakers in the historical order, longest first. A speaker
  * without a glyph keeps only the bold-name forms, so plain prose "Name:" is
  * never read as a header.
+ *
+ * Only the original pair's glyphs are headers wherever they stand. Anyone
+ * else's emoji turns up in ordinary talk ("night, Ivy 🌿"), so it only counts
+ * beside their name at the start of a line, the same as the bubbles.
  */
 export function buildSpeakerRegex(speakers: readonly VoiceSpeaker[]): RegExp {
-  const forms: Array<(n: string, g: string | null) => string | null> = [
+  const forms: Array<(n: string, g: string | null, old: boolean) => string | null> = [
     (n, g) => `\\*\\*\\s*${g ? `${g}?` : ''}\\s*${n}\\s*:?\\s*[—–-][^*\\n]*\\*\\*`,
     (n, g) => `\\*\\*\\s*${g ? `${g}?` : ''}\\s*${n}:?\\s*\\*\\*`,
     (n, g) => (g ? `\\*\\*\\s*${n}\\s*:?\\s*${g}\\s*\\*\\*` : null),
     (n, g) => (g ? `${g}?\\s*\\*\\*\\s*${n}:?\\s*\\*\\*` : null),
     (n) => `\\*\\*\\s*${n}:?\\s*\\*\\*`,
-    (n, g) => (g ? `${g}?\\s*${n}:` : null),
-    (n, g) => (g ? `${n}\\s*:?\\s*${g}` : null),
-    (_n, g) => g,
+    (n, g, old) => (g ? (old ? `${g}?\\s*${n}:` : `^[^\\S\\n]*(?:${g})?[^\\S\\n]*${n}:`) : null),
+    (n, g, old) => (g ? (old ? `${n}\\s*:?\\s*${g}` : `^[^\\S\\n]*${n}[^\\S\\n]*:?[^\\S\\n]*${g}`) : null),
+    (_n, g, old) => (old ? g : null),
   ];
   const alternatives: string[] = [];
   for (const form of forms) {
     for (const sp of speakers) {
-      const alt = form(escapeRe(sp.name), sp.glyph ? escapeRe(sp.glyph) : null);
+      const alt = form(escapeRe(sp.name), sp.glyph ? escapeRe(sp.glyph) : null, sp.id in LEGACY_SPEAKER_GLYPHS);
       if (alt) alternatives.push(alt);
     }
   }
-  return new RegExp(`(?:${alternatives.join('|')})`, 'g');
+  return new RegExp(`(?:${alternatives.join('|')})`, 'gm');
+}
+
+/**
+ * The speakers, and the name each one's id was made from: after a rename, what
+ * they wrote before still finds their voice. A name someone uses now always
+ * wins. Longest first, so "Ann-Marie" is never read as "Ann".
+ */
+function withOldNames(speakers: readonly VoiceSpeaker[]): VoiceSpeaker[] {
+  const taken = new Set(speakers.map((s) => s.name.toLocaleLowerCase()));
+  const old = speakers
+    .map((s) => ({ ...s, name: s.id.replace(/[-_]+/g, ' ').trim().replace(/(^|\s)\p{L}/gu, (c) => c.toLocaleUpperCase()) }))
+    .filter((s) => s.name && !taken.has(s.name.toLocaleLowerCase()));
+  return [...speakers, ...old].sort((a, b) => b.name.length - a.name.length);
 }
 
 export class VoiceService {
@@ -661,10 +678,11 @@ export class VoiceService {
       if (text.trim()) segments.push({ voice: fallbackVoice, text: text.trim() });
       return segments.filter((s) => VoiceService.isSpeakable(s.text));
     }
-    const SPEAKER_RE = buildSpeakerRegex(speakers);
+    const named = withOldNames(speakers);
+    const SPEAKER_RE = buildSpeakerRegex(named);
 
     const detectVoice = (m: string): string =>
-      speakers.find((sp) => m.includes(sp.name) || (!!sp.glyph && m.includes(sp.glyph)))?.id ?? fallbackVoice;
+      (named.find((sp) => m.includes(sp.name)) ?? named.find((sp) => !!sp.glyph && m.includes(sp.glyph)))?.id ?? fallbackVoice;
 
     let currentVoice = fallbackVoice;
     let lastIdx = 0;

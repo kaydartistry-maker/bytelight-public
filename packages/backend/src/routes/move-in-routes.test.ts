@@ -1,6 +1,6 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 // Moving in: who sees it, what lands in CLAUDE.md, and the first hello.
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const home = mkdtempSync(join(tmpdir(), 'move-in-'));
@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
-import { loadConfig, PROJECT_ROOT } from '../config.js';
+import { DATA_ROOT, loadConfig, PROJECT_ROOT } from '../config.js';
 import { openPairHouse } from '../test-support/pair-house.js';
 import { createMessage, createThread, getMessages } from '../services/db.js';
 import { getDb } from '../services/db/init.js';
@@ -271,4 +271,23 @@ test('finishing twice keeps the first answer', () => {
   finishMoveIn('wizard');
   finishMoveIn('lived_in');
   assert.equal(readMoveIn().finished?.how, 'wizard');
+});
+
+test('new instructions let go of every saved room, even right after a restart', async () => {
+  // What a restart leaves: nothing awake, only the rooms saved on disk and in the database.
+  const io = join(DATA_ROOT, 'heartbeat', 'primary', 'io');
+  mkdirSync(io, { recursive: true });
+  const saved = [join(io, '.session-id'), join(io, '.room-id')];
+  for (const f of saved) writeFileSync(f, crypto.randomUUID());
+  say('system');
+  const inRoom = () => getDb().prepare("SELECT current_session_id AS s FROM threads WHERE id = 'home'").get() as { s: string | null };
+  getDb().prepare("UPDATE threads SET current_session_id = 'old' WHERE id = 'home'").run();
+
+  await call('POST', '/instructions', { keep: true });
+  assert.ok(saved.every((f) => existsSync(f)), 'keeping the file keeps the room');
+  assert.equal(inRoom().s, 'old');
+
+  assert.equal((await call('POST', '/instructions', { mode: 'whole', whole: '# Someone new' })).status, 200);
+  assert.ok(saved.every((f) => !existsSync(f)));
+  assert.equal(inRoom().s, null);
 });

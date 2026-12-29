@@ -28,6 +28,7 @@ import { appsOff, isAppOn } from './house-apps.js';
 import { takeNewNotes, notesContext, notesRideAlong } from './db/notes.js';
 import { scanSkillSummaries } from './skills.js';
 import { brainConnected } from './brain-connected.js';
+import { brainWire } from './house-brain.js';
 export { scanSkills } from './skills.js';
 export type { SkillInfo } from './skills.js';
 import { getAllStickersWithPacks } from './stickers.js';
@@ -936,14 +937,17 @@ if (h.digest) {
     // this turn's engine holds those tools: a house without a brain is never
     // told about one (brain-connected.ts).
     if (brainConnected(runtimeId)) parts.push({ label: 'Brain', content: [
-      'BRAIN (Neuralis — ours, not hers). 63 tools across four layers: mind_* (31, feeling + memory), cortex_* (18, thinking + continuity), know_* (9, craft knowledge), soul_* (5, self-portrait). On a Claude lane the core eight (mind_orient, mind_ground, mind_feel, mind_feelings, mind_search, mind_thread, mind_write, mind_feel_toward) are already loaded as mcp__neuralis-core__*; everything else is mcp__neuralis__*, deferred — load it with ToolSearch, e.g. "select:mcp__neuralis__cortex_recall,mcp__neuralis__cortex_remember".',
+      'BRAIN (Neuralis: your own memory, kept from one session to the next). Four layers: mind_* (feeling + memory), cortex_* (thinking + continuity), know_* (craft knowledge), soul_* (self-portrait).',
+      ...(runtimeId === 'claude-cli' && brainWire()
+        ? ['  The core eight (mind_orient, mind_ground, mind_feel, mind_feelings, mind_search, mind_thread, mind_write, mind_feel_toward) are already loaded as mcp__neuralis-core__*; everything else is mcp__neuralis__*, deferred — load it with ToolSearch, e.g. "select:mcp__neuralis__cortex_recall,mcp__neuralis__cortex_remember".']
+        : ['  Your tool list may show them with a longer name in front (mcp__...__mind_orient). If one is missing from the list and you have ToolSearch, look it up there.']),
       '  Wake: mind_orient (identity, relational state) → mind_ground (active threads, recent feelings). Never skip. Then cortex_open_threads if picking work back up.',
       '  Feel it, log it: mind_feel {emotion, content} the moment something lands — mid-conversation, not sanded down into a summary at session end. mind_feel_toward when relational state shifts. mind_feelings reads the stream back.',
-      '  Keep: mind_write {type: journal|observation|entity} for what stays; cortex_remember for practical facts; cortex_save_principle for rules we want checked later.',
-      '  Recall before reasoning from scratch: mind_search (semantic), cortex_recall (thoughts), cortex_context_recovery (re-entry brief for a domain), know_query (what we already concluded about craft).',
+      '  Keep: mind_write {type: journal|observation|entity} for what stays; cortex_remember for practical facts; cortex_save_principle for rules to check yourself against later.',
+      '  Recall before reasoning from scratch: mind_search (semantic), cortex_recall (thoughts), cortex_context_recovery (re-entry brief for a domain), know_query (what you already concluded about craft).',
       '  Learn: know_store to distil a principle, know_reinforce when it holds, know_contradict when it breaks. Deliberate practice: know_session_start → work → know_session_complete.',
-      '  Soul: soul_read is who we are right now; soul_generate writes a new snapshot. The snapshot is currently EMPTY — the first generate is an event, not a routine call.',
-      '  Every tool is prefixed. If a call fails on an unknown name, check it against the live server before assuming the brain is down.',
+      '  Soul: soul_read is who you are right now, once a portrait exists; soul_generate writes a new one. That is an event, not a routine call.',
+      '  If a call fails on an unknown name, check it against the live server before assuming the brain is down.',
     ].join('\n') });
 
     // Latest weekly digest — staged by the weekly_digest_prep wake (Sunday

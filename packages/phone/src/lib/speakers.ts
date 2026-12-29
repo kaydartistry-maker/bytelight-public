@@ -129,6 +129,9 @@ interface Marker {
   speaker: SpeakerId;
 }
 
+/** Code, fenced or inline. `Name:` in there is code, not someone speaking. */
+const CODE_RE = /^[^\S\n]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?^[^\S\n]*\1[^\S\n]*$|`[^`\n]+`/gm;
+
 /** Every marker in the text, ordered, non-overlapping, longest-first on ties. */
 function findMarkers(input: string, roster?: SpeakerRoster | null): Marker[] {
   const found: Marker[] = [];
@@ -167,7 +170,10 @@ function findMarkers(input: string, roster?: SpeakerRoster | null): Marker[] {
     }
   }
 
-  return found.sort((a, b) => a.index - b.index);
+  const code = [...input.matchAll(CODE_RE)].map((c) => [c.index, c.index + c[0].length]);
+  return found
+    .filter((f) => !code.some(([from, to]) => f.index >= from && f.index < to))
+    .sort((a, b) => a.index - b.index);
 }
 
 /** Split a companion message into ordered per-speaker segments. Single-speaker or

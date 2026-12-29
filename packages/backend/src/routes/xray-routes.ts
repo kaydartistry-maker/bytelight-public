@@ -17,7 +17,7 @@ export function createXrayRoutes(): Router {
   // X-Ray: Identity (CLAUDE.md)
   router.get('/xray/identity', async (_req, res) => {
     try {
-      const claudeMdPath = resolve(process.cwd(), 'CLAUDE.md');
+      const claudeMdPath = getBytelightConfig().agent.claude_md_path;
       if (!existsSync(claudeMdPath)) {
         res.json({ content: null, error: 'CLAUDE.md not found' });
         return;
@@ -35,7 +35,7 @@ export function createXrayRoutes(): Router {
         res.status(400).json({ error: 'content required' });
         return;
       }
-      const claudeMdPath = resolve(process.cwd(), 'CLAUDE.md');
+      const claudeMdPath = getBytelightConfig().agent.claude_md_path;
       // Backup before writing
       if (existsSync(claudeMdPath)) {
         const backup = readFileSync(claudeMdPath, 'utf-8');

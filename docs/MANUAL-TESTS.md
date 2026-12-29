@@ -47,6 +47,9 @@ Do these after every UI-touching batch.
 - [ ] Write one to them, then tell them it's there → they can read it
 - [ ] Ask for a field note about today → it's on the Field Notes page under today
 
+### 1e. A brain saved in the app
+- [ ] Save the brain's address and key in Settings, then ask a companion to look something up in it, on each engine you use → they can, with no restart
+
 ### 2. WebSocket reconnect
 - [ ] Inspect the backend log after connecting → it reports only whether a cookie exists; the cookie value/session token is absent
 - [ ] With chat open, stop the backend (`Ctrl+C` in terminal)
@@ -303,7 +306,7 @@ For installs in zones whose tzdata Node may be late to update (Paraguay's 2024 D
 - [ ] A thread with <5 new messages since its cursor produces no block and no error
 
 ### 22. Weekly maintenance wakes (Sunday night)
-- [ ] `sc schedule status` lists both `open_threads_janitor` (`0 20 * * 0`) and `weekly_digest_prep` (`30 21 * * 0`)
+- [ ] `sc schedule status` lists both `open_threads_janitor` (`0 20 * * 0`, off in a new house) and `weekly_digest_prep` (`30 21 * * 0`)
 - [ ] Manually trigger `open_threads_janitor` → a report file appears at `data/janitor/open-threads-diff-<today>.md` classifying board items (RESOLVED / STALE / ACTIONABLE / BLOCKED); `shared/open-threads.md` is NOT modified
 - [ ] Manually trigger `weekly_digest_prep` → a brief appears at `data/digests/digest-<YYYY-Www>.md` (ISO week) covering what shipped / mood arc / key conversations / what's blocked
 - [ ] Start a fresh session AFTER a weekly digest exists → orientation includes a "Weekly digest" block naming the file path (log line `[Orientation] weekly digest injected: ...`); with no weekly digest file, that block is absent and there is no crash

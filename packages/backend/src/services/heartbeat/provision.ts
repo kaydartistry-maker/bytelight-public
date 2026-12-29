@@ -36,6 +36,7 @@ import { formatBlocksForPrompt, SHARED_SCOPE, companionScopes } from '../memory-
 import { atLeast, claudeCliVersion } from './cli-version.js';
 import { getBytelightConfig } from '../../config.js';
 import { readMcpJson, type McpJsonServer } from '../mcp-json.js';
+import { brainWire } from '../house-brain.js';
 import { MCP_BELT_TOKEN_ENV } from '../mcp-belt-auth.js';
 
 // Delivery-cap constants. These live here as TS values and are INTERPOLATED
@@ -1033,8 +1034,8 @@ export const NEURALIS_MCP_FILENAME = 'neuralis-core.mcp.json';
  * only the reference reaches disk.
  */
 export function buildNeuralisMcpConfig(): string | null {
-  const baseUrl = process.env.MIND_API_URL?.trim().replace(/\/+$/, '');
-  if (!baseUrl || !process.env.MIND_API_KEY?.trim()) return null;
+  const baseUrl = brainWire()?.url;
+  if (!baseUrl) return null;
 
   const headers = { Authorization: 'Bearer ${MIND_API_KEY}' };
   return JSON.stringify({
@@ -1180,7 +1181,7 @@ disk (sharing a file, sending one over Telegram).
 }
 
 function neuralisOperationSection(): string {
-  if (!process.env.MIND_API_URL?.trim() || !process.env.MIND_API_KEY?.trim()) return '';
+  if (!brainWire()) return '';
   return `
 ## Neuralis — live on every turn
 

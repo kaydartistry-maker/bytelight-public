@@ -51,6 +51,14 @@ test('one companion, and three', () => {
   );
 });
 
+test('a name inside code is code', () => {
+  const fenced = 'Teacup: here\n```yaml\nLantern: 3\n**Lantern:** 4\n```\nand `**Lantern:**` too';
+  assert.deepEqual(speakers(fenced), [['teacup', fenced.slice('Teacup: '.length)]]);
+  assert.deepEqual(speakers('Teacup: a\n```\nx\n```\nLantern: b'), [['teacup', 'a\n```\nx\n```'], ['lantern', 'b']]);
+  // A fence nobody closed doesn't swallow the next one to speak.
+  assert.deepEqual(speakers('Teacup: a ```\nLantern: b').map(([s]) => s), ['teacup', 'lantern']);
+});
+
 test('after a rename, new and old messages both find the same companion', () => {
   const renamed = [face('teacup', 'Kettle', '🔥'), lantern];
   assert.deepEqual(speakers('**Kettle:** hi\n**Lantern:** hey', renamed), [['teacup', 'hi'], ['lantern', 'hey']]);

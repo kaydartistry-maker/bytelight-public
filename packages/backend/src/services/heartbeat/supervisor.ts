@@ -20,7 +20,7 @@ import { laneIdentityFor } from './lane-identity.js';
 import { spawn, execSync, type ChildProcess } from 'child_process';
 import {
   existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync, renameSync,
-  appendFileSync, statSync, openSync, readSync, closeSync, createWriteStream,
+  appendFileSync, statSync, openSync, readSync, closeSync, createWriteStream, readdirSync,
   type WriteStream,
 } from 'fs';
 import { randomUUID } from 'crypto';
@@ -37,6 +37,7 @@ import { laneDirName } from './lane-dir.js';
 import { baselineFrom, BASELINE_FILE } from './block-drift.js';
 import { heldBaseline, lastInjectedClaudeMd, planHold } from './held-instructions.js';
 import { getCarriedBlocks } from '../memory-blocks.js';
+import { brainWire } from '../house-brain.js';
 
 const IS_WIN = process.platform === 'win32';
 const WATCHDOG_TIMEOUT = (parseInt(process.env.HEARTBEAT_WATCHDOG_TIMEOUT || '300', 10)) * 1000;
@@ -905,6 +906,11 @@ function pidIsRunning(pid: number): boolean {
   }
 }
 
+const brainMark = (): string => {
+  const wire = brainWire();
+  return wire ? `${wire.url}\n${wire.key}` : '';
+};
+
 export class HeartbeatSession {
   readonly key: string;
   readonly dir: string;
@@ -981,6 +987,8 @@ export class HeartbeatSession {
    *  the instant she picks something — so the running session's own identity
    *  has to be captured here or the poll banks a model never tried. */
   private launchedModel = '';
+  /** The brain address and key the running child was started with (memory only, never logged). */
+  private launchedBrain = '';
   /** Why a relaunch is currently being slept off. Only a 'model' backoff is
    *  curable by her picking something else — an auth or cap sleep must run its
    *  full course, because cutting those short just hammers the thing that is
@@ -1322,8 +1330,11 @@ export class HeartbeatSession {
       // `templateChanged` (see provision.claudemd.test.ts); this extends the
       // same ride-the-next-recycle rule to contract edits, matching the
       // upstream warm lane's semantics.
-      if (modelChanged || effortChanged) {
-        console.log(`[Heartbeat:${this.key}] ${modelChanged ? 'model' : 'effort'} changed — recycling session`);
+      // A brain connected, changed or taken away in the app: the child reads its
+      // servers once, at launch, so the same room is reopened with the new ones.
+      const brainChanged = !!this.child && this.launchedBrain !== brainMark();
+      if (modelChanged || effortChanged || brainChanged) {
+        console.log(`[Heartbeat:${this.key}] ${modelChanged ? 'model' : effortChanged ? 'effort' : 'brain'} changed — recycling session`);
         // Bank WHY. A setting change is the one requested recycle that did not
         // mean "give me a new conversation", so the relaunch reopens the room
         // she was standing in instead of taking it away.
@@ -1790,6 +1801,10 @@ export class HeartbeatSession {
     // Subscription lane: child must NOT see byte-light's API credentials.
     // Covers byte-light's BYOK surface — see STRIPPED_ENV_KEYS for the list.
     const env = stripChildEnv(process.env);
+    // The brain's key, wherever it was saved: the lane's config names it, never holds it.
+    const brain = brainWire();
+    if (brain) env.MIND_API_KEY = brain.key;
+    this.launchedBrain = brainMark();
     // The house kit's own credential, referenced by name in the lane's MCP
     // config (provision.ts) the way the brain key is; never an API key.
     try {
@@ -2137,6 +2152,12 @@ export class HeartbeatSession {
     if (this.sleepPoll) { clearInterval(this.sleepPoll); this.sleepPoll = null; }
   }
 
+  /** Let go of the saved room, so the next launch opens a new one even after a restart. */
+  forgetRoom(): void {
+    this.sessionId = null;
+    this.roomId = null;
+  }
+
   stop(): void {
     this.stopping = true;
     this.watchdogRecycle = false;
@@ -2222,9 +2243,23 @@ export function __setHeartbeatSessionForTests(key: string, session: HeartbeatSes
  * Put every warm lane to sleep; each wakes as a new session on its next turn,
  * reading CLAUDE.md as it is then. For when their instructions were just
  * replaced (moving in). The caller makes sure no turn is running.
+ *
+ * The rooms saved on disk go too: after a restart no lane is in memory yet, and
+ * its first launch would reopen the room that still holds the old words.
  */
 export function restAllHeartbeats(): void {
-  for (const s of sessions.values()) s.stop();
+  for (const s of sessions.values()) {
+    s.stop();
+    s.forgetRoom();
+  }
+  const root = join(DATA_ROOT, 'heartbeat');
+  let lanes: string[] = [];
+  try { lanes = readdirSync(root); } catch { /* no lane has ever run */ }
+  for (const lane of lanes) {
+    for (const file of [SESSION_ID_FILE, ROOM_ID_FILE]) {
+      try { unlinkSync(join(root, lane, 'io', file)); } catch { /* it had none */ }
+    }
+  }
 }
 
 export function shutdownAllHeartbeats(): void {

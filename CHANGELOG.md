@@ -19,6 +19,12 @@ byte-light is a fork of [Resonant](https://github.com/codependentai/resonant), t
 - **They can write in Letters and Field Notes now.** Companions can write you (or each other) a letter, open now, when you choose, on a date or at a place you saved, and read the ones you write them: `letter_write`, `letter_read`, `letter_open`, or `sc letter`. They can leave a line or two about the day in Field Notes: `field_note_write`, `field_note_read`, or `sc fieldnote`. A letter to a name nobody in the house has is refused, since a letter can never be changed.
 - Companions are told about the apps that are on, one short page each (`packages/shared/src/house-apps.ts`), instead of one long list. Two Places commands they were told about never existed; they're gone.
 - A house with no brain connected is never told it has one.
+- **A brain saved in the app now reaches your companions.** Its address and key in Settings used to turn on recall and the journal only. Now every engine gets the brain's tools too, with no restart. One you added yourself as a server still counts first.
+- What companions are told about the brain is true for any house now, and for the engine they're on.
+- Changing the instructions during move-in always starts them fresh, even if the house restarted in between.
+- X-Ray shows and saves the `CLAUDE.md` the house really uses, wherever it was started from.
+- The weekly Open Threads bell ships off. It swept a board most houses don't keep; turn it on in Schedules if you do.
+- Read-aloud no longer changes voice at an emoji in the middle of a sentence, and old messages keep their voice after a rename. A `Name:` inside code no longer splits a bubble.
 - **Shared replies show under the right names.** A house set up under its first companion's name showed every shared reply as that companion's. It is put right once, the first time the house starts after this update, old replies included.
 - With one companion in the house, their replies always show their name and face, old ones included.
 - Moving in names anyone whose box is still empty before going on, and their first hello shows as just their words.
