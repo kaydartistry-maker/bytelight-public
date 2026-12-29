@@ -1,7 +1,7 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import { Router } from 'express';
 import { existsSync, readFileSync, writeFileSync, readdirSync } from 'fs';
-import { join, resolve } from 'path';
+import { join } from 'path';
 import { listTriggers, getMostRecentActiveThread, listThreads } from '../services/db.js';
 import { buildOrientationParts, getNativeClaudeMemoryDir, type HookContext } from '../services/hooks.js';
 import { registry } from '../services/registry.js';
@@ -51,7 +51,7 @@ export function createXrayRoutes(): Router {
   router.get('/xray/memory', async (_req, res) => {
     try {
       const config = getBytelightConfig();
-      const repoMemoryDir = resolve(process.cwd(), '.claude/memory');
+      const repoMemoryDir = join(getBytelightConfig().agent.cwd, '.claude/memory');
       const nativeMemoryDir = getNativeClaudeMemoryDir(config.agent.cwd);
 
       const readMemory = (memoryDir: string) => {
@@ -87,7 +87,7 @@ export function createXrayRoutes(): Router {
         res.status(400).json({ error: 'content required' });
         return;
       }
-      const memoryDir = resolve(process.cwd(), '.claude/memory');
+      const memoryDir = join(getBytelightConfig().agent.cwd, '.claude/memory');
       const filePath = join(memoryDir, filename);
 
       // Security: ensure we're staying within memory dir

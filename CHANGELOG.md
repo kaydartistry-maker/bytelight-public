@@ -22,7 +22,7 @@ byte-light is a fork of [Resonant](https://github.com/codependentai/resonant), t
 - **A brain saved in the app now reaches your companions.** Its address and key in Settings used to turn on recall and the journal only. Now every engine gets the brain's tools too, with no restart. One you added yourself as a server still counts first.
 - What companions are told about the brain is true for any house now, and for the engine they're on.
 - Changing the instructions during move-in always starts them fresh, even if the house restarted in between.
-- X-Ray shows and saves the `CLAUDE.md` the house really uses, wherever it was started from.
+- X-Ray shows and saves the `CLAUDE.md` and memory files the house really uses, wherever it was started from.
 - The weekly Open Threads bell ships off. It swept a board most houses don't keep; turn it on in Schedules if you do.
 - Read-aloud no longer changes voice at an emoji in the middle of a sentence, and old messages keep their voice after a rename. A `Name:` inside code no longer splits a bubble.
 - **Shared replies show under the right names.** A house set up under its first companion's name showed every shared reply as that companion's. It is put right once, the first time the house starts after this update, old replies included.
