@@ -81,6 +81,9 @@ describe('library EPUB reader', () => {
 
   it('turns XHTML into blank-line paragraphs and resolves relative paths', () => {
     assert.deepEqual(xhtmlToText(page('<div><p>a &amp; b</p><p>  c  </p></div><script>x()</script>')), { text: 'a & b\n\nc', heading: null });
+    // A loosely closed script never ends up in the words, and a <header> is not a <head>.
+    assert.equal(xhtmlToText(page('<header><p>kept</p></header><script>x()</script ><p>a</p>')).text, 'kept\n\na');
+    assert.equal(xhtmlToText(page('<scr<script>1</script>ipt>x()</script><p>a</p>')).text, 'a');
     assert.equal(resolvePath('OEBPS/text/one.xhtml', '../images/c%201.jpg#x'), 'OEBPS/images/c 1.jpg');
   });
 

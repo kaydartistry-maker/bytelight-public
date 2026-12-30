@@ -98,6 +98,11 @@ describe('VoiceService.whisperSubtext', () => {
     assert.equal(VoiceService.whisperSubtext(input), expected);
   });
 
+  it('drops extra spaces and Windows line ends do not stop it', () => {
+    assert.equal(VoiceService.whisperSubtext('-#    be good\r'), '[whispers] be good\r');
+    assert.equal(VoiceService.whisperSubtext('-#  be good', false), 'be good');
+  });
+
   it('requires whitespace after -# (does not mangle "-#hashtag")', () => {
     assert.equal(VoiceService.whisperSubtext('-#nope'), '-#nope');
   });

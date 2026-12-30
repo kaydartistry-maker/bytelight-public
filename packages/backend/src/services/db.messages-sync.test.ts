@@ -14,7 +14,7 @@ const tmpRoot = mkdtempSync(join(tmpdir(), 'messages-sync-test-'));
 const dbPath = join(tmpRoot, 'test.db');
 writeFileSync(join(tmpRoot, 'config.yaml'), 'agent:\n  cwd: .\n  model: claude-sonnet-4-6\n');
 
-const { initDb, createMessage, getMessages, softDeleteMessage } = await import('./db.js');
+const { initDb, createMessage, getMessages, searchMessages, softDeleteMessage } = await import('./db.js');
 
 const T = 'sync-thread';
 before(() => {
@@ -49,5 +49,20 @@ describe('getMessages afterSequence', () => {
     const missed = getMessages({ threadId: T, limit: 200, afterSequence: lastSeen });
     assert.equal(missed.length, 5);
     assert.deepEqual(missed.map((m) => m.id), all.slice(-5).map((m) => m.id));
+  });
+});
+
+describe('searchMessages', () => {
+  it('finds a backslash, a percent and an underscore as themselves', () => {
+    const at = new Date(Date.UTC(2026, 0, 2)).toISOString();
+    const say = (id: string, content: string) => createMessage({ id, threadId: T, role: 'user', content, createdAt: at });
+    say('q-1', 'it lives in C:\\houses\\teacup');
+    say('q-2', 'battery at 100% now');
+    say('q-3', 'the file is snake_case');
+    const found = (query: string) => searchMessages({ query }).messages.map((m) => m.id);
+    assert.deepEqual(found('C:\\houses'), ['q-1']);
+    assert.deepEqual(found('\\'), ['q-1']);
+    assert.deepEqual(found('100%'), ['q-2']);
+    assert.deepEqual(found('snake_'), ['q-3']);
   });
 });

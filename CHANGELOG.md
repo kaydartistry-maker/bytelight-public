@@ -6,6 +6,15 @@ byte-light is a fork of [Resonant](https://github.com/codependentai/resonant), t
 
 ---
 
+## 2026-12-30 — GitHub's code scanner, read line by line
+
+- Searching your messages for something with a backslash in it (`C:\houses`) finds it now.
+- Sticker packs can only ever write or delete inside their own folder.
+- The code that pairs the Theater's Ear is picked evenly, and two fallback ids no longer come from a guessable random number.
+- Hidden script text in a loosely written ebook no longer shows up in the book.
+
+---
+
 ## 2026-12-28 — moving in
 
 - **A new house opens on "Who's moving in?"** Paste each companion's instructions or add their files (or one file for all of them), add faces and your name, pick a look, and they say hello first, on your own engine. No file to open. Your place is kept on the house, so the phone and the laptop agree. A house you have already talked in never sees it.

@@ -82,9 +82,8 @@ function readWaiting(): WaitingCode | null {
 
 /** "Connect the Ear": a fresh one-time code (any older waiting code is replaced). */
 export function createPairingCode(now = Date.now()): { code: string; expiresAt: string } {
-  const bytes = crypto.randomBytes(PAIRING_LENGTH);
   let code = '';
-  for (let i = 0; i < PAIRING_LENGTH; i++) code += PAIRING_ALPHABET[bytes[i] % PAIRING_ALPHABET.length];
+  for (let i = 0; i < PAIRING_LENGTH; i++) code += PAIRING_ALPHABET[crypto.randomInt(PAIRING_ALPHABET.length)];
   const expiresAt = now + PAIRING_TTL_MS;
   setConfig(EAR_KEYS.pairing, JSON.stringify({ hash: sha256(code), expiresAt, misses: 0 } satisfies WaitingCode));
   return { code, expiresAt: new Date(expiresAt).toISOString() };

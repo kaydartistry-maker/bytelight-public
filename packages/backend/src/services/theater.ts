@@ -157,7 +157,7 @@ export function getNight(id: string, root = theaterDir()): TheaterNight | null {
   try {
     return JSON.parse(readFileSync(path, 'utf8')) as TheaterNight;
   } catch (err) {
-    console.error(`[theater] night ${id} could not be read:`, err);
+    console.error('[theater] night %s could not be read:', id, err);
     return null;
   }
 }

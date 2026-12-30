@@ -1,4 +1,5 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
+import { randomUUID } from 'node:crypto';
 import { errMessage } from '../util/errors.js';
 
 /**
@@ -89,11 +90,7 @@ function rssMb(): number {
  * crypto (Node 18+); the fallback keeps this from ever throwing.
  */
 function generateSessionId(): string {
-  try {
-    return globalThis.crypto.randomUUID();
-  } catch {
-    return `bytelight-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  }
+  return randomUUID();
 }
 
 // ─── Timeouts ───────────────────────────────────────────────────

@@ -409,7 +409,7 @@ describe('reading a Copilot activity CSV', () => {
   });
 
   it('refuses a CSV that is not Copilot activity', async () => {
-    await assert.rejects(previewExport(jsonOf('name,age\nSam,4').replace(/\.json$/, '.json')), /not a chat export/);
+    await assert.rejects(previewExport(jsonOf('name,age\nSam,4')), /not a chat export/);
   });
 });
 

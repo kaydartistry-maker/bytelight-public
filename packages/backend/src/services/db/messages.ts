@@ -301,7 +301,7 @@ export function searchMessages(params: {
   offset?: number;
 }): { messages: Array<{ id: string; thread_id: string; role: string; content: string; content_type: string; created_at: string; thread_name: string }>; total: number } {
   const { query, threadId, limit = 50, offset = 0 } = params;
-  const escapedQuery = query.replace(/[%_]/g, '\\$&');
+  const escapedQuery = query.replace(/[\\%_]/g, '\\$&');
   const searchPattern = `%${escapedQuery}%`;
 
   let whereClause = "WHERE m.deleted_at IS NULL AND m.content LIKE ? ESCAPE '\\'";

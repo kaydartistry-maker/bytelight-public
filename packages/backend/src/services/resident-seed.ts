@@ -27,9 +27,9 @@ export function residentIdFor(name: string): string {
     .toLowerCase()
     .replace(/['’]/g, '')
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
+    .replace(/^-|-$/g, '')
     .slice(0, 40)
-    .replace(/-+$/g, '');
+    .replace(/-$/, '');
 }
 
 /** Clean the yaml list: names trimmed, ids derived, blanks and repeats dropped. */

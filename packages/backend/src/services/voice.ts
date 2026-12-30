@@ -708,9 +708,9 @@ export class VoiceService {
   // A model without audio tags just loses the marker and reads the line plain.
   static whisperSubtext(text: string, expressive = true): string {
     return text.split('\n').map(line => {
-      const m = line.match(/^-#\s+(.*)$/);
-      if (!m) return line;
-      return expressive ? `[whispers] ${m[1]}` : m[1];
+      if (!/^-#\s/.test(line)) return line;
+      const words = line.slice(2).trimStart();
+      return expressive ? `[whispers] ${words}` : words;
     }).join('\n');
   }
 

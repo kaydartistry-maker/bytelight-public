@@ -19,6 +19,8 @@ test('names become stable ids', () => {
   assert.equal(residentIdFor('River'), 'river');
   assert.equal(residentIdFor("D'Artagnan Rivera"), 'dartagnan-rivera');
   assert.equal(residentIdFor('Zoë'), 'zoe');
+  assert.equal(residentIdFor('  --Tea -- Cup!! '), 'tea-cup');
+  assert.equal(residentIdFor(`${'a'.repeat(39)} b`), 'a'.repeat(39));
 });
 
 test('the yaml list is cleaned: blanks and repeats dropped, given ids kept', () => {

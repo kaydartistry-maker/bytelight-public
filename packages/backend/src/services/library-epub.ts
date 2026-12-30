@@ -65,7 +65,11 @@ export function resolvePath(base: string, href: string): string {
 /** One XHTML file → paragraphs separated by blank lines, plus its first heading. */
 export function xhtmlToText(xhtml: string): { text: string; heading: string | null } {
   let body = xhtml.match(/<body[^>]*>([\s\S]*)<\/body>/i)?.[1] ?? xhtml;
-  body = body.replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, '');
+  // Until nothing changes: taking one out can leave another behind it.
+  for (let before = ''; before !== body;) {
+    before = body;
+    body = body.replace(/<(script|style|head)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
+  }
   const heading = body.match(/<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/i)?.[1];
   const marked = body
     .replace(/<br\s*\/?>/gi, '\n')
