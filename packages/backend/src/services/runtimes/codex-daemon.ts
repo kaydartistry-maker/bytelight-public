@@ -713,6 +713,34 @@ function stripThoughtMarker(text: string): string {
   return out.join('\n').trim();
 }
 
+/** Tokens one turn has spent so far, summed over its model calls. */
+interface TurnTokens { input: number; output: number; cacheRead: number; cacheWrite: number; lastTotal: number | null }
+
+/**
+ * Add one `thread/tokenUsage/updated` notice to the turn's count. Codex sends
+ * one after every model call, with the call itself in `tokenUsage.last` and the
+ * whole session in `tokenUsage.total`. A resumed thread replays its old count
+ * first, so a notice only counts when it names the turn that is running, and
+ * the same session total is never counted twice.
+ */
+function addTurnTokens(tokens: TurnTokens, params: any, activeTurnId: string | null): void {
+  const last = params?.tokenUsage?.last;
+  if (typeof last?.inputTokens !== 'number' || typeof last?.outputTokens !== 'number') return;
+  if (!activeTurnId || (params.turnId && String(params.turnId) !== activeTurnId)) return;
+  const sessionTotal = params.tokenUsage.total?.totalTokens;
+  if (typeof sessionTotal === 'number') {
+    if (sessionTotal === tokens.lastTotal) return;
+    tokens.lastTotal = sessionTotal;
+  }
+  // Codex counts cached tokens inside inputTokens; our rows keep them apart.
+  const cacheRead = last.cachedInputTokens ?? 0;
+  const cacheWrite = last.cacheWriteInputTokens ?? 0;
+  tokens.input += Math.max(0, last.inputTokens - cacheRead - cacheWrite);
+  tokens.output += last.outputTokens;
+  tokens.cacheRead += cacheRead;
+  tokens.cacheWrite += cacheWrite;
+}
+
 /**
  * Normalize one daemon notification into zero-or-more byte-light runtime
  * events, updating open-tool bookkeeping as a side effect. Terminal
@@ -1078,6 +1106,7 @@ export class InteractiveCodexRuntime implements AgentRuntime {
     // so a real item/started never double-renders). Fresh per turn — never
     // leaks across the warm connection's turns.
     const startedToolIds = new Set<string>();
+    const turnTokens: TurnTokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, lastTotal: null };
     this.connection.onNotification((method, params) => {
       // Notif-method trace. One low-volume line per daemon notification so a
       // live turn can confirm exactly which item/* events the compiled
@@ -1114,6 +1143,7 @@ export class InteractiveCodexRuntime implements AgentRuntime {
       if (method === 'turn/started' && params?.turn?.id) {
         this.activeTurnId = String(params.turn.id);
       }
+      if (method === 'thread/tokenUsage/updated') addTurnTokens(turnTokens, params, this.activeTurnId);
 
       // A guest's turn reached for a tool: stop it here, before whatever the
       // tool returns can reach a reply (see GUEST_SANDBOX_POLICY). Any item
@@ -1173,6 +1203,12 @@ export class InteractiveCodexRuntime implements AgentRuntime {
       )) {
         if (event.type === 'done' && event.finishReason !== 'aborted' && event.finishReason !== 'error') {
           turnCompleted = true;
+        }
+        // One usage row per turn, however many model calls it took. The
+        // subscription has no per-turn price, so cost stays empty.
+        if (event.type === 'done' && turnTokens.input + turnTokens.output + turnTokens.cacheRead + turnTokens.cacheWrite > 0) {
+          const { input: fresh, output, cacheRead, cacheWrite } = turnTokens;
+          yield { type: 'usage', input: fresh, output, cacheRead, cacheWrite, cost: null };
         }
         yield event;
       }

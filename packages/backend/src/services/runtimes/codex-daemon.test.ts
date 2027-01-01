@@ -705,6 +705,50 @@ describe('InteractiveCodexRuntime — live activity (Slice 1)', () => {
     assertSingleTerminal(events);
   });
 
+  /** One `thread/tokenUsage/updated` notice, the shape Codex sends today. */
+  const tokenNotice = (turnId: string, sessionTotal: number, last: { input: number; cached: number; output: number }) => ({
+    method: 'thread/tokenUsage/updated',
+    params: {
+      threadId: 'daemon-thread-1',
+      turnId,
+      tokenUsage: {
+        total: { totalTokens: sessionTotal, inputTokens: sessionTotal, cachedInputTokens: 0, cacheWriteInputTokens: 0, outputTokens: 0, reasoningOutputTokens: 0 },
+        last: { totalTokens: last.input + last.output, inputTokens: last.input, cachedInputTokens: last.cached, cacheWriteInputTokens: 0, outputTokens: last.output, reasoningOutputTokens: 0 },
+        modelContextWindow: 475000,
+      },
+    },
+  });
+
+  test('a turn with several model calls files one usage event, cached tokens kept apart, before done', async () => {
+    scriptActivityTurn(conn, [
+      [tokenNotice('turn-1', 5000, { input: 1000, cached: 600, output: 50 })],
+      [tokenNotice('turn-1', 6300, { input: 1200, cached: 1000, output: 100 })],
+    ], FINAL);
+
+    const events = await collect(new InteractiveCodexRuntime(FAST).runTurn(buildInput()));
+
+    const usage = events.filter((e) => e.type === 'usage');
+    assert.deepEqual(usage, [{ type: 'usage', input: 600, output: 150, cacheRead: 1600, cacheWrite: 0, cost: null }]);
+    assert.deepEqual(types(events).slice(-2), ['usage', 'done']);
+    assertSingleTerminal(events);
+  });
+
+  test("a resumed thread's replayed count and a repeated notice are not counted", async () => {
+    scriptActivityTurn(conn, [
+      [tokenNotice('an-older-turn', 5000, { input: 9000, cached: 0, output: 900 })],
+      [
+        tokenNotice('turn-1', 6100, { input: 1000, cached: 0, output: 100 }),
+        tokenNotice('turn-1', 6100, { input: 1000, cached: 0, output: 100 }),
+      ],
+    ], FINAL);
+
+    const events = await collect(new InteractiveCodexRuntime(FAST).runTurn(buildInput()));
+
+    assert.deepEqual(events.filter((e) => e.type === 'usage'), [
+      { type: 'usage', input: 1000, output: 100, cacheRead: 0, cacheWrite: 0, cost: null },
+    ]);
+  });
+
   test('routine rateLimits telemetry (low utilization, no reset time) raises NO rate_limit event', async () => {
     // The daemon rides a rateLimits object on ordinary token-count updates.
     // At ~45% with no reset time this is NOT a real limit — it must not
