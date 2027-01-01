@@ -52,7 +52,12 @@ import { capImageBlocks, MAX_IMAGES_PER_TURN, type ImageBlock } from './visual-b
 import { prepareVisionImage, type PreparedVisionImage } from './vision-image-preprocessor.js';
 import type { NormalizedImage } from './runtimes/types.js';
 import { VoiceService } from './voice.js';
+import { astraOn, howItSounded, warmAstra } from './astra-ear.js';
+import { callAside, saidOnCall } from './call-talk.js';
+import { listenForSounds, warmEars } from './ears.js';
+import { heardAside, WORDLESS_LAUGH } from './heard.js';
 import { detectWhisperHallucination } from './voice-transcript-guard.js';
+import { countMessage, MESSAGES_PER_MINUTE } from './message-cap.js';
 import {
   MAX_AUDIO_CHUNKS_PER_RECORDING,
   MAX_AUDIO_BUFFER_SIZE,
@@ -289,7 +294,6 @@ export function createWebSocketServer(server: HTTPServer, agentService?: AgentSe
     extWs.audioBytes = 0;
     extWs.voiceAudioChunkCount = 0;
     extWs.voiceCaptureMode = 'dictation';
-    extWs.voiceAnalyzeToneRequested = false;
     extWs.activeRecordingId = null;
     extWs.transcriptionAbort = null;
     extWs.userAgent = request.headers['user-agent'] || '';
@@ -297,8 +301,6 @@ export function createWebSocketServer(server: HTTPServer, agentService?: AgentSe
     extWs.tabVisible = true;
     extWs.messageCount = 0;
     extWs.messageWindowStart = Date.now();
-    extWs.prosodyAbort = null;
-    extWs.realtimeProsody = null;
     extWs.missedPongs = 0;
     extWs.lastPongAt = Date.now();
 
@@ -426,19 +428,13 @@ export function createWebSocketServer(server: HTTPServer, agentService?: AgentSe
           return;
         }
 
-        // Rate limit (120 msgs/min, exempt system messages)
-        // The toy's phone is never held back: a lost report would leave a wrong picture.
-        if (msgType !== 'pong' && msgType !== 'visibility' && msgType !== 'toy_report' && msgType !== 'toy_answer') {
-          const now = Date.now();
-          if (now - extWs.messageWindowStart > 60000) {
-            extWs.messageCount = 0;
-            extWs.messageWindowStart = now;
-          }
-          extWs.messageCount++;
-          if (extWs.messageCount > 120) {
-            sendError(extWs, 'rate_limited', 'Too many messages');
-            return;
-          }
+        // So many messages a minute. A call's sound and the signs of life on the
+        // line are not among them (message-cap.ts).
+        const room = countMessage(extWs, msgType, Date.now());
+        if (room !== 'ok') {
+          if (room === 'full') console.warn(`[WS] Refusing messages for the rest of the minute: over ${MESSAGES_PER_MINUTE} from ${extWs.deviceType}, first refused: ${JSON.stringify(String(msgType).slice(0, 40))}`);
+          sendError(extWs, 'rate_limited', 'Too many messages');
+          return;
         }
 
         const maxSize = msgType === 'voice_audio' ? MAX_VOICE_MESSAGE_SIZE : MAX_TEXT_MESSAGE_SIZE;
@@ -456,7 +452,7 @@ export function createWebSocketServer(server: HTTPServer, agentService?: AgentSe
           case 'message':
             registry.touchUserActivity();
             registry.touchUserWebActivity();
-            await handleMessageSend(clientMsg, extWs, agent);
+            await handleMessageSend(clientMsg, extWs, agent, spokenExtras(clientMsg));
             break;
           case 'sync':
             handleSync(clientMsg, extWs);
@@ -620,12 +616,6 @@ export function createWebSocketServer(server: HTTPServer, agentService?: AgentSe
     });
 
     extWs.on('close', () => {
-      if (extWs.prosodyAbort) {
-        extWs.prosodyAbort.abort();
-        extWs.prosodyAbort = null;
-      }
-      extWs.realtimeProsody?.abort();
-      extWs.realtimeProsody = null;
       if (extWs.transcriptionAbort) {
         extWs.transcriptionAbort.abort();
         extWs.transcriptionAbort = null;
@@ -706,10 +696,16 @@ export function planDispatchOrder(roster: ReadonlyArray<Pick<Companion, 'brain'>
   return brains;
 }
 
+interface SendExtras {
+  /** One line for the companion, ahead of the words. Never shown in the chat. */
+  aside?: string;
+}
+
 async function handleMessageSend(
   msg: Extract<ClientMessage, { type: 'message' }>,
   ws: ExtendedWebSocket,
-  agentService: AgentService
+  agentService: AgentService,
+  extras: SendExtras = {},
 ): Promise<void> {
   // A retry after a socket or backend restart receives the original durable
   // receipt. Do not broadcast or dispatch the turn twice.
@@ -912,16 +908,7 @@ async function handleMessageSend(
     }
   }
 
-  // Prepend prosody tone context if present
-  if (msg.metadata && typeof msg.metadata === 'object') {
-    const prosody = (msg.metadata as Record<string, unknown>).prosody as Record<string, number> | undefined;
-    if (prosody && Object.keys(prosody).length > 0) {
-      const toneEntries = Object.entries(prosody)
-        .map(([emotion, score]) => `${emotion}: ${score}`)
-        .join(', ');
-      agentPrompt = `[Voice tone — ${toneEntries}]\n${agentPrompt}`;
-    }
-  }
+  if (extras.aside) agentPrompt = `${extras.aside}\n${agentPrompt}`;
 
   // Process through agent — agent service handles streaming, DB storage, and broadcasting
   let leaseId: string | null = null;
@@ -1182,53 +1169,48 @@ function discardActiveCapture(ws: ExtendedWebSocket): void {
   ws.audioChunks = [];
   ws.audioBytes = 0;
   ws.voiceAudioChunkCount = 0;
-  ws.voiceAnalyzeToneRequested = false;
   ws.activeRecordingId = null;
-  ws.realtimeProsody?.abort();
-  ws.realtimeProsody = null;
 }
 
-// How long a finished utterance waits for Hume's live tone scores.
-const REALTIME_PROSODY_WAIT_MS = 1_800;
+/** How long finished words may wait for the ears. They started together, so this is rarely used up. */
+const EARS_WAIT_MS = 600;
+/** With no words at all, the ears are the only ones who know whether anything was said. */
+const WORDLESS_WAIT_MS = 3_000;
+
+/** Astra answers over the internet. A line that comes later than this after the words is let go. */
+const ASTRA_WAIT_MS = 1_500;
+
+function within<T>(work: Promise<T>, ms: number, otherwise: T): Promise<T> {
+  let timer: NodeJS.Timeout;
+  return Promise.race([work, new Promise<T>((resolve) => { timer = setTimeout(() => resolve(otherwise), ms); })]).finally(() => clearTimeout(timer));
+}
+
+/** What whoever answers should know about words that were spoken rather than typed. */
+function spokenExtras(msg: Extract<ClientMessage, { type: 'message' }>): SendExtras {
+  const userName = getBytelightConfig().identity.user_name;
+  const aside = [saidOnCall(msg) ? callAside(userName) : null, heardAside(msg, userName)].filter(Boolean).join('\n');
+  return aside ? { aside } : {};
+}
 
 function handleVoiceStart(
   ws: ExtendedWebSocket,
   msg: Extract<ClientMessage, { type: 'voice_start' }>
 ): void {
-  // A fresh utterance supersedes any transcription/prosody still winding down
+  // A fresh utterance supersedes any transcription still winding down
   // from the previous one. In conversation mode this matters: a quick retry
   // must never let an older result arrive after the newer turn.
   ws.transcriptionAbort?.abort();
   ws.transcriptionAbort = null;
-  ws.prosodyAbort?.abort();
-  ws.prosodyAbort = null;
-  ws.realtimeProsody?.abort();
-  ws.realtimeProsody = null;
   ws.audioChunks = [];
   ws.audioBytes = 0;
   ws.voiceAudioChunkCount = 0;
   ws.isRecording = true;
   ws.audioMimeType = safeAudioMimeType(msg.mimeType);
   ws.voiceCaptureMode = msg.mode || 'dictation';
-  // Tone is a conversation-mode opt-in. It runs on Hume's live EVI stream;
-  // the old batch API stays dead.
-  // Without a Hume key the request is still honoured as 'unavailable'.
-  ws.voiceAnalyzeToneRequested = (
-    ws.voiceCaptureMode === 'conversation'
-    && msg.analyzeTone === true
-  );
+  if (ws.voiceCaptureMode === 'conversation') warmAstra();
   ws.activeRecordingId = typeof msg.recordingId === 'string' ? msg.recordingId : null;
+  warmEars();
 
-  if (ws.voiceAnalyzeToneRequested && voiceServiceInstance?.canAnalyzeRealtimeProsody === true) {
-    try {
-      // Open before the first MediaRecorder blob so EVI receives a continuous
-      // live WebM stream. The phone cancels silent starts after ten seconds.
-      ws.realtimeProsody = voiceServiceInstance.createRealtimeProsodySession();
-    } catch {
-      // Tone is optional; microphone capture and transcription continue.
-      ws.realtimeProsody = null;
-    }
-  }
 }
 
 function handleVoiceAudio(
@@ -1259,7 +1241,6 @@ function handleVoiceAudio(
 
   ws.audioChunks.push(chunk);
   ws.audioBytes += chunk.length;
-  ws.realtimeProsody?.pushAudio(chunk);
 }
 
 async function handleVoiceStop(
@@ -1271,16 +1252,9 @@ async function handleVoiceStop(
   if (!matchesActiveRecording(ws, (msg as { recordingId?: unknown } | undefined)?.recordingId)) return;
   ws.isRecording = false;
   const recordingId = msg?.recordingId || ws.activeRecordingId || undefined;
-  const toneRequested = ws.voiceAnalyzeToneRequested;
   ws.voiceAudioChunkCount = 0;
-  ws.voiceAnalyzeToneRequested = false;
-  // This utterance's live tone sidecar now belongs to this stop; a newer
-  // voice_start opens its own.
-  const realtimeProsody = ws.realtimeProsody ?? null;
-  ws.realtimeProsody = null;
 
   if (ws.audioChunks.length === 0) {
-    realtimeProsody?.abort();
     const statusMsg: ServerMessage = {
       type: 'transcription_status',
       status: 'error',
@@ -1306,7 +1280,6 @@ async function handleVoiceStop(
   ws.audioBytes = 0;
 
   if (!voiceServiceInstance?.canTranscribe) {
-    realtimeProsody?.abort();
     const errorMsg: ServerMessage = {
       type: 'transcription_status',
       status: 'error',
@@ -1325,35 +1298,27 @@ async function handleVoiceStop(
     const transcriptionAbort = new AbortController();
     ws.transcriptionAbort = transcriptionAbort;
 
-    // Abort any previous prosody analysis and create new controller
-    if (ws.prosodyAbort) ws.prosodyAbort.abort();
-    const prosodyAbort = new AbortController();
-    ws.prosodyAbort = prosodyAbort;
-
-    // Fire Whisper + Hume in parallel — prosody is enrichment, not critical
-    // path. A live call's tone comes from its EVI sidecar (bounded wait);
-    // dictation only ever uses the legacy batch path, which is off by default.
-    const prosodyPromise: Promise<Record<string, number> | null> = realtimeProsody
-      ? realtimeProsody.finish(REALTIME_PROSODY_WAIT_MS).catch(() => null)
-      : voiceServiceInstance.canAnalyzeProsody
-        ? voiceServiceInstance.analyzeProsody(audioBuffer, ws.audioMimeType, prosodyAbort.signal).catch(err => {
-            if (err?.name === 'AbortError') return null;
-            console.warn('[Voice] Prosody analysis failed (continuing):', err);
-            return null;
-          })
-        : Promise.resolve(null);
-    const [transcript, prosody] = await Promise.all([
-      voiceServiceInstance.transcribe(audioBuffer, ws.audioMimeType),
-      prosodyPromise,
-    ]);
+    // The ears listen at the same time, and never hold the words up for long.
+    const listening = listenForSounds(audioBuffer, ws.audioMimeType);
+    const describing = ws.voiceCaptureMode === 'conversation' && astraOn() ? howItSounded(audioBuffer, ws.audioMimeType) : null;
+    const transcript = await voiceServiceInstance.transcribe(audioBuffer, ws.audioMimeType);
+    // Whisper's stock sign-off phrases replaced real speech twice on Jul 21,
+    // 2026. When the whole utterance is one of them, ask for a repeat instead
+    // of delivering a video outro as her words — treat it like an empty transcript.
+    const wordsAt = Date.now();
+    const stockPhrase = detectWhisperHallucination(transcript);
+    const wordless = !transcript.trim() || !!stockPhrase;
+    const sounds = await within(listening, wordless ? WORDLESS_WAIT_MS : EARS_WAIT_MS, []);
+    // On a call, a laugh on its own is an answer. A dictated message needs words.
+    const laughed = wordless && ws.voiceCaptureMode === 'conversation' && sounds.includes('laughing');
+    const how = describing && (!wordless || laughed) ? await within(describing, Math.max(0, wordsAt + ASTRA_WAIT_MS - Date.now()), null) : null;
 
     // A newer voice_start superseded this turn while we were transcribing;
     // drop the stale result rather than delivering it against the new turn.
     if (ws.transcriptionAbort !== transcriptionAbort) return;
     ws.transcriptionAbort = null;
-    if (ws.prosodyAbort === prosodyAbort) ws.prosodyAbort = null;
 
-    if (!transcript.trim()) {
+    if (!laughed && !transcript.trim()) {
       const emptyMsg: ServerMessage = {
         type: 'transcription_status',
         status: 'error',
@@ -1364,11 +1329,7 @@ async function handleVoiceStop(
       return;
     }
 
-    // Whisper's stock sign-off phrases replaced real speech twice on Jul 21,
-    // 2026. When the whole utterance is one of them, ask for a repeat instead
-    // of delivering a video outro as her words — treat it like an empty transcript.
-    const stockPhrase = detectWhisperHallucination(transcript);
-    if (stockPhrase) {
+    if (!laughed && stockPhrase) {
       console.warn(`[Voice] Transcript rejected as Whisper stock phrase: "${transcript.trim()}"`);
       const suspectMsg: ServerMessage = {
         type: 'transcription_status',
@@ -1380,23 +1341,15 @@ async function handleVoiceStop(
       return;
     }
 
-    if (prosody) {
-      console.log(`[Voice] Prosody detected: ${JSON.stringify(prosody)}`);
-    }
-
     const completeMsg: ServerMessage = {
       type: 'transcription_status',
       status: 'complete',
-      text: transcript,
-      ...(prosody && { prosody }),
-      // When tone was requested we always report status: 'complete' when the
-      // live EVI sidecar returned scores, 'unavailable' otherwise.
-      ...(toneRequested && { prosodyStatus: prosody ? 'complete' : 'unavailable' }),
+      text: laughed ? WORDLESS_LAUGH : transcript,
+      ...((sounds.length > 0 || how) && { heard: { ...(sounds.length > 0 && { sounds }), ...(how && { how }) } }),
       ...(recordingId && { recordingId }),
     };
     ws.send(JSON.stringify(completeMsg));
   } catch (error) {
-    realtimeProsody?.abort();
     console.error('[Voice] Transcription error:', error);
     const errorMsg: ServerMessage = {
       type: 'transcription_status',
@@ -1413,8 +1366,7 @@ async function handleVoiceStop(
 }
 
 // Abandon an in-progress capture without transcribing. Discards buffered
-// audio, clears the active recording, and aborts any in-flight transcription
-// or prosody work.
+// audio, clears the active recording, and aborts any in-flight transcription.
 function handleVoiceCancel(
   ws: ExtendedWebSocket,
   msg: Extract<ClientMessage, { type: 'voice_cancel' }>
@@ -1424,14 +1376,9 @@ function handleVoiceCancel(
   ws.audioChunks = [];
   ws.audioBytes = 0;
   ws.voiceAudioChunkCount = 0;
-  ws.voiceAnalyzeToneRequested = false;
   ws.activeRecordingId = null;
   ws.transcriptionAbort?.abort();
   ws.transcriptionAbort = null;
-  ws.prosodyAbort?.abort();
-  ws.prosodyAbort = null;
-  ws.realtimeProsody?.abort();
-  ws.realtimeProsody = null;
 }
 
 function handleVoiceMode(

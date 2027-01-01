@@ -7,13 +7,21 @@
 import { send } from './socket';
 import { setState } from './store';
 import { VAD_WORKLET_SOURCE } from './vad-worklet';
+import { createCutInDetector, type CutInJudge } from '../lib/cut-in';
+import { startScreenClock } from '../lib/screen-clock';
+import { createSpeechDetector } from '../lib/speech-detector';
 
 export type VoiceRecordingMode = 'dictation' | 'conversation';
 
+/**
+ * Why a capture ended with nothing to send. quiet: nobody spoke. noise: only a
+ * bump. tap: she ended it before saying anything. limit: it ran as long as a
+ * capture may, which means nothing was listening to it.
+ */
+export type EmptyCapture = 'quiet' | 'noise' | 'tap' | 'limit';
+
 export interface VoiceRecordingOptions {
   mode?: VoiceRecordingMode;
-  /** Opt in to the server-side Hume EVI tone sidecar for this utterance. */
-  analyzeTone?: boolean;
   autoStopOnSilence?: boolean;
   silenceMs?: number;
   minSpeechMs?: number;
@@ -29,7 +37,20 @@ export interface VoiceRecordingOptions {
   maxCaptureMs?: number;
   onLevel?: (level: number) => void;
   onSpeechStart?: () => void;
-  onSpeechTimeout?: () => void;
+  onSpeechTimeout?: (why: EmptyCapture) => void;
+  /** Carries straight on from the last capture: no chime to wait out, same room. */
+  continuing?: boolean;
+  /**
+   * Listens while companions are speaking, for somebody talking over them.
+   * onSpeechStart then means they were cut in on.
+   */
+  over?: {
+    judge: CutInJudge;
+    /** Their voice is coming out of the speaker right now. */
+    sounding: () => boolean;
+    /** Turn them down for a moment (true), or back up. */
+    onDip: (down: boolean) => void;
+  };
 }
 
 let mediaRecorder: MediaRecorder | null = null;
@@ -68,7 +89,7 @@ let audioContext: AudioContext | null = null;
  * it is the whole fix. One idle context costs nothing.
  */
 let vadModuleLoadedFor: AudioContext | null = null;
-let analyserFrame: number | null = null;
+let stopScreenClock: (() => void) | null = null;
 /**
  * A second, independent driver for the speech detector, living on the audio
  * thread. requestAnimationFrame stops firing the moment the page is not being
@@ -91,6 +112,15 @@ let startingGeneration: number | null = null;
 let activeVoicedMs: number | null = null;
 let activeMinVoicedMs = 0;
 let voicelessCaptureHandler: (() => void) | null = null;
+/** How loud the room was when a capture last listened to it. */
+let lastNoiseFloor: number | null = null;
+/** The room as it was before they started, for whoever judges what is louder than it. */
+export function roomLoudness(): number { return lastNoiseFloor ?? 0.006; }
+/** The "go ahead" chime, and a little for it to die away. */
+const CHIME_MS = 400;
+/** How long a new capture waits for the last one to let go. */
+const RELEASE_WAIT_MS = 1_500;
+let releaseWaiters: Array<() => void> = [];
 
 function pickMimeType(): string {
   const candidates = [
@@ -133,8 +163,8 @@ async function blobToBase64(blob: Blob): Promise<string> {
 }
 
 function stopAnalyser(): void {
-  if (analyserFrame !== null) cancelAnimationFrame(analyserFrame);
-  analyserFrame = null;
+  stopScreenClock?.();
+  stopScreenClock = null;
   if (vadWorklet) {
     vadWorklet.port.onmessage = null;
     try { vadWorklet.disconnect(); } catch { /* already torn down */ }
@@ -188,101 +218,68 @@ function beginVoiceActivityDetection(
   }
 
   const samples = new Float32Array(analyser.fftSize);
-  const startedAt = performance.now();
-  const calibrationUntil = startedAt + 600;
-  const silenceMs = options.silenceMs ?? 1150;
-  const minSpeechMs = options.minSpeechMs ?? 250;
-  const maxUtteranceMs = options.maxUtteranceMs ?? 90_000;
-  const maxWaitForSpeechMs = options.maxWaitForSpeechMs;
-  const minVoicedMs = options.minVoicedMs ?? 0;
-  let noiseFloor = 0.006;
-  let speechFrames = 0;
-  let speechStartedAt = 0;
-  let lastSpeechAt = 0;
-  let heardSpeech = false;
+  const listening = {
+    silenceMs: options.silenceMs ?? 1150,
+    minSpeechMs: options.minSpeechMs ?? 250,
+    minVoicedMs: options.minVoicedMs ?? 0,
+    maxUtteranceMs: options.maxUtteranceMs ?? 90_000,
+    maxWaitForSpeechMs: options.maxWaitForSpeechMs,
+  };
+  const over = options.over;
+  const detector = over
+    ? createCutInDetector({ ...listening, judge: over.judge, sounding: over.sounding, room: roomLoudness() }, performance.now())
+    : createSpeechDetector({
+      ...listening,
+      ...(options.continuing && lastNoiseFloor !== null
+        ? { noiseFloor: lastNoiseFloor }
+        : { settleMs: CHIME_MS }),
+    }, performance.now());
   let lastLevelAt = 0;
-  let voicedMs = 0;
-  let lastTickAt = startedAt;
   levelCallback = options.onLevel || null;
   activeVoicedMs = 0;
-  activeMinVoicedMs = minVoicedMs;
-  voicelessCaptureHandler = options.onSpeechTimeout || null;
+  activeMinVoicedMs = options.minVoicedMs ?? 0;
+  voicelessCaptureHandler = () => options.onSpeechTimeout?.('tap');
 
-  const tick = () => {
-    if (activeRecordingId !== recordingId || recorder.state !== 'recording') return;
+  /** One look at the microphone. False once there is nothing left to look at. */
+  const look = (): boolean => {
+    if (activeRecordingId !== recordingId || recorder.state !== 'recording') return false;
 
     analyser.getFloatTimeDomainData(samples);
     let sum = 0;
     for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
     const rms = Math.sqrt(sum / samples.length);
     const now = performance.now();
-
-    if (
-      !heardSpeech
-      && maxWaitForSpeechMs !== undefined
-      && now - startedAt >= maxWaitForSpeechMs
-    ) {
-      cancelSpecificRecording(recorder, recordingId);
-      options.onSpeechTimeout?.();
-      return;
-    }
-
-    if (!heardSpeech && now < calibrationUntil) {
-      noiseFloor = noiseFloor * 0.88 + rms * 0.12;
-    }
-    // Adaptive enough for fans and old-house background noise, but capped so
-    // a noisy calibration window cannot make ordinary speech invisible.
-    const threshold = Math.max(0.018, Math.min(0.08, noiseFloor * 2.4 + 0.006));
+    const heard = detector.push(rms, now);
+    activeVoicedMs = detector.voicedMs();
+    lastNoiseFloor = detector.noiseFloor();
 
     if (now - lastLevelAt >= 50) {
-      levelCallback?.(Math.min(1, rms / Math.max(threshold * 1.8, 0.001)));
+      levelCallback?.(Math.min(1, rms / Math.max(detector.threshold() * 1.8, 0.001)));
       lastLevelAt = now;
     }
 
-    const frameMs = Math.min(100, Math.max(0, now - lastTickAt));
-    lastTickAt = now;
-
-    if (rms >= threshold) {
-      speechFrames += 1;
-      lastSpeechAt = now;
-      voicedMs += frameMs;
-      activeVoicedMs = voicedMs;
-      if (!heardSpeech && speechFrames >= 3) {
-        heardSpeech = true;
-        speechStartedAt = now;
-        options.onSpeechStart?.();
-      }
-    } else {
-      speechFrames = Math.max(0, speechFrames - 1);
-    }
-
-    if (
-      heardSpeech
-      && now - speechStartedAt >= minSpeechMs
-      && now - lastSpeechAt >= silenceMs
-    ) {
-      // A gust, a bump or a truck passing can clear the threshold for a few
-      // frames without a word in it. Drop that clip rather than handing the
+    if (heard === 'dip' || heard === 'undip') over?.onDip(heard === 'dip');
+    if (heard === 'start') options.onSpeechStart?.();
+    if (heard === 'quiet' || heard === 'noise') {
+      // A gust, a bump or a truck passing can clear the bar for a moment
+      // without a word in it. Drop that clip rather than handing the
       // transcriber silence and letting it fill the gap for her.
-      if (voicedMs < minVoicedMs) {
-        cancelSpecificRecording(recorder, recordingId);
-        options.onSpeechTimeout?.();
-        return;
-      }
-      stopSpecificRecording(recorder, recordingId);
-      return;
+      cancelSpecificRecording(recorder, recordingId);
+      options.onSpeechTimeout?.(heard);
+      return false;
     }
-
-    if (heardSpeech && now - speechStartedAt >= maxUtteranceMs) {
+    if (heard === 'end') {
       stopSpecificRecording(recorder, recordingId);
-      return;
+      return false;
     }
-
-    analyserFrame = requestAnimationFrame(tick);
+    return true;
   };
 
-  analyserFrame = requestAnimationFrame(tick);
-  void attachAudioThreadDriver(recordingId, tick);
+  stopScreenClock = startScreenClock(look, {
+    request: (callback) => requestAnimationFrame(callback),
+    cancel: (id) => cancelAnimationFrame(id),
+  });
+  void attachAudioThreadDriver(recordingId, look);
   return true;
 }
 
@@ -291,7 +288,7 @@ function beginVoiceActivityDetection(
  * the screen clock covers the first fraction of a second on its own, and every
  * failure path simply leaves the detector running exactly as it does today.
  */
-async function attachAudioThreadDriver(recordingId: string, tick: () => void): Promise<void> {
+async function attachAudioThreadDriver(recordingId: string, look: () => void): Promise<void> {
   const context = audioContext;
   const source = analyserSource;
   if (!context || !source || !context.audioWorklet) return;
@@ -317,7 +314,7 @@ async function attachAudioThreadDriver(recordingId: string, tick: () => void): P
       // what keeps echo cancellation from scrubbing her voice to silence.
       numberOfOutputs: 0,
     });
-    node.port.onmessage = () => tick();
+    node.port.onmessage = () => look();
     source.connect(node);
     vadWorklet = node;
   } catch {
@@ -371,6 +368,21 @@ function releaseCapture(recordingId: string, stream: MediaStream, recorder: Medi
   if (mediaRecorder === recorder) mediaRecorder = null;
   activeRecordingId = null;
   suppressStopFrame = false;
+  const waiters = releaseWaiters;
+  releaseWaiters = [];
+  for (const go of waiters) go();
+}
+
+/** The last sound of a capture is still being packed up when the next one is asked for. */
+function captureReleased(): Promise<void> {
+  if (!activeRecordingId) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(resolve, RELEASE_WAIT_MS);
+    releaseWaiters.push(() => {
+      window.clearTimeout(timer);
+      resolve();
+    });
+  });
 }
 
 function stopSpecificRecording(recorder: MediaRecorder, recordingId: string): void {
@@ -390,16 +402,22 @@ function cancelSpecificRecording(recorder: MediaRecorder, recordingId: string): 
 
 export async function startVoiceRecording(options: VoiceRecordingOptions = {}): Promise<string> {
   if (mediaRecorder && mediaRecorder.state !== 'inactive') return activeRecordingId || '';
-  if (activeRecordingId) {
-    // The recorder has stopped but its final MediaRecorder blob is still
-    // converting. Refuse a handoff until that capture releases instead of
-    // letting old audio bleed into a new recording.
-    throw new Error('The previous microphone turn is still closing');
-  }
   if (startingGeneration !== null) return '';
 
   const generation = ++captureGeneration;
   startingGeneration = generation;
+
+  if (activeRecordingId) {
+    // The recorder has stopped but its final MediaRecorder blob is still
+    // converting. Wait for that capture to let go instead of letting old audio
+    // bleed into a new recording.
+    await captureReleased();
+    if (generation !== captureGeneration || activeRecordingId) {
+      if (startingGeneration === generation) startingGeneration = null;
+      if (generation !== captureGeneration) return '';
+      throw new Error('The previous microphone turn is still closing');
+    }
+  }
 
   setState({ transcription: { status: 'recording' } });
 
@@ -472,14 +490,12 @@ export async function startVoiceRecording(options: VoiceRecordingOptions = {}): 
   const pendingChunkSends = new Set<Promise<void>>();
   let chunkSendChain: Promise<void> = Promise.resolve();
   let hardCaptureTimer: number | null = null;
-  const analyzeTone = options.analyzeTone === true && isRealtimeToneRecordingSupported();
   const actualMimeType = captureRecorder.mimeType || mimeType || 'audio/webm';
 
   captureRecorder.addEventListener('dataavailable', (event) => {
     if (!event.data || event.data.size === 0) return;
-    // Short EVI chunks must retain recorder order. ArrayBuffer conversion is
-    // asynchronous, so serialize the sends instead of trusting completion
-    // order when several 100ms blobs are in flight at once.
+    // Pieces must keep the recorder's order. ArrayBuffer conversion is
+    // asynchronous, so serialize the sends instead of trusting completion order.
     const task = chunkSendChain
       .then(() => blobToBase64(event.data))
       .then((data) => send({ type: 'voice_audio', data, recordingId }))
@@ -519,11 +535,9 @@ export async function startVoiceRecording(options: VoiceRecordingOptions = {}): 
     setState({ transcription: { status: 'error', error: 'Microphone recording failed' } });
   });
 
-  // Hume recommends 100ms web chunks for real-time expression measurement.
-  // Keep the quieter 1s cadence everywhere else so ordinary dictation and
-  // tone-disabled calls do not create unnecessary WebSocket traffic.
+  // A piece a second is plenty: nothing in the house listens mid-sentence.
   try {
-    captureRecorder.start(options.mode === 'conversation' && analyzeTone ? 100 : 1000);
+    captureRecorder.start(1000);
   } catch (err) {
     releaseCapture(recordingId, captureStream, captureRecorder);
     setState({ transcription: { status: 'error', error: 'Could not start microphone recording' } });
@@ -531,33 +545,25 @@ export async function startVoiceRecording(options: VoiceRecordingOptions = {}): 
   }
   // Start the backend turn only after MediaRecorder has accepted the stream.
   // dataavailable cannot fire until a later task, so the header still follows
-  // this control frame while a failed recorder never opens a paid EVI socket.
+  // this control frame, and a failed recorder never opens a turn in the house.
   send({
     type: 'voice_start',
     mimeType: actualMimeType,
     mode: options.mode || 'dictation',
     recordingId,
-    analyzeTone,
   });
   if (options.maxCaptureMs !== undefined) {
     hardCaptureTimer = window.setTimeout(() => {
       cancelSpecificRecording(captureRecorder, recordingId);
-      options.onSpeechTimeout?.();
+      options.onSpeechTimeout?.('limit');
     }, options.maxCaptureMs);
   }
-  const vadStarted = beginVoiceActivityDetection(captureStream, captureRecorder, recordingId, {
+  beginVoiceActivityDetection(captureStream, captureRecorder, recordingId, {
     ...options,
     onSpeechStart: () => {
       options.onSpeechStart?.();
     },
   });
-  // If an apparently available AudioContext still fails to initialize, close
-  // the just-opened optional tone turn immediately rather than leaving a paid
-  // paused EVI socket behind an unbounded recorder.
-  if (analyzeTone && !vadStarted) {
-    cancelSpecificRecording(captureRecorder, recordingId);
-    options.onSpeechTimeout?.();
-  }
   return recordingId;
 }
 
@@ -608,7 +614,8 @@ export function isRecordingSupported(): boolean {
   );
 }
 
-export function isRealtimeToneRecordingSupported(): boolean {
+/** Whether this phone can measure how loud the microphone is while it records. */
+export function canHearLoudness(): boolean {
   return isRecordingSupported() && !!getAudioContextConstructor();
 }
 

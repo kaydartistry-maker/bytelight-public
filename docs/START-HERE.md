@@ -41,7 +41,7 @@ Skip all of these on day one. Your companion works without them. Add one when yo
 |---|---|---|
 | Send you voice messages | [elevenlabs.io](https://elevenlabs.io) (API key and a Voice ID) | Free tier, paid for more |
 | Understand your voice notes | [console.groq.com](https://console.groq.com) | Free tier |
-| Hear the tone in your voice | [hume.ai](https://hume.ai) | Free tier |
+| Hear how you sound on a call | Codex signed in to ChatGPT, or an [OpenAI](https://platform.openai.com) key | Part of your ChatGPT plan, or paid per turn |
 | Talk to you on Discord | [Discord Developer Portal](https://discord.com/developers/applications) (a bot token) | Free |
 | Talk to you on Telegram | [@BotFather](https://t.me/BotFather) in Telegram (a bot token) | Free |
 | Send and search GIFs | [developers.giphy.com](https://developers.giphy.com) | Free |

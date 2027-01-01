@@ -14,10 +14,8 @@ export interface ExtendedWebSocket extends WebSocket {
   audioBytes: number;
   voiceAudioChunkCount: number;
   // 'dictation' keeps the classic one-shot path; 'conversation' is the live
-  // call turn. Tone analysis is accepted but degrades silently — byte-light's
-  // batch-Hume prosody is vendor-dead (gated behind VOICE_LEGACY_HUME_BATCH).
+  // call turn.
   voiceCaptureMode: 'dictation' | 'conversation';
-  voiceAnalyzeToneRequested: boolean;
   // Correlates start/audio/stop/cancel for one utterance. A fresh voice_start
   // supersedes an older recording so a late result can never land on a newer
   // turn.
@@ -29,9 +27,6 @@ export interface ExtendedWebSocket extends WebSocket {
   tabVisible: boolean;
   messageCount: number;
   messageWindowStart: number;
-  prosodyAbort: AbortController | null;
-  /** Live Hume tone sidecar for the current conversation-mode utterance, if opted in. */
-  realtimeProsody?: import('./hume-realtime-prosody.js').RealtimeProsodySession | null;
   missedPongs: number; // Track consecutive missed pongs for hidden clients
   lastPongAt: number; // Timestamp of last pong received
 }

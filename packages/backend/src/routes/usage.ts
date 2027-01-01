@@ -19,6 +19,8 @@ import {
   isSpendProvider,
   listProviderSpend,
 } from '../services/provider-spend.js';
+import { astraOn, astraStatus, setAstra } from '../services/astra-ear.js';
+import { earsOn, earsWorking, setEars } from '../services/ears.js';
 import type { VoiceService } from '../services/voice.js';
 
 const router = Router();
@@ -124,10 +126,24 @@ router.get('/voice/status', authMiddleware, (req, res) => {
   res.json({
     canTranscribe: voiceService.canTranscribe,
     canTTS: voiceService.canTTS,
-    // The phone asks this before offering the tone switch on a call, and a
-    // call's tone is the live EVI path, not the retired batch API.
-    canAnalyzeProsody: voiceService.canAnalyzeRealtimeProsody,
+    // The call screen says so when the sound of a call goes to OpenAI too.
+    astraListens: astraOn(),
   });
+});
+
+// The ears: whether companions are told about sounds that words leave out, and
+// whether OpenAI's Astra may say how a call's turns sound.
+const earsStatus = () => ({ sounds: { on: earsOn(), working: earsWorking() }, astra: astraStatus() });
+router.get('/voice/ears', authMiddleware, (_req, res) => { res.json(earsStatus()); });
+router.put('/voice/ears', authMiddleware, (req, res) => {
+  const { sounds, astra } = (req.body ?? {}) as { sounds?: unknown; astra?: unknown };
+  if (typeof sounds !== 'boolean' && typeof astra !== 'boolean') {
+    res.status(400).json({ error: 'Send sounds or astra as true or false.' });
+    return;
+  }
+  if (typeof sounds === 'boolean') setEars(sounds);
+  if (typeof astra === 'boolean') setAstra(astra);
+  res.json(earsStatus());
 });
 
 router.get('/voice/usage', authMiddleware, async (req, res) => {

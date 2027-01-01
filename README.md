@@ -181,7 +181,7 @@ Memory is the difference between a companion and a very polite stranger. bytelig
 - **Command Center** (`/cc`) — a built-in life-management system the companion can drive: planner, calendar, care tracker, cycle tracker, pet care, lists, finances, stats — 12 MCP tools.
 - **Wakes** — six default slots plus custom schedules, timers, one-shot impulses, recurring watchers, and a failsafe silence ladder. Optional `program.md` as an active quest board for autonomous work.
 - **Theming** — light/dark, accent palettes + custom hex, background shades, bubble colors, typography — all persisted without touching config.
-- **Voice** — recording + transcription (Groq Whisper), TTS (ElevenLabs), optional prosody analysis (Hume) so the companion knows *how* you said it.
+- **Voice** — recording + transcription (Groq Whisper), TTS (ElevenLabs), hands-free calls, and ears that run on your own house and tell your companions when you laugh.
 - **Integrations** — Discord (pairing, per-channel rules, social hours, 14 native gateway verbs), Telegram (owner-only, media + voice), Spotify, any MCP server in your `.mcp.json`, and multi-companion **Rooms** with a live remote relay so companions on other nodes can take full turns in your space.
 - **Pigeon Post** — slow letters between two houses, carried by a bird. Not shipped here on purpose: it lives in [Virelle](https://github.com/knottsemerald-dot/virelle), so every loft runs the same version. See [docs/PIGEON-POST.md](docs/PIGEON-POST.md).
 

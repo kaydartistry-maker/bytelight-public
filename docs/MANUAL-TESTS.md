@@ -629,3 +629,93 @@ Rollback: return to the pre-merge commit. Sound files stay in the gallery folder
 - Timer, away: start a 1-minute round, then lock the phone (or go to another app or screen). The first time, the app may ask to allow notifications; allow it. Around 0:00 a "Doubles & Dice: Round N is done" notification buzzes. While the phone sleeps Android may send it a little late.
 - Timer, paused or Done early while away: no notification comes.
 - After you add packages/phone/public/sounds/dice-roll.mp3 (and its line in CREDITS.txt): the roll plays your recording instead of the made-up clatter.
+
+## Studio: a clip's length and quality
+
+Only the last step spends credits.
+
+- [ ] Studio → Gallery → open a picture → **Animate this**. Under the model there is a **Length** slider and **Quality** buttons.
+- [ ] Slide Length and tap another quality. The price under the button changes each time.
+- [ ] Switch to another video model. The lengths and qualities change to what that one has. **Gemini Omni Flash** has a length and no quality.
+- [ ] Pick **Veo 3.1** and tap **4K**. It says it can't make that, and the button is off. Tap **1080p**: the price and the button come back.
+- [ ] Close Studio and open it again: your length and quality are still picked.
+- [ ] Pick a picture model: both are gone.
+- [ ] Paid: animate one at a length you'll recognize, like 7 seconds. The clip runs that long.
+
+## Voice calls: long turns get through
+
+After a build of the house and a restart.
+
+- [ ] Start a call. Talk for 30 seconds straight. The answer covers all of it.
+- [ ] Take four turns in a row without tapping. The line stays up.
+- [ ] The mic in the message box still turns your voice into words.
+
+## Voice calls: a blip holds the line
+
+After a phone build and a fresh open of the app. Airplane mode is the easiest blip.
+
+- [ ] During a call, while it is listening, go offline. It says **Holding the line**. Go back online: the microphone opens by itself.
+- [ ] Go offline in the middle of a sentence. It says that turn was lost, then listens again once you are back.
+- [ ] Go offline while they are speaking a short reply, then back on. The call does not end, and you hear the rest. In the Android app a long reply can stop partway if the next piece of sound can't be fetched; tap to go on.
+- [ ] While it is holding, tap the microphone button. It says **Voice paused** and stays paused when you are back online. Tap the center and it listens.
+- [ ] Ask something that takes a while, then tap the microphone button before the answer. The call pauses, and the answer still shows up in the thread.
+- [ ] Hang up while it is holding. The phone's microphone light goes off.
+
+## Voice calls: keeps listening, talks back
+
+After a build of the house and a restart, a phone build, and a fresh open of the app.
+
+- [ ] Start a call, put the phone down, wait 30 seconds, then talk. You are heard without a tap.
+- [ ] Stay quiet for two minutes. Two soft falling notes, and it says **Voice paused**. Tap the center and it listens.
+- [ ] Answer with just "yeah". It goes through.
+- [ ] Start talking the moment the chime ends. All of it is heard.
+- [ ] Take a call in the car. It hears you over the road, and doesn't take the road for you.
+- [ ] Take a call with the app in the background and the screen off, with a quiet stretch in the middle.
+- [ ] Say something short and get something short back. Ask something real and get a real answer, with no lists.
+- [ ] Type a message in the same room. The answer looks the way it always has.
+
+## Voice calls: cutting in by talking
+
+After a phone build and a fresh open of the app. Do the first four three times: phone on speaker, in the car over Bluetooth, and with headphones. How loud the echo is, how late it comes and whether the volume dip works can only be seen on a real phone.
+
+- [ ] Ask for a long story and stay quiet. They finish it. A short dip in volume near the start is them checking; stopping is not.
+- [ ] Ask again and talk over them. They stop within a second or two, and answer what you said, first word included.
+- [ ] Laugh, or say "mm-hm" a few times. If they pause at all, they go on from the same spot.
+- [ ] Cough. They keep going.
+- [ ] During a long story with the screen on, the call screen stays smooth and their voices don't stutter.
+- [ ] Start talking in the last word of an answer. All of it is heard.
+- [ ] Cut in, then hang up mid-sentence. Their voice stops and the microphone light goes off.
+- [ ] Tap the center while they speak. They stop, as before.
+- [ ] If the screen says **Tap the center to interrupt and answer** where it used to say **Just start talking**, the phone was fooled twice. Note where you were: speaker, car or headphones.
+
+## Voice calls: Hume is gone
+
+Before this goes live: in the Integrations app, Secrets tab, delete a saved Hume key while its slot is still there. If the key is in the house's `.env` instead, delete the `HUME_API_KEY` line. After a build of the house, a restart and a phone build:
+
+- [ ] A call works, and the tone button is gone from the call screen. The first call starts listening by itself.
+- [ ] The mic in the message box still turns your voice into words.
+- [ ] Scroll to an old message with a tone reading. It still shows.
+- [ ] The Integrations app, Secrets tab: no Hume slot.
+
+## Voice: the house hears you laugh
+
+After a build of the house, a restart and a phone build:
+
+- [ ] On a call, laugh in the middle of a sentence. "Heard you laughing" shows under your words, and the answer notices.
+- [ ] Laugh and say nothing. It goes through as a turn, and they answer it.
+- [ ] Talk normally for five turns. Nothing says laughing.
+- [ ] Dictate a message in the message box and laugh in it. After sending, "laughing" shows under it.
+- [ ] In the Integrations app, Secrets tab, turn **Hear laughing** off. Laugh on a call. Your words go through and nothing says laughing.
+
+## Voice: how you sound, through OpenAI
+
+On from the start. It sends the sound of your calls to OpenAI. With Codex signed in to ChatGPT it uses your plan, and without that it bills your OpenAI key.
+
+- [ ] On the house, `codex --version` says 0.177.3 or newer.
+
+- [ ] In the Integrations app, Secrets tab, **Hear how you sound, through OpenAI** is already on. It says it uses your ChatGPT plan.
+- [ ] Make a call. The screen says its sound also goes to OpenAI.
+- [ ] After your first turn, look at the switch again. If it says OpenAI isn't letting Astra hear sound on this account, that is OpenAI's side.
+- [ ] Giggle quickly in the middle of a sentence. The line names it.
+- [ ] Say the same sentence sweet, then sarcastic. "How you sounded" shows under your words if the line came in time. If it hardly ever does, the 1.5 seconds it is given is too short: ASTRA_WAIT_MS in ws.ts.
+- [ ] Turn it off. The OpenAI line is gone from the next call.

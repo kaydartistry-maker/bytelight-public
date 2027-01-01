@@ -84,3 +84,21 @@ packages/phone/android/app/libs/spotify-app-remote-release-0.8.0.aar,
 from https://github.com/spotify/android-sdk, used unmodified by the
 phone app's SpotifyRemotePlugin to wake Spotify on the phone.
 Copyright (c) 2015 Spotify AB. Licensed under Apache License 2.0.
+
+================================================================
+YAMNet (the house's ears)
+================================================================
+
+packages/backend/assets/ears/yamnet.onnx is Google's YAMNet, converted
+from the published weights (https://storage.googleapis.com/audioset/yamnet.h5)
+by tools/make-yamnet.py, with the weights stored at half precision.
+YAMNet: https://github.com/tensorflow/models/tree/master/research/audioset/yamnet
+Copyright The TensorFlow Authors. Licensed under Apache License 2.0.
+It was trained on AudioSet, whose label list
+(https://research.google.com/audioset/) is by Google, CC BY 4.0.
+
+Two short recordings under packages/backend/src/services/__fixtures__ are
+used by its tests only: laugh.webm, from laugh5_woman.wav by sagetyrtle
+(https://freesound.org/people/sagetyrtle/sounds/72695/, CC0), and
+talking.webm, single words from Google's Speech Commands dataset
+(https://arxiv.org/abs/1804.03209, CC BY 4.0) joined together.

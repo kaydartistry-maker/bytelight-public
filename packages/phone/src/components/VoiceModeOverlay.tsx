@@ -17,27 +17,49 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { ThemeConfig } from '../lib/theme';
 import { contrastTextColor } from '../lib/theme';
 import { cn, haptic } from '../lib/utils';
+import {
+  LINE_WAIT_MS,
+  TRANSCRIPT_WAIT_MS,
+  callBlock,
+  canPauseWait,
+  keepsListening,
+  nextReplyPart,
+  quietWindow,
+  replyWait,
+  turnLostToDrop,
+  waitNote,
+  worthAskingAgain,
+} from '../lib/call-line';
+import { DIP_VOLUME, createCutInJudge, keepsCuttingIn, readCutIn, type CutInJudge } from '../lib/cut-in';
+import { isVoiceStalled } from '../lib/stall-watch';
 import { apiFetch } from '../bytelight/api';
 import { getState, useBytelight } from '../bytelight/store';
 import {
   cancelVoiceRecording,
   clearTranscription,
-  isRealtimeToneRecordingSupported,
+  canHearLoudness,
   isRecordingSupported,
+  roomLoudness,
   setMicrophoneRetention,
   startVoiceRecording,
   stopVoiceRecording,
 } from '../bytelight/voice-recorder';
 import {
+  holdVoicePlayback,
   isMessageTtsStreamUnavailable,
+  isVoiceSounding,
   playVoiceSequence,
   requestMessageTts,
   requestMessageTtsStream,
+  resumeVoicePlayback,
+  setVoiceVolume,
   stopVoicePlayback,
   suspendVoicePlayback,
   unlockVoicePlayback,
   playListeningCue,
+  playPausedCue,
 } from '../bytelight/voice-playback';
+import type { Heard } from '../bytelight/protocol';
 import {
   encodePocketVoiceFaces,
   endPocketVoiceSession,
@@ -92,7 +114,7 @@ export interface VoiceModeOverlayProps {
 interface VoiceDiagnostics {
   canTTS?: boolean;
   canTranscribe?: boolean;
-  canAnalyzeProsody?: boolean;
+  astraListens?: boolean;
 }
 
 interface PendingReply {
@@ -104,16 +126,30 @@ interface PendingReply {
   // first chunk has been voiced, which is what distinguishes "still waiting
   // for a reply" from "partway through one that arrived in pieces".
   spokenSequence?: number;
+  // The line dropped while this reply was on its way, so some of it may still
+  // be coming with the messages the phone missed.
+  blinked?: boolean;
 }
 
-// How long the call will hold between spoken chunks before deciding the reply
-// is over. Only a backstop: the normal release is generation ending. Without
-// it a lane that never drops out of 'active' would leave the call listening to
-// nothing, which is worse than releasing a moment early.
-const CONTINUATION_IDLE_MS = 20_000;
+/** The microphone listening over one piece of a reply, for somebody cutting in. */
+interface ListeningOver {
+  /** What is being said, to tell their words from the owner's. */
+  spoken: string;
+  /** Somebody is talking over them: the reply is held, and this is a turn. */
+  cut: boolean;
+  /** The piece has been spoken to its end. */
+  finished: boolean;
+  /** Settles once it is known what the latest cut was. */
+  settled: Promise<void>;
+  settle: () => void;
+}
+
+/** A recording that is only listening over them starts afresh this often, so it never holds much of their voices. */
+const OVER_WINDOW_MS = 5_000;
+/** How long they may stay finished while it is settled whether somebody had begun to talk. */
+const LAST_WORD_MS = 1_300;
 
 const ABORT_ERROR = 'AbortError';
-const VOICE_TONE_PREFERENCE_KEY = 'bytelight.voice.tone-enabled';
 const VOICE_DOCK_POSITION_KEY = 'bytelight.voice-dock-position';
 // Measured off the floating dock, which is the reference object: 34dp faces
 // overlapping by 11, a 9dp gap, three bars, and its own padding.
@@ -149,15 +185,6 @@ function savedDockPosition(): DockPosition | null {
     const parsed = JSON.parse(raw) as Partial<DockPosition>;
     if (typeof parsed.x !== 'number' || typeof parsed.y !== 'number') return null;
     return clampDockPosition({ x: parsed.x, y: parsed.y });
-  } catch {
-    return null;
-  }
-}
-
-function savedTonePreference(): boolean | null {
-  try {
-    const saved = localStorage.getItem(VOICE_TONE_PREFERENCE_KEY);
-    return saved === null ? null : saved === 'true';
   } catch {
     return null;
   }
@@ -231,25 +258,26 @@ function rosterName(roster: VoiceModeCompanion[]): string {
   return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
 }
 
-function phaseCopy(phase: VoiceModePhase, roster: VoiceModeCompanion[], error: string | null) {
+function phaseCopy(phase: VoiceModePhase, roster: VoiceModeCompanion[], error: string | null, waiting: string | null, note: string | null, cutIn: boolean) {
   const who = rosterName(roster);
   switch (phase) {
     case 'starting':
+      if (waiting) return { title: 'Holding the line', detail: waiting };
       return { title: 'Opening the line', detail: 'Checking the microphone and their voices…' };
     case 'ready':
       return { title: 'Voice paused', detail: 'Tap the center when you are ready to speak.' };
     case 'listening':
-      return { title: 'Listening', detail: 'Speak naturally. Your pause will send the turn.' };
+      return { title: 'Listening', detail: note || 'Speak naturally. Your pause will send the turn.' };
     case 'hearing':
       return { title: 'I hear you', detail: 'Keep going — silence finishes your turn.' };
     case 'transcribing':
       return { title: 'Catching your words', detail: 'Turning your voice into the next message…' };
     case 'thinking':
-      return { title: `${who} ${roster.length === 1 ? 'is' : 'are'} with you`, detail: 'Your words are in the thread.' };
+      return { title: `${who} ${roster.length === 1 ? 'is' : 'are'} with you`, detail: 'Your words are in the thread. Tap the microphone to stop waiting.' };
     case 'synthesizing':
       return { title: 'Finding their voices', detail: 'Preparing each voice in order…' };
     case 'speaking':
-      return { title: `${who} ${roster.length === 1 ? 'is' : 'are'} speaking`, detail: 'Tap the center to interrupt and answer.' };
+      return { title: `${who} ${roster.length === 1 ? 'is' : 'are'} speaking`, detail: cutIn ? 'Just start talking to cut in, or tap the center.' : 'Tap the center to interrupt and answer.' };
     case 'error':
       return { title: 'Voice paused', detail: error || 'Something interrupted the call. Tap to try again.' };
   }
@@ -362,12 +390,13 @@ export function VoiceModeOverlay({
   const [phase, setPhaseState] = useState<VoiceModePhase>('starting');
   const [level, setLevel] = useState(0);
   const [lastTranscript, setLastTranscript] = useState('');
-  const [lastTone, setLastTone] = useState<Record<string, number> | null>(null);
-  const [lastToneStatus, setLastToneStatus] = useState<'complete' | 'unavailable' | null>(null);
+  const [astraListens, setAstraListens] = useState(false);
+  const [lastHeard, setLastHeard] = useState<Heard | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [initialTonePreference] = useState(savedTonePreference);
-  const [toneEnabled, setToneEnabled] = useState(initialTonePreference === true);
-  const [toneAvailable, setToneAvailable] = useState(false);
+  // Why the call is holding, when it is waiting for the line or another reply.
+  const [waiting, setWaiting] = useState<string | null>(null);
+  // Something to say while listening again: a turn went missing, a clip stuck.
+  const [note, setNote] = useState<string | null>(null);
   const [nativePocketActive, setNativePocketActive] = useState(false);
   const [dockPosition, setDockPosition] = useState<DockPosition | null>(savedDockPosition);
   const [overlayAccess, setOverlayAccess] = useState<{ supported: boolean; granted: boolean } | null>(null);
@@ -382,12 +411,20 @@ export function VoiceModeOverlay({
   const boundThreadRef = useRef<string | null>(null);
   const awaitingTranscriptRef = useRef(false);
   const pendingReplyRef = useRef<PendingReply | null>(null);
-  const continuationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const waitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const turnLostRef = useRef(false);
+  const noteRef = useRef<string | null>(null);
+  const overRef = useRef<ListeningOver | null>(null);
+  const judgeRef = useRef<CutInJudge | null>(null);
+  const fooledRef = useRef({ echo: 0, sound: 0 });
+  // Talking over them stops them. Goes off for the rest of a call where the
+  // phone can't tell their voices from the owner's; a tap always works.
+  const [cutIn, setCutIn] = useState(true);
+  const cutInRef = useRef(true);
+  const missesRef = useRef(0);
+  const quietSinceRef = useRef(0);
   const ttsAbortRef = useRef<AbortController | null>(null);
   const closeNotifiedRef = useRef(false);
-  const toneEnabledRef = useRef(toneEnabled);
-  const toneAvailableRef = useRef(false);
-  const tonePreferenceChosenRef = useRef(initialTonePreference !== null);
   const onSendRef = useRef(onSend);
   const onCloseRef = useRef(onClose);
   const onPhaseChangeRef = useRef(onPhaseChange);
@@ -415,13 +452,22 @@ export function VoiceModeOverlay({
     void updatePocketVoiceSession({ phase: next });
   }, []);
 
+  const stopWaiting = useCallback(() => {
+    if (waitTimerRef.current) clearTimeout(waitTimerRef.current);
+    waitTimerRef.current = null;
+    turnLostRef.current = false;
+    setWaiting(null);
+  }, []);
+
   const stopSession = useCallback((notifyParent: boolean) => {
     if (!activeRef.current && !notifyParent) return;
+    stopWaiting();
     activeRef.current = false;
     epochRef.current += 1;
     turnRef.current += 1;
     awaitingTranscriptRef.current = false;
     pendingReplyRef.current = null;
+    overRef.current = null;
     ttsAbortRef.current?.abort();
     ttsAbortRef.current = null;
     // Retention goes off BEFORE the cancel, so whichever path hands this turn's
@@ -440,38 +486,105 @@ export function VoiceModeOverlay({
       closeNotifiedRef.current = true;
       onCloseRef.current();
     }
+  }, [stopWaiting]);
+
+  /** Stop listening over them. Leaves the reply alone. */
+  const stopListeningOver = useCallback(() => {
+    const over = overRef.current;
+    if (!over) return;
+    overRef.current = null;
+    judgeRef.current?.reset();
+    setVoiceVolume(1);
+    cancelVoiceRecording();
+    over.settle();
   }, []);
 
-  const beginListening = useCallback(async () => {
-    if (!activeRef.current || !boundThreadRef.current) return;
-    const current = getState();
-    if (current.connectionState !== 'connected') {
-      awaitingTranscriptRef.current = false;
-      setError('Bytelight is still reconnecting');
-      setPhase('error');
-      return;
-    }
-    if (current.presence === 'active' || current.presence === 'waking' || current.streamingMessageId) {
-      awaitingTranscriptRef.current = false;
-      setError('Let the current reply finish before starting another voice turn');
-      setPhase('error');
-      return;
-    }
-    const epoch = epochRef.current;
-    awaitingTranscriptRef.current = true;
-    pendingReplyRef.current = null;
+  /** The rest of what they were saying will not be spoken. It is all in the thread. */
+  const dropReply = useCallback(() => {
+    turnRef.current += 1;
     ttsAbortRef.current?.abort();
     ttsAbortRef.current = null;
     stopVoicePlayback();
-    clearTranscription();
-    setError(null);
-    setLevel(0);
-    setPhase('listening');
+    stopListeningOver();
+  }, [stopListeningOver]);
 
+  /** Listens over them while they speak. An extra: if it can't, a tap still interrupts. */
+  const listenOver = useCallback(async (over: ListeningOver) => {
+    const judge = judgeRef.current;
+    if (!judge) return;
+    const ours = () => activeRef.current && overRef.current === over;
     try {
       const recordingId = await startVoiceRecording({
         mode: 'conversation',
-        analyzeTone: toneEnabledRef.current && toneAvailableRef.current,
+        autoStopOnSilence: true,
+        silenceMs: 1750,
+        minSpeechMs: 250,
+        minVoicedMs: 150,
+        maxUtteranceMs: 90_000,
+        maxWaitForSpeechMs: OVER_WINDOW_MS,
+        maxCaptureMs: 120_000,
+        continuing: true,
+        over: {
+          judge,
+          sounding: isVoiceSounding,
+          onDip: (down) => { if (ours()) setVoiceVolume(down ? DIP_VOLUME : 1); },
+        },
+        onLevel: (nextLevel) => { if (ours() && over.cut) setLevel(nextLevel); },
+        onSpeechStart: () => {
+          if (!ours()) return;
+          over.cut = true;
+          over.settled = new Promise((resolve) => { over.settle = resolve; });
+          if (!over.finished) holdVoicePlayback();
+          awaitingTranscriptRef.current = true;
+          haptic(18);
+          setPhase('hearing');
+        },
+        onSpeechTimeout: () => {
+          if (!ours()) return;
+          if (over.cut) carryOnRef.current('sound');
+          else void listenOver(over);
+        },
+      });
+      if (recordingId && ours()) utteranceIdRef.current = recordingId;
+    } catch {
+      if (!ours()) return;
+      overRef.current = null;
+      clearTranscription();
+    }
+  }, [setPhase]);
+
+  /** It was not somebody taking their turn after all: they pick up where they were held. */
+  const carryOn = useCallback((heard: 'echo' | 'sound') => {
+    const over = overRef.current;
+    if (!over?.cut) return;
+    over.cut = false;
+    awaitingTranscriptRef.current = false;
+    clearTranscription();
+    setLevel(0);
+    fooledRef.current[heard] += 1;
+    if (!keepsCuttingIn(fooledRef.current)) {
+      cutInRef.current = false;
+      setCutIn(false);
+    }
+    setPhase('speaking');
+    resumeVoicePlayback();
+    if (over.finished || !cutInRef.current) overRef.current = null;
+    else void listenOver(over);
+    over.settle();
+  }, [listenOver, setPhase]);
+  const carryOnRef = useRef(carryOn);
+  carryOnRef.current = carryOn;
+
+  /**
+   * Opens the microphone for one stretch of listening. A stretch with nothing
+   * said in it is followed by another, without a sound, until the call has been
+   * quiet too long; `continuing` marks those.
+   */
+  const openMicrophone = useCallback(async (continuing: boolean) => {
+    const epoch = epochRef.current;
+    try {
+      const recordingId = await startVoiceRecording({
+        mode: 'conversation',
         autoStopOnSilence: true,
         // Aug 1 2026, after a turn closed halfway through a sentence because
         // the words took too long to arrive. At 1050ms an
@@ -480,23 +593,32 @@ export function VoiceModeOverlay({
         // A dial, not a constant — moving it either way is one number.
         silenceMs: 1750,
         minSpeechMs: 250,
-        minVoicedMs: 320,
+        // A "yeah" or a "no" carries about a fifth of a second of voice, and a
+        // bump well under a tenth. At 320 the short answers went with the bumps.
+        minVoicedMs: 150,
         maxUtteranceMs: 90_000,
-        maxWaitForSpeechMs: 10_000,
+        maxWaitForSpeechMs: quietWindow(Date.now() - quietSinceRef.current),
         maxCaptureMs: 120_000,
+        continuing,
         onLevel: (nextLevel) => {
           if (activeRef.current && epochRef.current === epoch) setLevel(nextLevel);
         },
         onSpeechStart: () => {
           if (activeRef.current && epochRef.current === epoch) setPhase('hearing');
         },
-        onSpeechTimeout: () => {
+        onSpeechTimeout: (why) => {
           if (!activeRef.current || epochRef.current !== epoch) return;
+          setLevel(0);
+          if (keepsListening(why, Date.now() - quietSinceRef.current)) {
+            if (phaseRef.current !== 'listening') setPhase('listening');
+            void openMicrophone(true);
+            return;
+          }
           awaitingTranscriptRef.current = false;
           clearTranscription();
           setError(null);
-          setLevel(0);
           setPhase('ready');
+          if (why !== 'tap') void playPausedCue();
         },
       });
       // The browser permission sheet can outlive the overlay. If the call was
@@ -506,10 +628,12 @@ export function VoiceModeOverlay({
         cancelVoiceRecording();
         return;
       }
+      // Paused, or the line dropped, before the microphone was open.
+      if (!recordingId) return;
       utteranceIdRef.current = recordingId;
       // Sound the cue only once the microphone is genuinely open, so it stays
       // a fact she can hear rather than an intention.
-      void playListeningCue();
+      if (!continuing) void playListeningCue();
     } catch (caught) {
       if (!activeRef.current || epochRef.current !== epoch) return;
       awaitingTranscriptRef.current = false;
@@ -518,27 +642,116 @@ export function VoiceModeOverlay({
     }
   }, [setPhase]);
 
+  const beginListening = useCallback(async () => {
+    if (!activeRef.current || !boundThreadRef.current) return;
+    stopListeningOver();
+    // The line blinking, or a reply in any other room, used to end the turn in
+    // an error that needed a tap. Both clear by themselves: hold the call, and
+    // the effect below opens the microphone the moment they do.
+    const block = callBlock(getState());
+    if (block) {
+      awaitingTranscriptRef.current = false;
+      setError(null);
+      setLevel(0);
+      setWaiting(waitNote(block, turnLostRef.current));
+      setPhase('starting');
+      if (!waitTimerRef.current) {
+        waitTimerRef.current = setTimeout(() => {
+          if (!activeRef.current) return;
+          const still = callBlock(getState());
+          stopWaiting();
+          setError(still === 'reconnecting'
+            ? 'Bytelight is still reconnecting. Tap to try again.'
+            : 'A long reply is still being written. Tap to try again.');
+          setPhase('error');
+        }, LINE_WAIT_MS);
+      }
+      return;
+    }
+    stopWaiting();
+    awaitingTranscriptRef.current = true;
+    pendingReplyRef.current = null;
+    ttsAbortRef.current?.abort();
+    ttsAbortRef.current = null;
+    stopVoicePlayback();
+    clearTranscription();
+    setError(null);
+    setNote(noteRef.current);
+    noteRef.current = null;
+    setLevel(0);
+    quietSinceRef.current = Date.now();
+    setPhase('listening');
+    await openMicrophone(false);
+  }, [openMicrophone, setPhase, stopListeningOver, stopWaiting]);
+
+  // A turn that came back without words. One used to stop the call until a tap;
+  // now it asks for it again, and stops only when that keeps happening.
+  const missTurn = useCallback((miss: { recordingId?: string; error?: string }, sayIfStopping: string) => {
+    awaitingTranscriptRef.current = false;
+    cancelVoiceRecording();
+    clearTranscription();
+    if (overRef.current?.cut) {
+      // Nothing with words in it, while they were speaking: they go on.
+      carryOnRef.current('sound');
+      return;
+    }
+    if (worthAskingAgain(miss, missesRef.current)) {
+      missesRef.current += 1;
+      noteRef.current = 'I missed that one. Say it again.';
+      void beginListening();
+      return;
+    }
+    missesRef.current = 0;
+    setError(sayIfStopping);
+    setPhase('error');
+  }, [beginListening, setPhase]);
+
+  // Holding: open the microphone as soon as the line and the house are clear.
+  // `waiting` is a dependency so a block that cleared between the check and
+  // this render is still noticed.
+  useEffect(() => {
+    if (!waiting || !activeRef.current) return;
+    const block = callBlock(getState());
+    if (block) setWaiting(waitNote(block, turnLostRef.current));
+    else void beginListening();
+  }, [waiting, connectionState, presence, streamingMessageId, beginListening]);
+
+  // A spoken turn lives and dies with the connection it started on, so a drop
+  // loses it: let it go and listen again when the line is back. Every other
+  // phase survives a drop (a sent turn waits in the outbox, their reply comes
+  // back with the sync, their voices play over http), so it is left alone. A
+  // drop used to end the call in an error that needed a tap, whatever it was
+  // doing, even mid-sentence while they were speaking.
+  useEffect(() => {
+    if (!activeRef.current || !awaitingTranscriptRef.current) return;
+    if (!turnLostToDrop(phaseRef.current, connectionState)) return;
+    awaitingTranscriptRef.current = false;
+    turnLostRef.current = phaseRef.current !== 'listening';
+    dropReply();
+    cancelVoiceRecording();
+    clearTranscription();
+    void beginListening();
+  }, [phase, connectionState, beginListening, dropReply]);
+
+  // Nothing said over them could reach the house now. They go on speaking.
+  useEffect(() => {
+    if (connectionState !== 'connected' && overRef.current && !overRef.current.cut) stopListeningOver();
+  }, [connectionState, stopListeningOver]);
+
+  // The line can look alive and still never answer. Without this the call sat
+  // on "Catching your words" until she hung up.
+  useEffect(() => {
+    if (phase !== 'transcribing') return;
+    const timer = setTimeout(() => {
+      if (!activeRef.current || phaseRef.current !== 'transcribing') return;
+      missTurn({ recordingId: utteranceIdRef.current }, 'Your words took too long to come back. Tap and say that again.');
+    }, TRANSCRIPT_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [phase, missTurn]);
+
   const startFromGesture = useCallback(async () => {
     if (!activeRef.current) return;
     try {
-      if (getState().connectionState !== 'connected') {
-        throw new Error('Bytelight is still reconnecting');
-      }
-      const current = getState();
-      if (current.presence === 'active' || current.presence === 'waking' || current.streamingMessageId) {
-        throw new Error('Let the current reply finish before starting another voice turn');
-      }
-      // Reaching for the mic with the visible toggle off is an explicit
-      // choice too. Remember it so only the very first tone-capable call
-      // pauses in the ready state for disclosure and selection.
-      if (toneAvailableRef.current && !tonePreferenceChosenRef.current) {
-        tonePreferenceChosenRef.current = true;
-        try {
-          localStorage.setItem(VOICE_TONE_PREFERENCE_KEY, String(toneEnabledRef.current));
-        } catch {
-          // In-memory choice still applies for this call.
-        }
-      }
       await unlockVoicePlayback();
       await beginListening();
     } catch (caught) {
@@ -555,11 +768,8 @@ export function VoiceModeOverlay({
     const controller = new AbortController();
     ttsAbortRef.current?.abort();
     ttsAbortRef.current = controller;
-    if (continuationTimerRef.current) {
-      clearTimeout(continuationTimerRef.current);
-      continuationTimerRef.current = null;
-    }
     setPhase('synthesizing');
+    let over: ListeningOver | null = null;
 
     try {
       let urls: string[];
@@ -579,52 +789,53 @@ export function VoiceModeOverlay({
       }
       if (!activeRef.current || epochRef.current !== epoch || turnRef.current !== turn) return;
       setPhase('speaking');
+      if (cutInRef.current && getState().connectionState === 'connected') {
+        const spoken = getState().messages.find((message) => message.id === messageId)?.content ?? '';
+        over = { spoken, cut: false, finished: false, settled: Promise.resolve(), settle: () => {} };
+        overRef.current = over;
+        void listenOver(over);
+      }
       await playVoiceSequence(urls, controller.signal);
       if (!activeRef.current || epochRef.current !== epoch || turnRef.current !== turn) return;
-      // More of this reply may still be coming. Returning to 'thinking'
-      // re-arms the effect above for the next chunk — its pointer has already
-      // moved past this message, so the same one cannot be spoken twice.
-      const pending = pendingReplyRef.current;
-      const stillArriving = getState();
-      if (
-        pending
-        && pending.spokenSequence !== undefined
-        && (stillArriving.presence === 'active'
-          || stillArriving.presence === 'waking'
-          || stillArriving.streamingMessageId)
-      ) {
-        setPhase('thinking');
-        // Self-guarding: by the time this fires the call may have been closed,
-        // interrupted, or already moved on, so it re-checks the whole state
-        // rather than trusting that it is still wanted.
-        continuationTimerRef.current = setTimeout(() => {
-          continuationTimerRef.current = null;
-          if (!activeRef.current || phaseRef.current !== 'thinking') return;
-          if (pendingReplyRef.current?.spokenSequence === undefined) return;
-          pendingReplyRef.current = null;
-          void beginListening();
-        }, CONTINUATION_IDLE_MS);
-        return;
+      if (over && overRef.current === over) {
+        over.finished = true;
+        // Talking at the very moment they finished is still talking. The
+        // recording goes on, so nothing said meanwhile is lost.
+        const until = Date.now() + LAST_WORD_MS;
+        while (overRef.current === over && !over.cut && Date.now() < until && judgeRef.current?.unsure(performance.now())) {
+          await new Promise((resolve) => { setTimeout(resolve, 50); });
+        }
+        if (over.cut) await over.settled;
+        if (!activeRef.current || epochRef.current !== epoch || turnRef.current !== turn) return;
+        stopListeningOver();
       }
-      pendingReplyRef.current = null;
-      await beginListening();
+      // More of this reply may still be coming, or have landed while this
+      // piece was playing. Back in 'thinking', the effects below speak the
+      // next piece or decide the reply is over. The pointer has already moved
+      // past this message, so the same one cannot be spoken twice.
+      if (pendingReplyRef.current) setPhase('thinking');
+      else await beginListening();
     } catch (caught) {
       if (isAbort(caught) || !activeRef.current || epochRef.current !== epoch || turnRef.current !== turn) return;
+      if (isVoiceStalled(caught)) {
+        noteRef.current = 'Their voice got stuck. The words are in the thread.';
+        if (pendingReplyRef.current) setPhase('thinking');
+        else await beginListening();
+        return;
+      }
       setError(friendlyVoiceError(caught, 'Could not play their reply'));
       setPhase('error');
     } finally {
       if (ttsAbortRef.current === controller) ttsAbortRef.current = null;
+      if (over && overRef.current === over) stopListeningOver();
     }
-  }, [beginListening, setPhase]);
+  }, [beginListening, listenOver, setPhase, stopListeningOver]);
 
   const interruptAndListen = useCallback(() => {
-    turnRef.current += 1;
-    ttsAbortRef.current?.abort();
-    ttsAbortRef.current = null;
-    stopVoicePlayback();
+    dropReply();
     haptic(18);
     void beginListening();
-  }, [beginListening]);
+  }, [beginListening, dropReply]);
 
   const handlePrimaryAction = useCallback(() => {
     switch (phaseRef.current) {
@@ -648,29 +859,24 @@ export function VoiceModeOverlay({
   const toggleListening = useCallback(() => {
     if (phaseRef.current === 'listening' || phaseRef.current === 'hearing') {
       awaitingTranscriptRef.current = false;
+      if (overRef.current) {
+        dropReply();
+        pendingReplyRef.current = null;
+      }
       cancelVoiceRecording();
       clearTranscription();
       setLevel(0);
       setPhase('ready');
+    } else if (canPauseWait(phaseRef.current, waitTimerRef.current !== null)) {
+      // Holding the line, or waiting on a reply: stop waiting without hanging
+      // up. A reply that lands later is still in the thread to read.
+      stopWaiting();
+      pendingReplyRef.current = null;
+      setPhase('ready');
     } else if (phaseRef.current === 'ready' || phaseRef.current === 'error') {
       void startFromGesture();
     }
-  }, [setPhase, startFromGesture]);
-
-  const toggleTone = useCallback(() => {
-    if (!toneAvailableRef.current) return;
-    if (phaseRef.current === 'listening' || phaseRef.current === 'hearing' || phaseRef.current === 'transcribing') return;
-    const next = !toneEnabledRef.current;
-    toneEnabledRef.current = next;
-    tonePreferenceChosenRef.current = true;
-    setToneEnabled(next);
-    try {
-      localStorage.setItem(VOICE_TONE_PREFERENCE_KEY, String(next));
-    } catch {
-      // The call still honors the in-memory choice if storage is unavailable.
-    }
-    haptic(14);
-  }, []);
+  }, [dropReply, setPhase, startFromGesture, stopWaiting]);
 
   const handleEnd = useCallback(() => {
     haptic(22);
@@ -747,9 +953,16 @@ export function VoiceModeOverlay({
     awaitingTranscriptRef.current = false;
     pendingReplyRef.current = null;
     setLastTranscript('');
-    setLastTone(null);
-    setLastToneStatus(null);
+    setLastHeard(null);
     setError(null);
+    noteRef.current = null;
+    missesRef.current = 0;
+    judgeRef.current = createCutInJudge(roomLoudness);
+    overRef.current = null;
+    fooledRef.current = { echo: 0, sound: 0 };
+    cutInRef.current = canHearLoudness();
+    setCutIn(cutInRef.current);
+    stopWaiting();
     setLevel(0);
     setPhase('starting');
     // The floating dock is the minimized in-app dock carried outside Bytelight, so
@@ -791,31 +1004,13 @@ export function VoiceModeOverlay({
       try {
         if (!threadId) throw new Error('Open a conversation before starting voice mode');
         if (!isRecordingSupported()) throw new Error('This browser cannot record microphone audio');
-        const current = getState();
-        if (current.connectionState !== 'connected') throw new Error('Bytelight is still reconnecting');
-        if (current.presence === 'active' || current.presence === 'waking' || current.streamingMessageId) {
-          throw new Error('Let the current reply finish before starting voice mode');
-        }
 
         const response = await apiFetch('/api/voice/status');
         if (!response.ok) throw new Error('Could not check voice services');
         const diagnostics = await response.json() as VoiceDiagnostics;
+        if (activeRef.current && epochRef.current === epoch) setAstraListens(diagnostics.astraListens === true);
         if (!diagnostics.canTranscribe) throw new Error('Voice transcription is not configured');
         if (!diagnostics.canTTS) throw new Error('Companion voices are not configured');
-        const canAnalyzeTone = (
-          diagnostics.canAnalyzeProsody === true
-          && isRealtimeToneRecordingSupported()
-        );
-        toneAvailableRef.current = canAnalyzeTone;
-        setToneAvailable(canAnalyzeTone);
-
-        // On the first tone-capable call, let the user see and choose the
-        // provider toggle before any microphone audio starts moving.
-        if (canAnalyzeTone && !tonePreferenceChosenRef.current) {
-          setPhase('ready');
-          return;
-        }
-
         try {
           await unlockVoicePlayback();
         } catch {
@@ -901,25 +1096,32 @@ export function VoiceModeOverlay({
       return;
     }
     if (transcription.status === 'error') {
-      awaitingTranscriptRef.current = false;
-      cancelVoiceRecording();
-      setError(friendlyVoiceError(transcription.error, 'I could not hear that turn'));
-      setPhase('error');
-      clearTranscription();
+      missTurn(transcription, friendlyVoiceError(transcription.error, 'I could not hear that turn'));
       return;
     }
     if (transcription.status !== 'complete') return;
 
-    awaitingTranscriptRef.current = false;
-    const text = transcription.text?.trim() || '';
-    const prosody = transcription.prosody;
-    const prosodyStatus = transcription.prosodyStatus;
-    clearTranscription();
+    let text = transcription.text?.trim() || '';
     if (!text) {
-      setError('I did not catch any words. Tap the center and try again.');
-      setPhase('error');
+      missTurn(transcription, 'I did not catch any words. Tap the center and try again.');
       return;
     }
+    let heard = transcription.heard ?? null;
+    const over = overRef.current;
+    if (over?.cut) {
+      const said = readCutIn(text, over.spoken, judgeRef.current?.hearsThem() ?? true);
+      if (said.is !== 'turn') {
+        carryOnRef.current(said.is);
+        return;
+      }
+      text = said.words;
+      // Their voices are in this recording too, and the laugh may be theirs.
+      if (judgeRef.current?.hearsThem() ?? true) heard = null;
+      dropReply();
+    }
+    awaitingTranscriptRef.current = false;
+    missesRef.current = 0;
+    clearTranscription();
 
     const boundThread = boundThreadRef.current;
     if (!boundThread) return;
@@ -931,8 +1133,7 @@ export function VoiceModeOverlay({
       utteranceId,
     };
     setLastTranscript(text);
-    setLastTone(prosody || null);
-    setLastToneStatus(prosodyStatus || null);
+    setLastHeard(heard);
     setPhase('thinking');
 
     const metadata: Record<string, unknown> = {
@@ -940,7 +1141,7 @@ export function VoiceModeOverlay({
       voiceSessionId,
       utteranceId,
     };
-    if (prosody) metadata.prosody = prosody;
+    if (heard) metadata.heard = heard;
 
     const submissionEpoch = epochRef.current;
     void Promise.resolve()
@@ -952,7 +1153,7 @@ export function VoiceModeOverlay({
         setError(friendlyVoiceError(caught, 'Could not send the voice turn'));
         setPhase('error');
       });
-  }, [transcription, setPhase]);
+  }, [transcription, dropReply, missTurn, setPhase]);
 
   // The normal message pipeline is authoritative. Once its finalized
   // companion message lands, request that message's cached multi-voice MP3.
@@ -975,14 +1176,7 @@ export function VoiceModeOverlay({
       pending.userSequence = echoedUser.sequence;
     }
 
-    const reply = messages
-      .filter((message) => (
-        message.thread_id === pending.threadId
-        && message.sequence > (pending.userSequence as number)
-        && message.role === 'companion'
-        && !message.deleted_at
-      ))
-      .sort((a, b) => a.sequence - b.sequence)[0];
+    const reply = nextReplyPart(messages, pending.threadId, pending.userSequence);
     if (!reply) return;
 
     // Advance past this message rather than dropping the pointer. A chunked
@@ -996,28 +1190,44 @@ export function VoiceModeOverlay({
       return;
     }
     void speakMessage(reply.id);
-  }, [messages, beginListening, speakMessage]);
+  }, [messages, phase, beginListening, speakMessage]);
 
-  // A continuation that never came. The effect above only runs while a new
-  // message is arriving, so once generation has finished and nothing further
-  // is waiting, this is what returns the call to listening instead of leaving
-  // it sitting in 'thinking' forever. Only ever runs mid-reply, so it cannot
-  // change what happens while the first bubble is still being waited for.
+  // A drop while a reply is on its way: whatever was said meanwhile arrives a
+  // moment after the line does, so remember to give it that moment.
+  useEffect(() => {
+    if (connectionState !== 'connected' && pendingReplyRef.current) pendingReplyRef.current.blinked = true;
+  }, [connectionState, phase]);
+
+  // A reply, or the rest of one, that never comes. The effect above only acts
+  // on what has arrived; this is what gets the call out of 'thinking' when
+  // nothing more does. The clock starts again whenever the line or the house
+  // changes state, and `replyWait` says how long each one is worth.
   useEffect(() => {
     if (!activeRef.current || phaseRef.current !== 'thinking') return;
     const pending = pendingReplyRef.current;
-    if (!pending || pending.spokenSequence === undefined) return;
-    if (presence === 'active' || presence === 'waking' || streamingMessageId) return;
-    const next = messages.find((message) => (
-      message.thread_id === pending.threadId
-      && message.sequence > (pending.userSequence as number)
-      && message.role === 'companion'
-      && !message.deleted_at
-    ));
-    if (next) return;
-    pendingReplyRef.current = null;
-    void beginListening();
-  }, [messages, presence, streamingMessageId, beginListening]);
+    if (!pending) return;
+    const wait = replyWait(
+      { connectionState, presence, streamingMessageId },
+      { started: pending.spokenSequence !== undefined, blinked: pending.blinked === true },
+    );
+    if (!wait) return;
+    const giveUp = () => {
+      if (!activeRef.current || phaseRef.current !== 'thinking' || pendingReplyRef.current !== pending) return;
+      pendingReplyRef.current = null;
+      if (wait.then === 'listen') {
+        void beginListening();
+        return;
+      }
+      setError(wait.note ?? null);
+      setPhase('error');
+    };
+    if (wait.afterMs === 0) {
+      giveUp();
+      return;
+    }
+    const timer = setTimeout(giveUp, wait.afterMs);
+    return () => clearTimeout(timer);
+  }, [phase, connectionState, presence, streamingMessageId, beginListening, setPhase]);
 
   // A call never follows the user into another thread. Ending instead of
   // rebinding prevents a late transcript or reply landing in the wrong room.
@@ -1082,22 +1292,10 @@ export function VoiceModeOverlay({
     });
   }, []);
 
-  useEffect(() => {
-    if (!open || !activeRef.current || connectionState === 'connected') return;
-    turnRef.current += 1;
-    awaitingTranscriptRef.current = false;
-    pendingReplyRef.current = null;
-    ttsAbortRef.current?.abort();
-    ttsAbortRef.current = null;
-    cancelVoiceRecording();
-    stopVoicePlayback();
-    setError('The connection dropped. Tap to retry when Bytelight reconnects.');
-    setPhase('error');
-  }, [open, connectionState, setPhase]);
-
-  const copy = useMemo(() => phaseCopy(phase, companions, error), [phase, companions, error]);
+  const copy = useMemo(() => phaseCopy(phase, companions, error, waiting, note, cutIn), [phase, companions, error, waiting, note, cutIn]);
   const busy = phase === 'starting' || phase === 'transcribing' || phase === 'thinking';
   const microphoneLive = phase === 'listening' || phase === 'hearing';
+  const canPause = canPauseWait(phase, waiting !== null);
   const speaking = phase === 'speaking';
   const canPressPrimary = !busy;
   const primaryLabel = speaking || phase === 'synthesizing'
@@ -1106,7 +1304,6 @@ export function VoiceModeOverlay({
       ? 'Finish voice turn'
       : 'Start listening';
   const accentInk = contrastTextColor(colors.accent);
-  const toneActive = toneAvailable && toneEnabled;
   const resolvedDockPosition = dockPosition || defaultDockPosition();
   const pocketCanResume = phase === 'ready' || phase === 'error';
 
@@ -1289,16 +1486,14 @@ export function VoiceModeOverlay({
                   >
                     <p className={cn('micro-label mb-1', colors.textMuted)}>You said</p>
                     <p className="line-clamp-3 text-sm leading-relaxed">{lastTranscript}</p>
-                    {lastTone && Object.keys(lastTone).length > 0 && (
-                      <p className={cn('mt-2 line-clamp-2 text-[10px] leading-relaxed', colors.textMuted)}>
-                        Perceived tone · {Object.entries(lastTone).slice(0, 3).map(([name, score]) => (
-                          `${name} ${Math.round(score * 100)}%`
-                        )).join(' · ')}
+                    {lastHeard?.sounds && (
+                      <p className={cn('mt-2 text-[10px] leading-relaxed', colors.textMuted)}>
+                        Heard you {lastHeard.sounds.join(' and ')}
                       </p>
                     )}
-                    {lastToneStatus === 'unavailable' && (
+                    {lastHeard?.how && (
                       <p className={cn('mt-2 text-[10px] leading-relaxed', colors.textMuted)}>
-                        Hume did not return a tone reading · your words still went through normally
+                        How you sounded: {lastHeard.how}
                       </p>
                     )}
                   </motion.div>
@@ -1338,9 +1533,9 @@ export function VoiceModeOverlay({
                   </p>
                 )
               )}
-              {toneActive && (
+              {astraListens && (
                 <p className={cn('mb-1.5 text-center text-[10px] leading-relaxed', colors.textMuted)}>
-                  Tone on · microphone audio is also sent to Hume for expression analysis
+                  This call’s sound also goes to OpenAI, to hear how you sound
                 </p>
               )}
               <div
@@ -1353,37 +1548,23 @@ export function VoiceModeOverlay({
               <button
                 type="button"
                 onClick={toggleListening}
-                disabled={busy || speaking || phase === 'synthesizing'}
+                disabled={(busy && !canPause) || speaking || phase === 'synthesizing'}
                 className={cn(
                   'flex h-11 w-11 items-center justify-center rounded-full transition-colors disabled:opacity-35',
                   colors.textMuted,
                 )}
-                aria-label={microphoneLive ? 'Mute microphone' : 'Resume microphone'}
+                aria-label={microphoneLive ? 'Mute microphone' : canPause ? 'Stop waiting' : 'Resume microphone'}
               >
                 {microphoneLive ? <Mic size={20} /> : <MicOff size={20} />}
               </button>
-              <button
-                type="button"
-                onClick={toggleTone}
-                disabled={!toneAvailable || busy || microphoneLive}
-                aria-pressed={toneActive}
-                aria-label={toneActive ? 'Disable Hume tone analysis' : 'Enable Hume tone analysis'}
-                title="Tone analysis sends this call's microphone audio to Hume"
-                className={cn(
-                  'flex items-center gap-2 rounded-xl px-2.5 py-1.5 transition-colors disabled:opacity-35',
-                  toneActive ? 'bg-black/10 dark:bg-white/10' : colors.textMuted,
-                )}
-                style={toneActive ? { color: colors.accent } : undefined}
-              >
+              <div className={cn('flex items-center gap-2 px-2.5 py-1.5', colors.textMuted)}>
                 <VoiceBars active={microphoneLive || speaking} level={speaking ? 0.72 : level} />
                 <span className="text-[11px] font-medium">
                   {connectionState !== 'connected'
                     ? 'Reconnecting'
-                    : !toneAvailable
-                      ? 'Tone unavailable'
-                      : toneActive ? 'Hume tone on' : 'Hume tone off'}
+                    : phase === 'starting' ? 'Connecting' : 'On the line'}
                 </span>
-              </button>
+              </div>
               <button
                 type="button"
                 onClick={handleEnd}

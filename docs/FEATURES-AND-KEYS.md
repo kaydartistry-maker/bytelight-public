@@ -14,7 +14,8 @@ byte-light can run as a basic local companion with no third-party API keys beyon
 | App password | Local password | `APP_PASSWORD` | Protects the web UI | Recommended |
 | ElevenLabs TTS | ElevenLabs API key + voice ID | `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID` | Companion sends spoken voice messages | Optional |
 | Groq transcription | Groq API key | `GROQ_API_KEY` | Voice notes/audio become text | Optional |
-| Hume prosody | Hume API key | `HUME_API_KEY` | Emotional tone analysis for voice notes | Optional |
+| Hear laughing | None. Runs on the house, under 200 MB of memory while in use | Integrations app, Secrets tab: **Hear laughing** | Companions are told when you laugh in a call or a dictated message | On |
+| Hear how you sound | Codex CLI signed in to ChatGPT, or an OpenAI API key | `codex login` on the house, or `OPENAI_LISTENING_KEY` in the Integrations app, Secrets tab | On a call, OpenAI's Astra says in one line how each turn sounded. Sends the call's sound to OpenAI; uses the ChatGPT plan, or bills the key per turn | On, once there is a way in |
 | Discord bot | Discord bot token | `DISCORD_BOT_TOKEN`, `DISCORD_ENABLED=true` | Discord gateway, pairing, channel rules | Optional |
 | Telegram bot | Telegram bot token | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ENABLED=true` | Owner-only Telegram chat, media, voice notes | Optional |
 | Push notifications | VAPID keypair | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_CONTACT` | Browser/PWA push notifications | Optional |
@@ -95,23 +96,6 @@ Set in `.env`:
 ```bash
 GROQ_API_KEY=your_key_here
 ```
-
----
-
-### Hume (Voice Prosody)
-
-Used for emotional tone analysis — companion knows HOW you said something, not just what.
-
-1. Sign up at [hume.ai](https://hume.ai)
-2. Go to API Keys in your dashboard
-3. Create and copy your key
-
-Set in `.env`:
-```bash
-HUME_API_KEY=your_key_here
-```
-
-When enabled, voice messages get prepended with tone data like `[Voice tone — happiness: 0.8, excitement: 0.6]`.
 
 ---
 
@@ -218,7 +202,6 @@ Current code expects a JSON-RPC-style endpoint that can answer the `vale_status`
 
 - [ ] `GROQ_API_KEY` for transcription (voice → text)
 - [ ] `ELEVENLABS_API_KEY` + `ELEVENLABS_VOICE_ID` for TTS (text → voice)
-- [ ] `HUME_API_KEY` for prosody/tone analysis (optional but cool)
 
 ### Social Gateway Setup
 

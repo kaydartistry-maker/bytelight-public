@@ -37,7 +37,7 @@ Keys marked *restart* only take effect after the house restarts.
 | ElevenLabs API key | `ELEVENLABS_API_KEY` | elevenlabs.io/app/settings/api-keys | Your companions' spoken voice (voice notes, read-aloud, calls) |
 | Default ElevenLabs voice ID | `ELEVENLABS_VOICE_ID` | ElevenLabs → Voices → pick a voice → copy its ID | The voice used when a companion has no voice of their own |
 | Groq API key (voice transcription) | `GROQ_API_KEY` | console.groq.com → API Keys | Turning your voice notes into text. Separate from the Groq engine key. |
-| Hume API key | `HUME_API_KEY` | hume.ai | Optional: reading the tone of your voice on calls. Hume changed its live API in Nov 2026, so this is waiting on an update and currently returns nothing. |
+| OpenAI key for listening | `OPENAI_LISTENING_KEY` | platform.openai.com → API keys | Hearing how you sound on a call, for a house whose Codex isn't signed in to ChatGPT. Signed in, you need no key. It sends the call's sound to OpenAI, and the switch is in the Integrations app, Secrets tab. |
 
 ## Platforms
 

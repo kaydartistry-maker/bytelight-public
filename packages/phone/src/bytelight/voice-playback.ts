@@ -1,5 +1,6 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
 import { apiFetch } from './api';
+import { CLIP_LOAD_MS, CLIP_STILL_MS, VoiceStalledError, orStall, watchForStall } from '../lib/stall-watch';
 
 export interface MessageTtsResponse {
   success: boolean;
@@ -35,6 +36,14 @@ let nativeAudio: HTMLAudioElement | null = null;
 let nativePlaybackController: AbortController | null = null;
 let silentWavUrl: string | null = null;
 let playbackGeneration = 0;
+/** Between their clip and the speaker, for turning them down without stopping them. */
+let volumeNode: GainNode | null = null;
+let volume = 1;
+/** Their voice has started coming out of the speaker, and has not finished. */
+let sounding = false;
+/** Paused in place because somebody is talking over them. */
+let held = false;
+let holdWatchers: Array<() => void> = [];
 let contextTransition: Promise<void> = Promise.resolve();
 
 const ANDROID_INTER_SEGMENT_DRAIN_MS = 90;
@@ -176,7 +185,16 @@ export async function unlockVoicePlayback(): Promise<boolean> {
  * so it rides the same output the companions' voices do — through the car
  * speakers if that is where the call is. Quiet on purpose, and never fatal.
  */
-export async function playListeningCue(): Promise<void> {
+export function playListeningCue(): Promise<void> {
+  return chime(660, 880, 0.12);
+}
+
+/** The same two notes falling, softer: the call has stopped listening until a tap. */
+export function playPausedCue(): Promise<void> {
+  return chime(660, 440, 0.07);
+}
+
+async function chime(first: number, second: number, loudness: number): Promise<void> {
   try {
     const audioContext = await ensureContextRunning();
     const now = audioContext.currentTime;
@@ -185,15 +203,15 @@ export async function playListeningCue(): Promise<void> {
     gain.connect(audioContext.destination);
 
     [
-      { frequency: 660, at: now, duration: 0.085 },
-      { frequency: 880, at: now + 0.1, duration: 0.11 },
+      { frequency: first, at: now, duration: 0.085 },
+      { frequency: second, at: now + 0.1, duration: 0.11 },
     ].forEach(({ frequency, at, duration }) => {
       const oscillator = audioContext.createOscillator();
       oscillator.type = 'sine';
       oscillator.frequency.setValueAtTime(frequency, at);
       // Ramped rather than switched, so it reads as a chime instead of a click.
       gain.gain.setValueAtTime(0.0001, at);
-      gain.gain.exponentialRampToValueAtTime(0.12, at + 0.012);
+      gain.gain.exponentialRampToValueAtTime(loudness, at + 0.012);
       gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
       oscillator.connect(gain);
       oscillator.start(at);
@@ -204,9 +222,56 @@ export async function playListeningCue(): Promise<void> {
   }
 }
 
+/** True while a companion's voice is actually coming out of the speaker. */
+export function isVoiceSounding(): boolean {
+  return sounding && !held;
+}
+
+/** Turn the voice that is playing down or back up, without stopping it. */
+export function setVoiceVolume(next: number): void {
+  volume = next;
+  if (nativeAudio) nativeAudio.volume = next;
+  if (volumeNode && context) volumeNode.gain.setTargetAtTime(next, context.currentTime, 0.015);
+}
+
+/** Pause the voice exactly where it is. */
+export function holdVoicePlayback(): void {
+  if (held) return;
+  held = true;
+  if (nativeAudio && !nativeAudio.paused) nativeAudio.pause();
+  if (source && context) void serializeContextTransition(async () => { if (held) await context?.suspend(); }).catch(() => {});
+  for (const changed of holdWatchers) changed();
+}
+
+/** Carry on from where it was held, at full volume. */
+export function resumeVoicePlayback(): void {
+  setVoiceVolume(1);
+  if (!held) return;
+  held = false;
+  if (source) void ensureContextRunning().catch(() => {});
+  for (const changed of [...holdWatchers]) changed();
+}
+
+function whileNotHeld(): Promise<void> {
+  if (!held) return Promise.resolve();
+  return new Promise((resolve) => {
+    const changed = () => {
+      if (held) return;
+      holdWatchers = holdWatchers.filter((w) => w !== changed);
+      resolve();
+    };
+    holdWatchers.push(changed);
+  });
+}
+
 /** Stop the current voice-mode fetch or decoded audio immediately. */
 export function stopVoicePlayback(): void {
   playbackGeneration += 1;
+  const wasHeld = held;
+  held = false;
+  sounding = false;
+  setVoiceVolume(1);
+  if (wasHeld) for (const changed of [...holdWatchers]) changed();
   fetchController?.abort();
   fetchController = null;
   nativePlaybackController?.abort();
@@ -234,10 +299,39 @@ async function playNativeVoiceSegment(
   await new Promise<void>((resolve, reject) => {
     let settled = false;
     let tailDrainTimer: number | null = null;
+    // Neither `ended` nor `error` comes when a download hangs or something else
+    // on the phone takes the speaker, and the call waited here for good.
+    const stall = watchForStall(CLIP_LOAD_MS, () => finish(new VoiceStalledError()));
+    let moving = false;
+    const onLoading = () => { if (!moving) stall.moved(CLIP_LOAD_MS); };
+    const onMoving = () => {
+      if (audio.currentTime <= 0 || held) return;
+      moving = true;
+      sounding = true;
+      stall.moved(CLIP_STILL_MS);
+    };
+    let ready = false;
+    const play = () => { void audio.play().catch(error => finish(error)); };
+    const onHold = () => {
+      if (settled || controller.signal.aborted) return;
+      // Held for as long as somebody talks, which is no stall.
+      if (held) stall.stop();
+      else {
+        stall.moved(moving ? CLIP_STILL_MS : CLIP_LOAD_MS);
+        if (ready && tailDrainTimer === null) play();
+      }
+    };
+    holdWatchers.push(onHold);
+    if (held) stall.stop();
     const finish = (error?: unknown) => {
       if (settled) return;
       settled = true;
+      stall.stop();
+      sounding = false;
+      holdWatchers = holdWatchers.filter((w) => w !== onHold);
       if (tailDrainTimer !== null) window.clearTimeout(tailDrainTimer);
+      audio.removeEventListener('progress', onLoading);
+      audio.removeEventListener('timeupdate', onMoving);
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('error', onError);
       controller.signal.removeEventListener('abort', onAbort);
@@ -249,6 +343,7 @@ async function playNativeVoiceSegment(
     // segments, then use the full hardware-drain window only after the final
     // segment before Voice Mode reacquires the microphone.
     const onEnded = () => {
+      stall.stop();
       tailDrainTimer = window.setTimeout(() => {
         tailDrainTimer = null;
         finish();
@@ -265,9 +360,12 @@ async function playNativeVoiceSegment(
     const onCanPlay = () => {
       audio.removeEventListener('canplaythrough', onCanPlay);
       if (settled || controller.signal.aborted) return;
-      void audio.play().catch(error => finish(error));
+      ready = true;
+      if (!held) play();
     };
 
+    audio.addEventListener('progress', onLoading);
+    audio.addEventListener('timeupdate', onMoving);
     audio.addEventListener('ended', onEnded, { once: true });
     audio.addEventListener('error', onError, { once: true });
     audio.addEventListener('canplaythrough', onCanPlay, { once: true });
@@ -439,6 +537,8 @@ async function playVoiceBuffer(
   audioContext: AudioContext,
   controller: AbortController,
 ): Promise<void> {
+  await whileNotHeld();
+  if (controller.signal.aborted) throw abortError();
   await ensureContextRunning(audioContext);
   if (controller.signal.aborted) throw abortError();
 
@@ -446,15 +546,32 @@ async function playVoiceBuffer(
     const nextSource = audioContext.createBufferSource();
     source = nextSource;
     nextSource.buffer = buffer;
-    nextSource.connect(audioContext.destination);
+    const gain = audioContext.createGain();
+    gain.gain.value = volume;
+    gain.connect(audioContext.destination);
+    nextSource.connect(gain);
+    volumeNode = gain;
 
     let settled = false;
+    const wholeClip = buffer.duration * 1000 + CLIP_STILL_MS;
+    const onHold = () => { if (held) stall.stop(); else stall.moved(wholeClip); };
+    holdWatchers.push(onHold);
+    const stall = watchForStall(wholeClip, () => {
+      nextSource.onended = null;
+      try { nextSource.stop(0); } catch { /* already stopped */ }
+      finish(new VoiceStalledError());
+    });
     const finish = (error?: unknown) => {
       if (settled) return;
       settled = true;
+      stall.stop();
       controller.signal.removeEventListener('abort', onAbort);
       if (source === nextSource) source = null;
+      sounding = false;
+      holdWatchers = holdWatchers.filter((w) => w !== onHold);
+      if (volumeNode === gain) volumeNode = null;
       try { nextSource.disconnect(); } catch { /* already disconnected */ }
+      try { gain.disconnect(); } catch { /* already disconnected */ }
       if (error) reject(error);
       else resolve();
     };
@@ -468,6 +585,7 @@ async function playVoiceBuffer(
     nextSource.onended = () => finish();
     try {
       nextSource.start(0);
+      sounding = true;
     } catch (error) {
       finish(error);
     }
@@ -518,7 +636,7 @@ export async function playVoiceSequence(urls: string[], signal?: AbortSignal): P
     ));
 
     for (const pending of pendingBuffers) {
-      const loaded = await pending;
+      const loaded = await orStall(pending, CLIP_LOAD_MS);
       if ('error' in loaded) throw loaded.error;
       if (controller.signal.aborted || generation !== playbackGeneration) throw abortError();
       // Mobile audio focus can change while an MP3 decodes. Resume directly

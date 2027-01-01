@@ -6,7 +6,7 @@
 // slice is unchanged (select one slice per call; compose in hooks).
 
 import { useSyncExternalStore } from 'react';
-import type { Message, ThreadSummary, PresenceStatus, CommandRegistryEntry, SystemStatus, ThoughtKind } from './protocol';
+import type { Heard, Message, ThreadSummary, PresenceStatus, CommandRegistryEntry, SystemStatus, ThoughtKind } from './protocol';
 
 export type ConnectionState = 'connected' | 'disconnecting' | 'disconnected' | 'reconnecting';
 
@@ -62,15 +62,11 @@ export interface BytelightState {
   commandRegistry: CommandRegistryEntry[];
   systemStatus: SystemStatus | null;
   // Voice recording / transcription state — drives the mic button in
-  // ChatInput. `prosody` is the Hume tone reading from the backend; held
-  // here so the next outbound message can attach it as metadata for the
-  // companion's context as bounded expression signals. Cleared once
-  // consumed or when a new recording starts.
+  // ChatInput. Cleared once consumed or when a new recording starts.
   transcription: {
     status: 'idle' | 'recording' | 'processing' | 'complete' | 'error';
     text?: string;
-    prosody?: Record<string, number>;
-    prosodyStatus?: 'complete' | 'unavailable';
+    heard?: Heard;
     error?: string;
     recordingId?: string;
   };

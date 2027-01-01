@@ -1,5 +1,5 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
-// Voice services — local STT (optional) / Groq Whisper STT + ElevenLabs TTS + Hume Prosody
+// Voice services — local STT (optional) / Groq Whisper STT + ElevenLabs TTS
 // No new npm dependencies — uses raw fetch for all APIs
 
 import crypto from 'crypto';
@@ -14,11 +14,6 @@ import { registry } from './registry.js';
 import { getSecret } from './secrets.js';
 import { parseElevenLabsSubscription, type ElevenLabsUsage } from './elevenlabs-usage.js';
 import { LOCAL_STT_CONFIG_KEY, parseLocalSttUrl, transcribeLocally } from './local-stt.js';
-import {
-  createHumeRealtimeProsodySession,
-  type RealtimeProsodySession,
-  type RealtimeProsodySessionFactory,
-} from './hume-realtime-prosody.js';
 import { residents, residentIds } from './residents.js';
 import { companionVoiceId, voiceEnvName } from './companion-voice-id.js';
 
@@ -56,10 +51,6 @@ export const TTS_MODEL_CONFIG_KEYS: Record<TtsPurpose, string> = {
 };
 /** How many ElevenLabs requests one multi-voice render may run at once. */
 const TTS_SIDE_BY_SIDE = 2;
-const HUME_BATCH_URL = 'https://api.hume.ai/v0/batch/jobs';
-
-let hasLoggedHumeDeprecation = false;
-
 /** The local transcription server's URL, or null when none is configured. */
 function localSttUrl(): string | null {
   try {
@@ -145,16 +136,10 @@ export class VoiceService {
   private get groqKey(): string | undefined { return getSecret('groq_api_key'); }
   private get elevenLabsKey(): string | undefined { return getSecret('elevenlabs_api_key'); }
   private get elevenLabsVoiceId(): string | undefined { return getSecret('elevenlabs_voice_id'); }
-  private get humeApiKey(): string | undefined { return getSecret('hume_api_key'); }
   private voiceIds: Record<string, string> = {};
   private voiceSettings: Record<string, Record<string, unknown>> = {};
 
-  // Live tone for voice calls: one short Hume EVI sidecar per opted-in
-  // utterance. Tests swap the factory.
-  private readonly realtimeProsodyFactory: RealtimeProsodySessionFactory;
-
-  constructor(options: { realtimeProsodyFactory?: RealtimeProsodySessionFactory } = {}) {
-    this.realtimeProsodyFactory = options.realtimeProsodyFactory ?? createHumeRealtimeProsodySession;
+  constructor() {
     // Load per-companion voice IDs from env (ELEVENLABS_VOICE_ID_<SLUG>)
     // Load per-companion voice settings from env (ELEVENLABS_VOICE_SETTINGS_<SLUG>='{"stability":0.7,...}')
     for (const [key, value] of Object.entries(process.env)) {
@@ -184,9 +169,6 @@ export class VoiceService {
       const voices = Object.entries(this.voiceIds).map(([k, v]) => `${k}=${v}`).join(', ');
       if (voices) console.log(`[Voice] Companion voices: ${voices}`);
     }
-    if (!this.humeApiKey) {
-      console.warn('[Voice] HUME_API_KEY not set — prosody analysis not configured');
-    }
   }
 
   /** Resolve voice ID — explicit voiceId > companion name > default */
@@ -207,21 +189,6 @@ export class VoiceService {
     return !!this.elevenLabsKey
         && (!!this.elevenLabsVoiceId || Object.keys(this.voiceIds).length > 0
           || residentIds().some((id) => !!companionVoiceId(id)));
-  }
-
-  get canAnalyzeProsody(): boolean {
-    return process.env.VOICE_LEGACY_HUME_BATCH === '1' && !!this.humeApiKey;
-  }
-
-  /** Live call tone: needs only the Hume key (EVI streaming, not the dead batch API). */
-  get canAnalyzeRealtimeProsody(): boolean {
-    return !!this.humeApiKey;
-  }
-
-  /** Open one server-side EVI sidecar for an explicitly opted-in turn. */
-  createRealtimeProsodySession(): RealtimeProsodySession | null {
-    if (!this.humeApiKey) return null;
-    return this.realtimeProsodyFactory(this.humeApiKey);
   }
 
   /**
@@ -334,179 +301,6 @@ export class VoiceService {
 
     const result = await response.json() as { text: string };
     return result.text || '';
-  }
-
-  /**
-   * Analyze prosody (emotional tone) from audio using Hume AI batch API.
-   * Returns top 5 emotions by relative rank, or null on failure.
-   * Flow: submit job -> poll until complete -> extract predictions.
-   *
-   * @deprecated Hume Expression Measurement API discontinued by vendor on 2026-06-24.
-   * Returns null by default; set VOICE_LEGACY_HUME_BATCH=1 to attempt the dead endpoint.
-   * Tracking: shared/voice-feature-spec-2026-06-25.md (Track A).
-   */
-  async analyzeProsody(audioBuffer: Buffer, mimeType: string, signal?: AbortSignal): Promise<Record<string, number> | null> {
-    if (!this.canAnalyzeProsody) {
-      if (!hasLoggedHumeDeprecation) {
-        hasLoggedHumeDeprecation = true;
-        console.warn('[Voice] Hume batch prosody disabled; voice transcription continues without tone enrichment.');
-      }
-      return null;
-    }
-    const humeApiKey = this.humeApiKey!;
-
-    const baseMime = mimeType.split(';')[0].trim();
-    const extMap: Record<string, string> = {
-      'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3',
-      'audio/ogg': 'ogg', 'audio/wav': 'wav',
-    };
-    const ext = extMap[baseMime] || 'webm';
-    const boundary = `----HumeBoundary${crypto.randomUUID().replace(/-/g, '')}`;
-
-    // Build multipart: file + JSON config requesting prosody model
-    const filePart = [
-      `--${boundary}`,
-      `Content-Disposition: form-data; name="file"; filename="recording.${ext}"`,
-      `Content-Type: ${baseMime}`,
-      '', '',
-    ].join('\r\n');
-
-    const jsonConfig = JSON.stringify({ models: { prosody: {} } });
-    const jsonPart = [
-      `--${boundary}`,
-      'Content-Disposition: form-data; name="json"',
-      'Content-Type: application/json',
-      '', jsonConfig,
-      `--${boundary}--`, '',
-    ].join('\r\n');
-
-    const body = Buffer.concat([
-      Buffer.from(filePart), audioBuffer, Buffer.from('\r\n' + jsonPart),
-    ]);
-
-    // Step 1: Submit batch job
-    if (signal?.aborted) return null;
-    const submitRes = await fetch(HUME_BATCH_URL, {
-      method: 'POST',
-      headers: {
-        'X-Hume-Api-Key': humeApiKey,
-        'Content-Type': `multipart/form-data; boundary=${boundary}`,
-      },
-      body,
-      signal,
-    });
-
-    if (!submitRes.ok) {
-      const errText = await submitRes.text();
-      console.error(`[Hume] Job submit failed ${submitRes.status}: ${errText}`);
-      return null;
-    }
-
-    const { job_id } = await submitRes.json() as { job_id: string };
-    console.log(`[Hume] Job submitted: ${job_id}`);
-
-    // Step 2: Poll for completion (max ~30s, 1s intervals)
-    const maxPolls = 30;
-    for (let i = 0; i < maxPolls; i++) {
-      if (signal?.aborted) return null;
-      await new Promise(r => setTimeout(r, 1000));
-      if (signal?.aborted) return null;
-
-      const statusRes = await fetch(`${HUME_BATCH_URL}/${job_id}`, {
-        headers: { 'X-Hume-Api-Key': humeApiKey },
-        signal,
-      });
-
-      if (!statusRes.ok) continue;
-
-      const statusBody = await statusRes.json() as any;
-      const jobStatus = statusBody.state?.status;
-      console.log(`[Hume] Poll ${i + 1}/${maxPolls}: status=${jobStatus}`);
-
-      if (jobStatus === 'COMPLETED') {
-        // Step 3: Get predictions
-        const predRes = await fetch(`${HUME_BATCH_URL}/${job_id}/predictions`, {
-          headers: { 'X-Hume-Api-Key': humeApiKey },
-          signal,
-        });
-
-        if (!predRes.ok) {
-          const errBody = await predRes.text();
-          console.error(`[Hume] Predictions fetch failed: ${predRes.status} — ${errBody}`);
-          return null;
-        }
-
-        const predictions = await predRes.json() as any[];
-        console.log(`[Hume] Predictions response keys: ${JSON.stringify(predictions?.map((p: any) => Object.keys(p)))}`);
-        return this.extractProsodyScores(predictions);
-      }
-
-      if (jobStatus === 'FAILED') {
-        console.error(`[Hume] Job failed. Full status: ${JSON.stringify(statusBody)}`);
-        return null;
-      }
-    }
-
-    console.warn('[Hume] Job timed out after 30s polling');
-    return null;
-  }
-
-  /**
-   * Extract top prosody scores from Hume batch predictions response.
-   * Averages across all segments, returns emotions with score > 0.3.
-   */
-  private extractProsodyScores(predictions: any[]): Record<string, number> | null {
-    try {
-      // Navigate: predictions[0].results.predictions[0].models.prosody.grouped_predictions[0].predictions[*].emotions
-      const file = predictions?.[0];
-      const results = file?.results?.predictions;
-      if (!results?.length) {
-        console.warn(`[Hume] No results in predictions. Top-level keys: ${JSON.stringify(Object.keys(file || {}))}`);
-        if (file?.results) console.warn(`[Hume] results keys: ${JSON.stringify(Object.keys(file.results))}`);
-        return null;
-      }
-
-      const prosody = results[0]?.models?.prosody;
-      const grouped = prosody?.grouped_predictions;
-      if (!grouped?.length) {
-        console.warn(`[Hume] No grouped_predictions. models keys: ${JSON.stringify(Object.keys(results[0]?.models || {}))}`);
-        if (prosody) console.warn(`[Hume] prosody keys: ${JSON.stringify(Object.keys(prosody))}`);
-        return null;
-      }
-      console.log(`[Hume] Found ${grouped.length} groups, ${grouped.reduce((n: number, g: any) => n + (g.predictions?.length || 0), 0)} segments`);
-
-      // Collect all emotion scores across all segments
-      const emotionTotals: Record<string, number[]> = {};
-      for (const group of grouped) {
-        for (const pred of group.predictions || []) {
-          for (const emotion of pred.emotions || []) {
-            const name = emotion.name as string;
-            const score = emotion.score as number;
-            if (!emotionTotals[name]) emotionTotals[name] = [];
-            emotionTotals[name].push(score);
-          }
-        }
-      }
-
-      // Average scores across segments
-      const averaged: [string, number][] = [];
-      for (const [name, scores] of Object.entries(emotionTotals)) {
-        const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
-        averaged.push([name, Math.round(avg * 100) / 100]);
-      }
-
-      // Return top 5 by score (no absolute threshold — relative rank is what matters)
-      const sorted = averaged
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 5);
-
-      console.log(`[Hume] Top 5: ${JSON.stringify(Object.fromEntries(sorted))}`);
-      if (sorted.length === 0) return null;
-      return Object.fromEntries(sorted);
-    } catch (error) {
-      console.error('[Hume] Failed to extract prosody scores:', error);
-      return null;
-    }
   }
 
   // ElevenLabs hard-caps text at 5000 chars per request and 400s above it.

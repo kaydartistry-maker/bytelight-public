@@ -124,11 +124,11 @@ export const SECRETS: SecretDef[] = [
     hint: 'Needed for talking (with the API key above). Copy a voice ID from your ElevenLabs Voices page; used for any companion without their own.',
   },
   {
-    name: 'hume_api_key',
-    label: 'Hume API key (voice prosody)',
+    name: 'openai_listening_key',
+    label: 'OpenAI API key (hearing how you sound)',
     category: 'voice',
-    envVar: 'HUME_API_KEY',
-    hint: 'hume.ai — optional tone reading alongside the transcript',
+    envVar: 'OPENAI_LISTENING_KEY',
+    hint: 'platform.openai.com → API keys. Only for the switch above, and only if Codex on this house isn’t signed in to ChatGPT. Billed by OpenAI for each turn.',
   },
 
   // ── Platforms ──────────────────────────────────────────────────────

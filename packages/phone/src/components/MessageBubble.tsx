@@ -1520,6 +1520,11 @@ export function MessageBubble({ message, onReact, onBookmark, onDelete, onEdit, 
               {Object.entries(message.prosody).slice(0, 2).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(' · ')}
             </span>
           )}
+          {isUser && message.heardSounds && (
+            <span className="min-w-0 text-[9px] opacity-70 font-normal" title="What the house heard besides your words">
+              {message.heardSounds.join(' · ')}
+            </span>
+          )}
           {isUser && message.via && (
             <span
               className="font-bold text-[9px] px-1 rounded"

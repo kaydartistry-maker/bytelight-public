@@ -228,6 +228,11 @@ function readCliToken(): CliToken | null {
   }
 }
 
+/** Whether the Codex CLI on this house is signed in to ChatGPT. It renews its own token, so an old one still counts. */
+export function codexCliSignedIn(): boolean {
+  return readCliToken() !== null;
+}
+
 /** A borrowed CLI token that is still good for at least a minute. */
 function liveCliToken(): CliToken | null {
   const tok = readCliToken();

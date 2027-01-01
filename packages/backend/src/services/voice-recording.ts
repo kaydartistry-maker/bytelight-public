@@ -5,8 +5,9 @@
 // supersede/discard rule can be unit-tested without importing the WebSocket
 // server (and its heavy agent/runtime dependency chain).
 
-// At the opted-in 100ms cadence this allows five minutes of one uninterrupted
-// utterance while still bounding frames that bypass the general WS rate cap.
+// Fifty minutes of one utterance at the phone's piece a second (five at the
+// tenth of a second older pages send with tone on), while still bounding
+// frames that bypass the general WS rate cap.
 export const MAX_AUDIO_CHUNKS_PER_RECORDING = 3_000;
 export const MAX_AUDIO_BUFFER_SIZE = 25 * 1024 * 1024; // 25MB security cap
 

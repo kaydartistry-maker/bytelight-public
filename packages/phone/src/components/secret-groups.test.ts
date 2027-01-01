@@ -24,10 +24,10 @@ test('provider slots and read-only slots stay off the Keys screen', () => {
   const groups = groupSecrets([
     slot('anthropic_api_key', 'providers', { readonly: true }),
     slot('locked_voice', 'voice', { readonly: true }),
-    slot('hume_api_key', 'voice'),
+    slot('groq_api_key', 'voice'),
   ]);
   assert.deepEqual(groups.map((g) => g.category), ['voice']);
-  assert.deepEqual(groups[0].items.map((s) => s.name), ['hume_api_key']);
+  assert.deepEqual(groups[0].items.map((s) => s.name), ['groq_api_key']);
 });
 
 test('empty categories are dropped', () => {

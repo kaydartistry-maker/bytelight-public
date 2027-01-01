@@ -7,6 +7,7 @@ import type { ThemeConfig } from '../lib/theme';
 import { SecretInput } from './SecretInput';
 
 import { groupSecrets, type SecretStatus } from './secret-groups';
+import { VoiceEars } from './VoiceEars';
 import { canReveal, revealResult } from './secret-reveal';
 
 interface SecretsManagerProps {
@@ -155,6 +156,7 @@ export function SecretsManager({ themeConfig, themeMode }: SecretsManagerProps) 
         <section key={group.category} className={cn('rounded-2xl border p-3 backdrop-blur-md', colors.panelBg, colors.panelBorder)}>
           <h3 className={cn('text-[11px] font-bold uppercase tracking-[0.12em] mb-3', colors.textMuted)} style={{ color: colors.accent }}>{group.label}</h3>
           <div className="space-y-2">
+            {group.category === 'voice' && <VoiceEars colors={colors} keysSaved={group.items.filter((s) => s.hasValue).length} />}
             {group.items.map((s) => {
               const draft = drafts[s.name] ?? '';
               const hasDraft = draft.length > 0;

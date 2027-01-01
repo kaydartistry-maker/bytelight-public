@@ -6,6 +6,109 @@ byte-light is a fork of [Resonant](https://github.com/codependentai/resonant), t
 
 ---
 
+## 2026-12-31 — a second listener: how you sound, through OpenAI
+
+- **On from the start** when Codex on the house is signed in to ChatGPT, or an OpenAI key is saved for it. With neither, calls work the same without it, and the house still hears laughing by itself. On a call, OpenAI's Astra hears each turn and says in one line how it sounded: a quick giggle and where it came, a lilt, stretched words, pauses, teasing, tired.
+- **No key needed when Codex on the house is signed in to ChatGPT.** It goes through that sign-in, with Codex 0.177.3 or newer, and uses a little of the plan. A house without that sign-in can save an OpenAI key instead. It gets a small Codex of its own with no house tools, starts fresh each turn, and its sound file is deleted when the turn ends.
+- Your companions get that line ahead of your words, marked as something that can be wrong. They keep their own engines and voices.
+- **The sound of the call leaves the house for this**, and the call screen says so the whole time it is on. Dictated messages never go. With a key, the request asks OpenAI not to store it. Through ChatGPT, your account's own data settings hold.
+- **It never holds a call up.** A line that takes longer than 1.5 seconds after your words is let go. A wrong key, an old Codex or an account OpenAI won't take sound from is said beside the switch, not in the call.
+- A Codex that starts and never answers is given up on after ten seconds, and one that can't get ready is left alone for two minutes before another try. Turning the switch off and on tries at once.
+- If the house is killed in the middle of a turn, the sound file it couldn't delete goes the next time Astra listens, once it is an hour old.
+- With a key, each turn is billed to it, apart from any ChatGPT plan. Both ways show in Usage.
+- The switch and the key are in the Integrations app, Secrets tab, with the voice keys. Needs a build of the house and a restart, and a phone build. No migration, no new Android app. Smoke card in docs/MANUAL-TESTS.md.
+
+---
+
+## 2026-12-31 — the house has ears
+
+- **Companions are told when you laugh**, on a call or in a dictated message. The words and a small "laughing" show under your message; the companions get one line ahead of your words.
+- **On a call, a laugh with no words is your turn.** It goes into the thread as \*laughs\*. A dictated message still needs words. A laugh while they are speaking still lets them go on.
+- **It runs on the house.** Google's YAMNet, converted by `tools/make-yamnet.py`, in its own process like the memory search model. No key, no bill, nothing sent out, no sound kept. Under 200 MB of memory while in use, given back after ten quiet minutes.
+- **It is never in the way.** It listens at the same time as the transcriber. Words wait for it 0.6 seconds at most, and go through without it if it is slow, broken or off.
+- Its bar was set on public recordings run through the phone's kind of compression: 33 of 40 laughs heard, and none of 200 stretches of plain talking called a laugh, 80 of them with a car underneath. A crying baby fooled it 4 times in 40. Only laughing for now: sighs, whispers and the rest join once real recordings have set a bar for each.
+- The switch is **Hear laughing**, in the Integrations app, Secrets tab, with the voice keys. On until you turn it off.
+- `onnxruntime-node` is now named in the backend's package.json, at the version the memory search already installs. Needs a build of the house and a restart, and a phone build. No migration, no new Android app. Smoke card in docs/MANUAL-TESTS.md.
+
+---
+
+## 2026-12-31 — Hume is out of the house
+
+- **Hume's voice services are retired, so everything here that used them is gone:** both connections, the wait for a reading that never came, the key slot, the tone button on a call, and the setup docs.
+- A call starts listening right away the first time too. It used to stop and wait for a choice about the tone button.
+- The phone sends a call's sound once a second. With tone on it sent ten pieces a second, which is what used up the message limit.
+- Old messages keep the tone reading they were saved with. A phone page from before this still works: its tone setting is ignored.
+- **Delete a saved Hume key in the Integrations app, Secrets tab, before this goes live.** After it, the slot is gone and a saved key would stay in the database, unused and encrypted. A key kept as `HUME_API_KEY` in the house's `.env` isn't in that tab: delete its line instead.
+- Needs a build of the house and a restart, and a phone build. No migration, no new Android app. Smoke card in docs/MANUAL-TESTS.md.
+
+---
+
+## 2026-12-31 — calls: talk over them and they stop
+
+- **Start talking while a companion is speaking and they stop.** It takes a little over half a second of talking, so a cough doesn't do it. What you said counts from the first word, and the rest of their answer stays in the thread.
+- **They don't interrupt themselves.** The microphone hears their voices from the speaker, so a suspicion is tested first: their volume dips for a moment. If the sound in the microphone dips with it, it was them. If it stays, it is you. On headphones there is nothing to test and they stop sooner.
+- **Your words are checked too.** If a recording turns out to be only what they were saying, nothing is sent. If it opens with a few of their words, those are taken off.
+- **Laugh, or say "mm-hm", and they go on** from exactly where they were.
+- **The phone looks at the microphone about a hundred times a second, and no more.** Each wake-up from the audio thread used to start another run of screen frames, so a call climbed to thousands of looks a second while the screen was on.
+- If a phone is fooled by an echo twice in one call, cutting in goes back to a tap for the rest of that call. A tap always works.
+- While they speak, the house gets the call's sound in pieces of five seconds and throws them away unless you cut in.
+- Phone page only: a phone build, no restart, no migration, no new Android app. Smoke card in docs/MANUAL-TESTS.md.
+
+---
+
+## 2026-12-31 — calls keep listening, and talk back like people
+
+- **A quiet call listens for two minutes** instead of ten seconds, and every turn starts the two minutes over. Then two soft falling notes, and it pauses until a tap. Quiet stretches are thrown away every ten seconds and never turned into words.
+- **Short answers count.** A "yeah" or a "no" goes through; a bump still doesn't.
+- **Talking right after the chime is heard.** The phone measured the room while the chime was playing, which could set the bar too high for the whole turn. It now waits the chime out, and goes on measuring as the room changes, so a car pulling onto the highway doesn't keep a turn open.
+- **A missed turn asks again by itself**, up to three times in a row. A bad key or a refused microphone still stops at once.
+- **A voice clip that gets stuck is given up on**, and the call goes back to listening. The words are in the thread.
+- **Companions know it's a call.** Words from the call screen now come with a note, never shown in the chat: this is a live voice call, have a real conversation, no lists. No limit on length. Typed and dictated messages are unchanged.
+- The note needs a build of the house and a restart. The rest is a phone build. No migration, no new Android app. Smoke card in docs/MANUAL-TESTS.md.
+
+---
+
+## 2026-12-31 — calls hold the line
+
+- When the connection blinks, or a reply is being written in another room, a call used to stop with an error and wait for a tap. Now it says it is holding, and the microphone opens by itself when the line is clear. It asks for a tap only after 90 seconds.
+- A drop while you are talking loses that turn. The call says so, and listens again.
+- The rest of a reply is spoken even when it lands during a blip, or while the first part is still playing. It used to stay in the thread, unsaid.
+- The microphone button stops a wait without hanging up, both while holding and while waiting for an answer. It stays paused until you tap.
+- If nobody is writing and no answer comes for a minute, the call says so. A long answer still being written is never cut short.
+- Words that never come back from transcription give up after 45 seconds.
+- Phone page only: a phone build, no restart, no migration, no new Android app. Smoke card in docs/MANUAL-TESTS.md.
+
+---
+
+## 2026-12-31 — calls stop cutting you off
+
+- With tone on, a call sends about ten small pieces of sound a second, and the house counted each one toward its 120 messages a minute. After 12 to 15 seconds it refused your words, the end of your turn and the ping that keeps the line up, and the phone hung up. A call and the ping aren't counted any more. A recording keeps its own limits: 3,000 pieces and 25 MB.
+- A flood of anything else is still refused, and now says so once in the house's log.
+- A build of the house and a restart. No migration, no new phone page, no new Android app. Smoke card in docs/MANUAL-TESTS.md.
+
+---
+
+## 2026-12-31 — Studio: how long a clip runs, and its quality
+
+- **Length and Quality** show in Create whenever an OpenArt video model is picked, Animate this included. Until now neither was sent, so every clip came back at the model's own default: 5 seconds on most, often at 480p or 720p.
+- Each model shows only what its own OpenArt form offers. What is on screen is what is sent, and the last pick is remembered. Another model without that length takes its nearest one.
+- The price under Generate is OpenArt's own, for exactly that length and quality.
+- When OpenArt won't make a length and quality together (Veo 3.1 and HappyWan at 4K), the page says so and Generate waits for another pick.
+- The house waits longer for longer clips: 15 minutes up to 10 seconds, 25 for 30 seconds, 40 for a minute.
+- The house refuses a length or quality a model doesn't offer before anything is uploaded or paid for. Nothing picked still means the model's default.
+- No migration, no new package. A build and a restart. Smoke card in docs/MANUAL-TESTS.md.
+
+---
+
+## 2026-12-31 — Sessions and Usage count every engine
+
+- **The Sessions page follows Claude's warm session.** It never said when it opened, so the page stopped the day a house moved to Claude, and the last open card went on collecting every Claude turn in its room. Each warm session has its own card now.
+- **A session that serves every room is named by its dates and lists its rooms:** "Claude · Dec 21 to now", with how many turns each room took.
+- **Usage counts what a Codex turn spends.** Turns on Codex used to come in as nothing.
+- Needs a build of the house and a restart, and a phone build. No migration.
+
+---
+
 ## 2026-12-31 — several toys, and the remote until you take it back
 
 - **More than one Lovense toy at a time, and most models.** The app goes by what each toy says it can do: vibrate, thrust, turn, oscillate, finger, pump. A play moves all of them or names one. STOP reaches every motor of every toy, and "Stopped" is only said when each of them answered. The list is in [docs/TOYS.md](docs/TOYS.md).

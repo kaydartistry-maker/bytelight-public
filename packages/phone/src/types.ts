@@ -80,9 +80,11 @@ export interface Message {
   // voice note recording). Lets the bubble show a mic icon so the companions
   // can see her speaking cadence.
   isVoiceInput?: boolean;
-  // Hume prosody scores from the voice input, when available. Top 3 perceived
+  // Kept for old messages: tone scores from the voice input. Top 3 perceived
   // vocal expressions (e.g. { Amusement: 0.8, Interest: 0.6 }).
   prosody?: Record<string, number>;
+  // What the house heard besides the words, e.g. ['laughing'].
+  heardSounds?: string[];
 }
 
 export interface SendMessageRequest {

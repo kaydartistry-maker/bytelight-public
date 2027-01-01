@@ -5,3 +5,5 @@
 *.sql text eol=lf
 *.yaml text eol=lf
 *.yml text eol=lf
+*.onnx binary
+*.webm binary

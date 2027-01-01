@@ -36,6 +36,8 @@ import { shutdownAllHeartbeats } from './services/heartbeat/supervisor.js';
 import { setHeartbeatPushService, resumeOwedHeartbeatLanes } from './services/heartbeat/runtime.js';
 import { codexSupervisor } from './services/runtimes/codex-supervisor.js';
 import { shutdownEmbeddings } from './services/embeddings.js';
+import { shutdownEars } from './services/ears.js';
+import { closeListener } from './services/astra-cli.js';
 import { refreshSelfKnowledgeIndex } from './services/self-knowledge-index.js';
 import { startMemoryRounds, stopMemoryRounds } from './services/memory-rounds.js';
 import { startCompactionShelf } from './services/compaction-shelf.js';
@@ -526,6 +528,8 @@ async function gracefulShutdown(signal: string): Promise<void> {
   try { await closeMcpJsonClients(); } catch { /* best-effort */ }
   try { stopMemoryRounds(); } catch { /* best-effort */ }
   try { shutdownEmbeddings(); } catch { /* best-effort */ }
+  try { shutdownEars(); } catch { /* best-effort */ }
+  try { closeListener(); } catch { /* best-effort */ }
 
   // 2. Stop orchestrator (clears all intervals/crons)
   orchestrator.stop();

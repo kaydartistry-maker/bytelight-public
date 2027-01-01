@@ -154,6 +154,7 @@ export function toPhoneMessage(km: BytelightMessage): PhoneMessage {
         : undefined,
     isVoiceInput: extractIsVoiceInput(km.metadata),
     prosody: extractProsody(km.metadata),
+    heardSounds: extractHeardSounds(km.metadata),
   };
 }
 
@@ -163,6 +164,7 @@ function extractIsVoiceInput(metadata: Record<string, unknown> | null): boolean 
   if (source === 'voice_mode') return true;
   const prosody = (metadata as { prosody?: unknown }).prosody;
   if (prosody && typeof prosody === 'object' && Object.keys(prosody).length > 0) return true;
+  if ((metadata as { heard?: unknown }).heard) return true;
   return undefined;
 }
 
@@ -173,6 +175,14 @@ function extractProsody(metadata: Record<string, unknown> | null): Record<string
   const entries = Object.entries(prosody as Record<string, unknown>)
     .filter((e): e is [string, number] => typeof e[1] === 'number' && Number.isFinite(e[1]));
   return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+}
+
+function extractHeardSounds(metadata: Record<string, unknown> | null): string[] | undefined {
+  const heard = (metadata as { heard?: { sounds?: unknown; how?: unknown } | null } | null)?.heard;
+  if (!heard) return undefined;
+  const named = [...(Array.isArray(heard.sounds) ? heard.sounds : []), heard.how]
+    .filter((sound): sound is string => typeof sound === 'string' && sound.length > 0 && sound.length <= 240);
+  return named.length > 0 ? named : undefined;
 }
 
 // A synthetic phone message for the in-progress streamed reply.
