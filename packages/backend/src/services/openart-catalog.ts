@@ -170,6 +170,98 @@ export function parseToolJson(text: string): Record<string, unknown> | null {
   return null;
 }
 
+type FormProps = Record<string, Record<string, unknown>>;
+
+/** What one model offers for a clip, read from its own form. An empty list
+ *  means that model has no such setting. `usual…` is OpenArt's default. */
+export interface ClipChoices {
+  seconds: number[];
+  usualSeconds: number | null;
+  qualities: string[];
+  usualQuality: string | null;
+}
+
+/** Whole seconds a duration field takes: a range, a list, or a mix of both
+ *  (Veo: 4, 6 or 8). Anything under 1 is a code like "auto", not a length. */
+function clipSeconds(field: Record<string, unknown>): number[] {
+  const found = new Set<number>();
+  const add = (v: unknown) => { if (typeof v === 'number' && Number.isInteger(v) && v >= 1) found.add(v); };
+  const visit = (node: Record<string, unknown>) => {
+    if ('const' in node) { add(node.const); return; }
+    if (Array.isArray(node.enum)) { node.enum.forEach(add); return; }
+    const min = Number(node.minimum), max = Number(node.maximum);
+    // Ten minutes is far past any model; a form with no real ceiling is skipped.
+    if (node.minimum !== undefined && node.maximum !== undefined && max <= 600) {
+      for (let s = Math.max(1, Math.ceil(min)); s <= max; s++) found.add(s);
+    }
+    for (const branch of ((node.anyOf ?? node.oneOf) ?? []) as Array<Record<string, unknown>>) visit(branch);
+  };
+  visit(field);
+  return [...found].sort((a, b) => a - b);
+}
+
+export function readClipChoices(props: FormProps): ClipChoices {
+  const seconds = props.duration ? clipSeconds(props.duration) : [];
+  const quality = props.resolution ?? {};
+  const qualities = Array.isArray(quality.enum) ? quality.enum.filter((q): q is string => typeof q === 'string') : [];
+  const usualSeconds = props.duration?.default;
+  return {
+    seconds,
+    usualSeconds: typeof usualSeconds === 'number' && seconds.includes(usualSeconds) ? usualSeconds : null,
+    qualities,
+    usualQuality: typeof quality.default === 'string' && qualities.includes(quality.default) ? quality.default : null,
+  };
+}
+
+/** The form fields for the length and quality she picked. Something this
+ *  model doesn't offer is refused before anything is spent, never swapped
+ *  for another length or quality without a word. */
+export function clipParams(
+  props: FormProps,
+  picked: { seconds?: number; quality?: string },
+  name: string,
+): { params: Record<string, unknown> } | { error: string } {
+  const offers = readClipChoices(props);
+  const params: Record<string, unknown> = {};
+  if (picked.seconds !== undefined) {
+    if (!offers.seconds.includes(picked.seconds)) return { error: `${name} doesn't make clips of ${picked.seconds} seconds here. Pick another length.` };
+    params.duration = picked.seconds;
+  }
+  if (picked.quality !== undefined) {
+    if (!offers.qualities.includes(picked.quality)) return { error: `${name} doesn't offer ${picked.quality} here. Pick another quality.` };
+    params.resolution = picked.quality;
+  }
+  return { params };
+}
+
+/** `refused`: OpenArt answered that it won't make that length and quality together. */
+export interface ClipPrice { credits: number | null; balance: number | null; affordable: boolean | null; refused?: boolean }
+
+/** A form can list a quality its usual tier can't make (Veo's 4k isn't in
+ *  "lite"). OpenArt only says so when asked the price, in these words. A
+ *  house that can't reach OpenArt says something else, and is no refusal. */
+export function isPriceRefusal(text: string): boolean {
+  return /can.t be priced|could not price/i.test(text);
+}
+
+/** How long to wait for a clip OpenArt has been paid to make: 15 minutes up
+ *  to 10 seconds of clip, then half a minute more for each second past that. */
+export function clipWaitMs(seconds: unknown): number {
+  const length = typeof seconds === 'number' && Number.isFinite(seconds) ? seconds : 0;
+  return 900_000 + Math.max(0, length - 10) * 30_000;
+}
+
+/** openart_model_cost's answer for one model at exact settings. */
+export function readClipPrice(answer: Record<string, unknown> | null, model: string, mode: string): ClipPrice {
+  const items = Array.isArray(answer?.items) ? answer.items as Array<Record<string, unknown>> : [];
+  const item = items.find((i) => i?.model === model && i?.mode === mode);
+  return {
+    credits: typeof item?.totalCredits === 'number' ? item.totalCredits : null,
+    balance: typeof answer?.balance === 'number' ? answer.balance : null,
+    affordable: typeof item?.affordable === 'boolean' ? item.affordable : null,
+  };
+}
+
 /** The login errors image-gen raises when OpenArt has never been signed in
  *  on this house (or the refresh token died), as opposed to a passing hiccup. */
 export function isSignedOutError(message: string): boolean {

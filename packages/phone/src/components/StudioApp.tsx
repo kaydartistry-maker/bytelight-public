@@ -70,6 +70,7 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
     openartModel, setOpenartModel,
     selectedSettings, settingUpload, setSettingUpload, uploadSettingPicture,
     animateStart, setAnimateStart,
+    clipPick, setClipPick,
     notice,
     size, setSize,
     customWidth, setCustomWidth,
@@ -450,6 +451,8 @@ export function StudioApp({ onClose, onJumpToMessage, themeConfig, themeMode }: 
             uploadSettingPicture={uploadSettingPicture}
             animateStart={animateStart}
             setAnimateStart={setAnimateStart}
+            clipPick={clipPick}
+            setClipPick={setClipPick}
             notice={notice}
           />
           <GenerationResults

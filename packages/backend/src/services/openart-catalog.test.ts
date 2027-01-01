@@ -10,6 +10,7 @@ import {
   isSignedOutError,
   shortDescription,
   staticOpenArtCatalog,
+  clipParams, clipWaitMs, isPriceRefusal, readClipChoices, readClipPrice,
 } from './openart-catalog.js';
 
 // Shapes copied from a live openart_model_list / openart_account_get read
@@ -186,5 +187,57 @@ describe('mode choice from the catalog', () => {
     assert.equal(pickOpenArtMode(m, 'video', true, 'image2video'), 'image2video');
     assert.equal(pickOpenArtMode(m, 'video', false, 'image2video'), 'text2video', 'no picture, no image2video');
     assert.equal(pickOpenArtMode(new Set(['text2video', 'element2video']), 'video', true, 'image2video'), 'element2video');
+  });
+});
+
+describe('a clip\'s length and quality, from the model\'s own form', () => {
+  // The fields as OpenArt's forms had them on 2026-12-31.
+  const wan = { duration: { default: 5, type: 'integer', minimum: 2, maximum: 15 }, resolution: { default: '720p', type: 'string', enum: ['720p', '1080p'] } };
+  const veo = { duration: { default: 4, anyOf: [{ type: 'number', const: 4 }, { type: 'number', const: 6 }, { type: 'number', const: 8 }] }, resolution: { default: '1080p', type: 'string', enum: ['720p', '1080p', '4k'] } };
+  const wan3 = { duration: { default: 5, anyOf: [{ type: 'number', const: -1 }, { type: 'integer', minimum: 2, maximum: 30 }] } };
+  const gemini = { duration: { default: 5, type: 'integer', minimum: 3, maximum: 10 } };
+
+  it('reads a range, a short list, and leaves out codes that are no length', () => {
+    assert.deepEqual(readClipChoices(wan), {
+      seconds: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15], usualSeconds: 5, qualities: ['720p', '1080p'], usualQuality: '720p',
+    });
+    assert.deepEqual(readClipChoices(veo).seconds, [4, 6, 8]);
+    const three = readClipChoices(wan3).seconds;
+    assert.deepEqual([three[0], three.at(-1), three.length], [2, 30, 29]);
+  });
+
+  it('a model without the setting offers nothing for it', () => {
+    assert.deepEqual(readClipChoices(gemini).qualities, []);
+    assert.equal(readClipChoices(gemini).usualQuality, null);
+    assert.deepEqual(readClipChoices({ prompt: {} }), { seconds: [], usualSeconds: null, qualities: [], usualQuality: null });
+  });
+
+  it('sends what she picked in the form\'s own fields, and nothing when nothing was picked', () => {
+    assert.deepEqual(clipParams(wan, { seconds: 11, quality: '1080p' }, 'Wan 2.7'), { params: { duration: 11, resolution: '1080p' } });
+    assert.deepEqual(clipParams(wan, {}, 'Wan 2.7'), { params: {} });
+  });
+
+  it('refuses what the model does not offer, before anything is spent', () => {
+    assert.match((clipParams(veo, { seconds: 11 }, 'Veo 3.1') as { error: string }).error, /Veo 3\.1 doesn't make clips of 11 seconds/);
+    assert.match((clipParams(gemini, { quality: '1080p' }, 'Gemini Omni Flash') as { error: string }).error, /doesn't offer 1080p/);
+  });
+
+  it('knows OpenArt refusing a length and quality from OpenArt being out of reach', () => {
+    // Its own words for Veo at 4k, read 2026-12-31.
+    assert.equal(isPriceRefusal("OpenArt openart_model_cost: Those params can't be priced for this model and mode."), true);
+    assert.equal(isPriceRefusal('Could not price "veo3-1" / "image2video" with those params.'), true);
+    assert.equal(isPriceRefusal('OpenArt MCP openart_model_cost: HTTP 502.'), false);
+    assert.equal(isPriceRefusal('The operation was aborted due to timeout'), false);
+  });
+
+  it('waits longer for a longer clip, and never less than before', () => {
+    assert.deepEqual([undefined, 5, 10, 30, 60].map((s) => clipWaitMs(s) / 60_000), [15, 15, 15, 25, 40]);
+  });
+
+  it('reads OpenArt\'s price for exactly those settings', () => {
+    const answer = { balance: 1364, items: [{ model: 'wan2-7', mode: 'image2video', totalCredits: 385, affordable: true }] };
+    assert.deepEqual(readClipPrice(answer, 'wan2-7', 'image2video'), { credits: 385, balance: 1364, affordable: true });
+    assert.deepEqual(readClipPrice(answer, 'wan2-7', 'text2video'), { credits: null, balance: 1364, affordable: null });
+    assert.deepEqual(readClipPrice(null, 'wan2-7', 'image2video'), { credits: null, balance: null, affordable: null });
   });
 });

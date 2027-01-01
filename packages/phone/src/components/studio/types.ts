@@ -3,7 +3,7 @@
 import type { ChangeEvent, MouseEvent, MutableRefObject, RefObject, TouchEvent } from 'react';
 import type { ThemeColors, ThemeConfig } from '../../lib/theme';
 import type { OneOffRef } from './one-off-refs';
-import type { OpenArtCatalog } from './openart';
+import type { ClipPick, OpenArtCatalog } from './openart';
 import type { AnimateStart } from './use-studio-state';
 import type { SoundSetup, SoundWordsSet } from './sound';
 
@@ -126,7 +126,10 @@ export interface GenerationControlsProps extends StudioPanelProps {
   showStylePicker: boolean;
   setShowStylePicker: (v: boolean) => void;
   generating: boolean;
-  handleGenerate: () => void;
+  /** `clip`: the length and quality on screen, for an OpenArt video. */
+  handleGenerate: (clip?: ClipPick) => void;
+  clipPick: ClipPick;
+  setClipPick: (patch: Partial<ClipPick>) => void;
   enhancing: boolean;
   handleEnhance: () => void;
   error: string | null;

@@ -42,5 +42,5 @@ test('a failed call frees the button too', async () => {
 
 test('Studio Generate goes through the guard', () => {
   const src = readFileSync(fileURLToPath(new URL('../components/studio/use-studio-state.ts', import.meta.url)), 'utf8');
-  assert.match(src, /const handleGenerate = \(\) => generateFlight\(async \(\) => \{/);
+  assert.match(src, /const handleGenerate = \(clip\?: ClipPick\) => generateFlight\(async \(\) => \{/);
 });

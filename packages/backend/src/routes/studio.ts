@@ -41,7 +41,7 @@ import {
   parseFirstJson,
   parseSettingPicks,
 } from '../services/image-gen.js';
-import { getOpenArtCatalog, type OpenArtMedia } from '../services/openart-catalog.js';
+import { getOpenArtCatalog, isPriceRefusal, readClipChoices, readClipPrice, type ClipChoices, type OpenArtMedia } from '../services/openart-catalog.js';
 import { getMageCatalog } from '../services/mage.js';
 import { missingLookNote, resolveCreateLook } from '../services/spellbook-store.js';
 import { StudioPromptError, enhanceInstruction, isSoundEnhanceRoom, parsePromptGame, promptGameInstruction, soundEnhanceInstruction } from '../services/studio-prompts.js';
@@ -136,9 +136,10 @@ router.get('/studio/openart/catalog', async (req, res) => {
   res.json(catalog);
 });
 
-// How many reference pictures one model/mode takes, read from its form.
+// How many reference pictures one model/mode takes, and for video the lengths
+// and qualities it offers, read from its form.
 // Free call. Cached for the life of the process (forms rarely change).
-const refLimitCache = new Map<string, { maxRefs: number; startFrameOnly: boolean }>();
+const refLimitCache = new Map<string, { maxRefs: number; startFrameOnly: boolean; clip: ClipChoices | null }>();
 router.get('/studio/openart/limits', async (req, res) => {
   const model = String(req.query.model || '');
   const mode = String(req.query.mode || '');
@@ -154,11 +155,35 @@ router.get('/studio/openart/limits', async (req, res) => {
     const limits = {
       maxRefs: openartRefLimit(props),
       startFrameOnly: !props.visualReferences && !!props.startFrame,
+      clip: mode.endsWith('2video') ? readClipChoices(props) : null,
     };
     refLimitCache.set(key, limits);
     res.json({ model, mode, ...limits });
   } catch (error) {
     res.status(502).json({ error: error instanceof Error ? error.message : 'Could not read the model form' });
+  }
+});
+
+// OpenArt's own price for a clip at the length and quality picked. Free call.
+router.get('/studio/openart/price', async (req, res) => {
+  const model = String(req.query.model || '');
+  const mode = String(req.query.mode || '');
+  if (!model || !mode) { res.status(400).json({ error: 'model and mode are required' }); return; }
+  const seconds = Number(req.query.seconds);
+  const quality = typeof req.query.quality === 'string' ? req.query.quality : '';
+  try {
+    const text = await openartCall('openart_model_cost', {
+      model, mode,
+      params: { ...(seconds ? { duration: seconds } : {}), ...(quality ? { resolution: quality } : {}) },
+    }, { timeoutMs: 30_000 });
+    const price = readClipPrice(parseFirstJson(text), model, mode);
+    res.json(price.credits === null && isPriceRefusal(text) ? { ...price, refused: true } : price);
+  } catch (error) {
+    if (error instanceof Error && isPriceRefusal(error.message)) {
+      res.json({ credits: null, balance: null, affordable: null, refused: true });
+      return;
+    }
+    res.status(502).json({ error: error instanceof Error ? error.message : 'Could not read the price' });
   }
 });
 
@@ -539,7 +564,7 @@ function buildCreatePrompt(typedPrompt: string, subjects: string[] | undefined, 
 
 router.post('/studio/generate', async (req, res) => {
   try {
-    const { prompt: typedPrompt, lookId, subjects, wordSubjects, oneOffRefs, size, customWidth, customHeight, threadId, messageId, async: useAsync, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, mageModel, openartModel, openartMedia, openartMode, galleryRefs, world: rawWorld, settings: rawSettings } = req.body as {
+    const { prompt: typedPrompt, lookId, subjects, wordSubjects, oneOffRefs, size, customWidth, customHeight, threadId, messageId, async: useAsync, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, mageModel, openartModel, openartMedia, openartMode, clipSeconds, clipQuality, galleryRefs, world: rawWorld, settings: rawSettings } = req.body as {
       prompt?: string;
       /** A Spellbook look picked in Create: its recipe goes on the end of the
        *  prompt, its style pictures ride along as style references. */
@@ -564,6 +589,9 @@ router.post('/studio/generate', async (req, res) => {
       openartModel?: string;
       openartMedia?: OpenArtMedia;
       openartMode?: string;
+      /** An OpenArt clip's length and quality; left out, the model's default. */
+      clipSeconds?: number;
+      clipQuality?: string;
       galleryRefs?: string[];
       world?: { drawer?: string; oneOffRef?: string };
       /** Settings / props: drawers or one staged upload, sent as places and
@@ -583,6 +611,10 @@ router.post('/studio/generate', async (req, res) => {
     const settingsInput = parsedSettings.picks.length ? parsedSettings.picks : undefined;
     const galleryInput = Array.isArray(galleryRefs) ? galleryRefs.filter((x) => typeof x === 'string').slice(0, 2) : undefined;
     const modeInput = typeof openartMode === 'string' && /^[a-z0-9]+$/i.test(openartMode) ? openartMode : undefined;
+    const clipInput = {
+      ...(typeof clipSeconds === 'number' ? { clipSeconds } : {}),
+      ...(typeof clipQuality === 'string' && clipQuality ? { clipQuality } : {}),
+    };
     const built = buildCreatePrompt(typedPrompt, subjects, wordSubjects, lookId);
     const { prompt, photoSubjects, look, styleRefs } = built;
     const lookMeta = look ? { sourcePrompt: typedPrompt.trim(), styleId: look.id } : {};
@@ -596,7 +628,7 @@ router.post('/studio/generate', async (req, res) => {
     if (useAsync !== false) {
       const metadata = { threadId, messageId, prompt, size, customWidth, customHeight, subjects };
       const jobId = startGenerateJob(
-        { prompt, subjects: photoSubjects, oneOffRefs, styleRefs, size, customWidth, customHeight, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, mageModel, openartModel, openartMedia, openartMode: modeInput, galleryRefs: galleryInput, settings: settingsInput },
+        { prompt, subjects: photoSubjects, oneOffRefs, styleRefs, size, customWidth, customHeight, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, mageModel, openartModel, openartMedia, openartMode: modeInput, ...clipInput, galleryRefs: galleryInput, settings: settingsInput },
         async (result) => {
           const { width, height } = galleryDimensions(metadata.size, metadata.customWidth, metadata.customHeight);
           await recordGalleryMeta(result.filename, {
@@ -619,7 +651,7 @@ router.post('/studio/generate', async (req, res) => {
     }
 
     // Sync mode (legacy, for local/LAN use where timeout isn't an issue)
-    const result = await generateImage({ prompt, subjects: photoSubjects, oneOffRefs, styleRefs, size, customWidth, customHeight, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, mageModel, openartModel, openartMedia, openartMode: modeInput, galleryRefs: galleryInput, settings: settingsInput });
+    const result = await generateImage({ prompt, subjects: photoSubjects, oneOffRefs, styleRefs, size, customWidth, customHeight, backend: reqBackend, codexModel, openaiModel, cloudflareModel, agyModel, mageModel, openartModel, openartMedia, openartMode: modeInput, ...clipInput, galleryRefs: galleryInput, settings: settingsInput });
     const { width, height } = galleryDimensions(size, customWidth, customHeight);
 
     // Always record gallery meta with prompt

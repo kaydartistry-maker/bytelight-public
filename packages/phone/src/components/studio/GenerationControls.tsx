@@ -5,13 +5,14 @@ import type { CSSProperties } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Sparkles, Loader2, Plus, X, User, Palette, Wand2, Star, ChevronRight, Film, Mountain, Dices } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { SegmentedControl } from '../../ui';
 import { apiFetch } from '../../bytelight';
 import type { Look } from './spellbook/shared';
 import type { Backend, GenerationControlsProps } from './types';
 import { ACCENT_TEXT_COLOR_BY_THEME, CODEX_MODELS, ANTIGRAVITY_MODELS, SIZE_PRESETS, MIN_DIMENSION, MAX_DIMENSION, clampDimension } from './constants';
 import { OpenArtModelSheet } from './OpenArtModelSheet';
 import {
-  hasSound, isNewModel, parseOpenArtKey, pickMode, priceLine, useOpenArtRefLimit, usesFaces,
+  clipPriceQuery, hasSound, isNewModel, isUsualClip, parseOpenArtKey, pickMode, priceLine, qualityName, refusedClip, settleClip, useClipPrice, useOpenArtForm, usesFaces,
 } from './openart';
 import { thumbSrc } from '../../lib/thumb';
 import { MagePicker, useMageCatalog } from './mage';
@@ -133,7 +134,7 @@ export function GenerationControls({
   generating, handleGenerate,
   enhancing, handleEnhance,
   error,
-  openart, settingUpload, setSettingUpload, uploadSettingPicture, animateStart, setAnimateStart, notice,
+  openart, settingUpload, setSettingUpload, uploadSettingPicture, animateStart, setAnimateStart, clipPick, setClipPick, notice,
 }: GenerationControlsProps) {
   const [showModelSheet, setShowModelSheet] = useState(false);
   const mageCatalog = useMageCatalog(backend === 'mage');
@@ -151,9 +152,22 @@ export function GenerationControls({
     media,
   });
   const mode = pickedModel ? pickMode(pickedModel, media, refCount > 0, animating ? 'image2video' : undefined) : null;
-  const refLimit = useOpenArtRefLimit(backend === 'openart' ? pickedModel?.id ?? null : null, mode?.mode ?? null);
-  const cost = backend === 'openart' && mode ? mode.credits : null;
-  const balance = catalog?.balance ?? null;
+  const { form: refLimit, reading: readingForm } = useOpenArtForm(backend === 'openart' ? pickedModel?.id ?? null : null, mode?.mode ?? null);
+  // A clip's length and quality: only what this model offers, and what shows
+  // here is exactly what Generate sends.
+  const makingClip = backend === 'openart' && media === 'video' && !!mode;
+  const clipOffers = makingClip ? refLimit?.clip ?? null : null;
+  const clip = clipOffers ? settleClip(clipOffers, clipPick) : null;
+  const { price: clipPrice, asking: askingPrice } = useClipPrice(clip && pickedModel && mode ? clipPriceQuery(pickedModel.id, mode.mode, clip) : null);
+  // The catalog's price is for the model's usual clip, so it only stands in
+  // for OpenArt's own answer when that is what's picked.
+  const listPrice = !clip || !clipOffers || isUsualClip(clipOffers, clip);
+  const cost = backend !== 'openart' || !mode ? null : clipPrice?.credits ?? (listPrice ? mode.credits : null);
+  // OpenArt won't make this pair, or its price for it isn't in yet: nothing to send.
+  const refused = clip && clipPrice?.refused ? refusedClip(pickedModel?.name ?? 'This model', clip) : null;
+  const holdClip = (makingClip && readingForm) || !!refused || (askingPrice && !listPrice);
+  const affordable = clipPrice?.affordable ?? (listPrice ? mode?.affordable : undefined);
+  const balance = clipPrice?.balance ?? catalog?.balance ?? null;
   const settingCount = selectedSettings.length + (settingUpload ? 1 : 0);
   const hasSetting = settingCount > 0;
   const picks = { people: selectedSubjects, settings: selectedSettings };
@@ -318,6 +332,47 @@ export function GenerationControls({
               <button type="button" onClick={() => setAnimateStart(null)} className={cn('rounded-full p-1.5', colors.textMuted)} title="Stop animating this picture"><X className="h-4 w-4" /></button>
             </div>
           )}
+        </div>
+      )}
+
+      {/* A clip's length and quality, from the model's own form */}
+      {makingClip && !clip && (
+        <p className={cn('text-[11px]', colors.textMuted)}>
+          {readingForm ? 'Reading the lengths and qualities this model has…' : "OpenArt didn't say which lengths and qualities this model has, so a clip made now gets the model's usual ones."}
+        </p>
+      )}
+      {clip && clipOffers && clip.seconds !== null && (
+        <div>
+          <div className="mb-1.5 flex items-baseline justify-between gap-2">
+            <label htmlFor="bytelight-studio-clip-length" className={cn("text-xs font-medium uppercase tracking-wide", colors.textMuted)}>Length</label>
+            <span className={cn('text-xs font-semibold', colors.textMain)}>{clip.seconds} seconds</span>
+          </div>
+          <input
+            id="bytelight-studio-clip-length"
+            type="range"
+            min={0}
+            max={clipOffers.seconds.length - 1}
+            value={clipOffers.seconds.indexOf(clip.seconds)}
+            onChange={(e) => setClipPick({ seconds: clipOffers.seconds[Number(e.target.value)] })}
+            aria-valuetext={`${clip.seconds} seconds`}
+            className="w-full"
+            style={{ accentColor: colors.accent }}
+          />
+          <div className={cn('flex justify-between text-[10px]', colors.textMuted)}>
+            <span>{clipOffers.seconds[0]}s</span>
+            <span>{clipOffers.seconds[clipOffers.seconds.length - 1]}s</span>
+          </div>
+        </div>
+      )}
+      {clip && clipOffers && clip.quality !== null && (
+        <div>
+          <label className={cn("block text-xs font-medium mb-1.5 uppercase tracking-wide", colors.textMuted)}>Quality</label>
+          <SegmentedControl
+            options={clipOffers.qualities.map((q) => ({ value: q, label: qualityName(q) }))}
+            value={clip.quality}
+            onChange={(quality) => setClipPick({ quality })}
+            colors={colors}
+          />
         </div>
       )}
 
@@ -589,18 +644,21 @@ export function GenerationControls({
 
       {/* Generate */}
       <button
-        onClick={handleGenerate}
-        disabled={!prompt.trim()}
+        onClick={() => handleGenerate(clip ?? undefined)}
+        disabled={!prompt.trim() || holdClip}
         className={cn("w-full py-3 rounded-xl font-semibold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2")}
         style={{ backgroundColor: colors.accent, color: ACCENT_TEXT_COLOR_BY_THEME[themeMode] }}
       >
         {generating ? <><Loader2 className="w-4 h-4 animate-spin" />Queue another</> : <><Sparkles className="w-4 h-4" />{animating ? 'Animate' : media === 'video' && backend === 'openart' ? 'Make the clip' : 'Generate'}</>}
       </button>
-      {backend === 'openart' && (cost !== null || needsPicture) && (
+      {backend === 'openart' && (mode || needsPicture) && (
         <p className={cn('-mt-2 text-center text-[11px]', colors.textMuted)}>
           {needsPicture
             ? `${pickedModel?.name} needs a picture to start from: pick a reference subject or add one.`
-            : `Costs ${cost} ✦${refCount > 0 && !mode?.mode.startsWith('text2') ? ' with references' : ''}${balance !== null && cost !== null ? ` · you'll have ${(balance - cost).toLocaleString()} left` : ''}${mode?.affordable === false ? ' · not enough credits' : ''}`}
+            : askingPrice ? 'Checking the price…'
+              : refused ? refused
+              : cost === null ? 'OpenArt gave no price for these settings.'
+                : `Costs ${cost.toLocaleString()} ✦${refCount > 0 && !mode?.mode.startsWith('text2') ? ' with references' : ''}${affordable === false ? ' · not enough credits' : balance !== null ? ` · you'll have ${(balance - cost).toLocaleString()} left` : ''}`}
         </p>
       )}
       <PromptPreview colors={colors} request={previewRequest} disabled={!prompt.trim()} />

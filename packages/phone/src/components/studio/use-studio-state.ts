@@ -10,7 +10,7 @@ import { createSingleFlight } from '../../lib/single-flight';
 import { nextJobPollDelay } from './job-poll';
 import type { ViewMode, Backend, AspectRatioValue, DrawTool, GeneratedImage, StudioFolder, RefDrawer, UseStudioStateParams } from './types';
 import { MAX_ONE_OFF_REFS, oneOffUploadError, parseOneOffRef, type OneOffRef } from './one-off-refs';
-import { openartKey, parseOpenArtKey } from './openart';
+import { NO_CLIP_PICK, openartKey, parseOpenArtKey, type ClipPick } from './openart';
 import { MAX_SETTINGS, cycleRefPick, removeRefPick } from './ref-picks';
 /** A gallery picture Create was opened with by "Animate this". */
 export interface AnimateStart { filename: string; src: string }
@@ -67,6 +67,18 @@ export function useStudioState({
       return parsed ? openartKey(parsed.media, parsed.id) : fallback;
     } catch { return fallback; }
   });
+  // The length and quality she last picked for a clip, kept like the model.
+  // What a model really offers is settled in GenerationControls.
+  const [clipPick, setClipPickState] = useState<ClipPick>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('bytelight-studio-clip') || '{}') as Partial<ClipPick>;
+      return {
+        seconds: typeof saved.seconds === 'number' ? saved.seconds : null,
+        quality: typeof saved.quality === 'string' ? saved.quality : null,
+      };
+    } catch { return NO_CLIP_PICK; }
+  });
+  const setClipPick = useCallback((patch: Partial<ClipPick>) => setClipPickState((was) => ({ ...was, ...patch })), []);
   // Settings / props: drawers sent as the place or things in the scene, never
   // as people (picked on the same chips as people), plus one uploaded picture.
   const [selectedSettings, setSelectedSettings] = useState<string[]>([]);
@@ -155,6 +167,8 @@ export function useStudioState({
   useEffect(() => { try { localStorage.setItem('bytelight-studio-agy-model', agyModel); } catch {} }, [agyModel]);
   useEffect(() => { try { if (mageModel) localStorage.setItem('bytelight-studio-mage-model', mageModel); } catch {} }, [mageModel]);
   useEffect(() => { try { localStorage.setItem('bytelight-studio-openart-model', openartModel); } catch {} }, [openartModel]);
+
+  useEffect(() => { try { localStorage.setItem('bytelight-studio-clip', JSON.stringify(clipPick)); } catch {} }, [clipPick]);
 
   // Fetch reference drawers from backend
   useEffect(() => {
@@ -603,7 +617,7 @@ export function useStudioState({
   // A second tap while the first submit is still on its way is dropped:
   // the server has no duplicate check, so it would queue a second paid run.
   const generateFlight = useRef(createSingleFlight()).current;
-  const handleGenerate = () => generateFlight(async () => {
+  const handleGenerate = (clip?: ClipPick) => generateFlight(async () => {
     if (!prompt.trim()) return;
     setError(null);
     setNotice(null);
@@ -630,6 +644,9 @@ export function useStudioState({
           ...(backend === 'mage' ? { mageModel } : {}),
           ...(backend === 'openart' && currentOpenartModel
             ? { openartModel: currentOpenartModel.id, openartMedia: currentOpenartModel.media }
+            : {}),
+          ...(backend === 'openart' && currentOpenartModel?.media === 'video'
+            ? { clipSeconds: clip?.seconds ?? undefined, clipQuality: clip?.quality ?? undefined }
             : {}),
           ...(animating ? { galleryRefs: [animateStart.filename], openartMode: 'image2video' } : {}),
           ...(selectedSettings.length || settingUpload
@@ -985,6 +1002,7 @@ export function useStudioState({
     openartModel, setOpenartModel,
     selectedSettings, setSelectedSettings, settingUpload, setSettingUpload, uploadSettingPicture,
     animateStart, setAnimateStart,
+    clipPick, setClipPick,
     notice, setNotice,
     size, setSize,
     customWidth, setCustomWidth,

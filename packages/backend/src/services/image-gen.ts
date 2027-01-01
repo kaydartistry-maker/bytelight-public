@@ -34,7 +34,7 @@ import { openartAuth as sharedOpenartAuth, OpenArtAuthError } from './openart-au
 import { getConfig, setConfig, getConfigBool, getConfigNumber, getDb, recordUsageEvent } from './db.js';
 import { errMessage } from '../util/errors.js';
 import { MAX_STYLE_REFS, styleReferenceBlock, styleReferencePathBlock } from './style-reference.js';
-import { catalogModes, getOpenArtCatalog, pickOpenArtMode } from './openart-catalog.js';
+import { catalogModes, clipParams, clipWaitMs, getOpenArtCatalog, pickOpenArtMode } from './openart-catalog.js';
 
 /** Engine tag recorded on usage_events for image generations. */
 export const IMAGE_GEN_ENGINE = 'image-gen';
@@ -701,6 +701,10 @@ export interface GenerateInput {
   /** An explicit OpenArt mode ask (Animate this = image2video). Used when the
    *  model offers it; otherwise the mode is picked from what it offers. */
   openartMode?: string;
+  /** How long an OpenArt clip runs, and its quality in OpenArt's own word for
+   *  it ("1080p"). Left out: that model's own default. */
+  clipSeconds?: number;
+  clipQuality?: string;
   /** Gallery filenames used as references, first in line (Animate this: the
    *  picture becomes the start frame). */
   galleryRefs?: string[];
@@ -1536,6 +1540,10 @@ async function generateViaOpenArt(input: GenerateInput): Promise<GenerateResult>
   // pictures past the model's limit are never sent.
   const form = parseFirstJson(await openartCall('openart_model_form_get', { model, mode }));
   const { props, required } = collectFormProps(form, mode);
+  const clip = media === 'video'
+    ? clipParams(props, { seconds: input.clipSeconds, quality: input.clipQuality }, live?.name ?? model)
+    : { params: {} };
+  if ('error' in clip) throw new ImageGenError(clip.error);
   if (labeled.length) {
     const limit = openartRefLimit(props);
     if (input.refsRequired && labeled.length > limit) {
@@ -1609,7 +1617,7 @@ async function generateViaOpenArt(input: GenerateInput): Promise<GenerateResult>
   }
 
   // Fill the form deterministically.
-  const params: Record<string, unknown> = { prompt: input.prompt };
+  const params: Record<string, unknown> = { prompt: input.prompt, ...clip.params };
   if (props.imageCount) params.imageCount = 1;
   if (props.videoCount) params.videoCount = 1;
   if (props.aspectRatio) params.aspectRatio = closestAspect(props.aspectRatio.enum, apiSize);
@@ -1632,7 +1640,7 @@ async function generateViaOpenArt(input: GenerateInput): Promise<GenerateResult>
     else if (Array.isArray(schema.enum) && schema.enum.length) params[name] = schema.enum[0];
   }
 
-  const timeoutMs = media === 'video' ? 900_000 : 480_000;
+  const timeoutMs = media === 'video' ? clipWaitMs(params.duration) : 480_000;
   const genText = await openartCall(
     media === 'video' ? 'openart_generate_video' : 'openart_generate_image',
     { model, mode, params },

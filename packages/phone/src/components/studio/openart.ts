@@ -164,24 +164,102 @@ export function useOpenArtCatalog(enabled: boolean) {
   return { catalog, loading, reload: load, favorites, favoritesLoaded, toggleFavorite };
 }
 
-/** The ref ceiling for one model/mode, read from its OpenArt form (free). */
-export function useOpenArtRefLimit(modelId: string | null, mode: string | null) {
-  const [limit, setLimit] = useState<{ maxRefs: number; startFrameOnly: boolean } | null>(null);
+export interface OpenArtForm { maxRefs: number; startFrameOnly: boolean; clip: ClipChoices | null }
+
+/** What one model/mode takes, read from its OpenArt form (free): the ref
+ *  ceiling, and a clip's lengths and qualities. */
+export function useOpenArtForm(modelId: string | null, mode: string | null): { form: OpenArtForm | null; reading: boolean } {
+  // Pictures from words alone have nothing to read.
+  const key = modelId && mode && mode !== 'text2image' ? `model=${encodeURIComponent(modelId)}&mode=${encodeURIComponent(mode)}` : null;
+  const [answer, setAnswer] = useState<{ key: string; form: OpenArtForm | null } | null>(null);
   useEffect(() => {
-    setLimit(null);
-    if (!modelId || !mode || mode.startsWith('text2')) return;
+    if (!key) return;
     let alive = true;
-    apiFetch(`/api/studio/openart/limits?model=${encodeURIComponent(modelId)}&mode=${encodeURIComponent(mode)}`)
+    apiFetch(`/api/studio/openart/limits?${key}`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (alive && d && typeof d.maxRefs === 'number') setLimit({ maxRefs: d.maxRefs, startFrameOnly: !!d.startFrameOnly }); })
-      .catch(() => {});
+      .then((d) => {
+        if (alive) setAnswer({ key, form: d && typeof d.maxRefs === 'number' ? { maxRefs: d.maxRefs, startFrameOnly: !!d.startFrameOnly, clip: d.clip ?? null } : null });
+      })
+      .catch(() => { if (alive) setAnswer({ key, form: null }); });
     return () => { alive = false; };
-  }, [modelId, mode]);
-  return limit;
+  }, [key]);
+  const mine = key && answer?.key === key ? answer : null;
+  return { form: mine?.form ?? null, reading: !!key && !mine };
+}
+
+export interface ClipPrice { credits: number | null; balance: number | null; affordable: boolean | null; refused?: boolean }
+
+/** OpenArt's price for a clip at the length and quality picked (free). Waits
+ *  a beat, so a slide along the lengths asks once. */
+export function useClipPrice(query: string | null): { price: ClipPrice | null; asking: boolean } {
+  const [answer, setAnswer] = useState<{ query: string; price: ClipPrice | null } | null>(null);
+  useEffect(() => {
+    if (!query) return;
+    let alive = true;
+    const t = window.setTimeout(() => {
+      apiFetch(`/api/studio/openart/price?${query}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => { if (alive) setAnswer({ query, price: d && (typeof d.credits === 'number' || d.refused === true) ? d as ClipPrice : null }); })
+        .catch(() => { if (alive) setAnswer({ query, price: null }); });
+    }, 400);
+    return () => { alive = false; window.clearTimeout(t); };
+  }, [query]);
+  const mine = query && answer?.query === query ? answer : null;
+  return { price: mine?.price ?? null, asking: !!query && !mine };
 }
 
 /** A video tile's src that shows a real first frame on Android WebView
  *  (preload=metadata alone often paints black). */
 export function videoPosterSrc(src: string): string {
   return src.includes('#') ? src : `${src}#t=0.1`;
+}
+
+/** What one model offers for a clip, from its own OpenArt form (the house's
+ *  /studio/openart/limits). An empty list: it has no such setting. */
+export interface ClipChoices {
+  seconds: number[];
+  usualSeconds: number | null;
+  qualities: string[];
+  usualQuality: string | null;
+}
+/** A clip's length and quality. Null: not picked, or not offered. */
+export interface ClipPick { seconds: number | null; quality: string | null }
+export const NO_CLIP_PICK: ClipPick = { seconds: null, quality: null };
+
+/** What will really be sent for what she picked. Her pick stands wherever the
+ *  model offers it. Another model may not: then the nearest length it has, and
+ *  its own usual quality. With nothing picked, the model's usual, said out loud. */
+export function settleClip(offers: ClipChoices, picked: ClipPick): ClipPick {
+  const { seconds, qualities } = offers;
+  const wish = picked.seconds;
+  const length = !seconds.length ? null
+    : wish === null ? offers.usualSeconds ?? seconds[0]
+      : seconds.reduce((best, s) => (Math.abs(s - wish) < Math.abs(best - wish) ? s : best));
+  const same = picked.quality === null ? undefined : qualities.find((q) => q.toLowerCase() === picked.quality!.toLowerCase());
+  return { seconds: length, quality: same ?? offers.usualQuality ?? qualities[0] ?? null };
+}
+
+/** OpenArt's word for a quality, readable: "480P" is 480p, Kling's "std" Standard. */
+export function qualityName(quality: string): string {
+  const known: Record<string, string> = { std: 'Standard', pro: 'Pro', hd: 'HD', fhd: 'Full HD', qhd: '2K', uhd: '4K', '2k': '2K', '4k': '4K' };
+  return known[quality.toLowerCase()] ?? quality.replace(/^(\d+)P$/, '$1p');
+}
+
+/** Said in place of a price when OpenArt won't make this length and quality together. */
+export function refusedClip(name: string, pick: ClipPick): string {
+  const what = [pick.seconds === null ? '' : `${pick.seconds} second${pick.seconds === 1 ? '' : 's'}`, pick.quality === null ? '' : qualityName(pick.quality)].filter(Boolean).join(' at ');
+  return `${name} can't make ${what || 'this'} here. Pick another ${pick.quality === null ? 'length' : 'quality'}.`;
+}
+
+/** The question for OpenArt's own price at exactly these settings. */
+export function clipPriceQuery(model: string, mode: string, pick: ClipPick): string {
+  const ask = new URLSearchParams({ model, mode });
+  if (pick.seconds !== null) ask.set('seconds', String(pick.seconds));
+  if (pick.quality !== null) ask.set('quality', pick.quality);
+  return ask.toString();
+}
+
+/** Are these the settings the catalog's own list price is for? */
+export function isUsualClip(offers: ClipChoices, pick: ClipPick): boolean {
+  return (pick.seconds === null || pick.seconds === offers.usualSeconds) && (pick.quality === null || pick.quality === offers.usualQuality);
 }

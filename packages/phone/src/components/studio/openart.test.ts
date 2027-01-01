@@ -2,7 +2,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   canAnimate, hasSound, isNewModel, openartKey, orderModels, parseOpenArtKey, pickAnimateModel,
-  pickMode, priceLine, usesFaces, videoPosterSrc, type CatalogModel,
+  NO_CLIP_PICK, clipPriceQuery, isUsualClip, pickMode, priceLine, qualityName, refusedClip, settleClip, usesFaces, videoPosterSrc,
+  type CatalogModel, type ClipChoices,
 } from './openart';
 import { countRenderRefs } from './GenerationControls';
 
@@ -102,5 +103,37 @@ describe('video tiles', () => {
   it('ask for a real first frame', () => {
     assert.equal(videoPosterSrc('/api/studio/gallery/vid_1.mp4'), '/api/studio/gallery/vid_1.mp4#t=0.1');
     assert.equal(videoPosterSrc('/x.mp4#t=2'), '/x.mp4#t=2');
+  });
+});
+
+describe('a clip\'s length and quality', () => {
+  const wan: ClipChoices = { seconds: Array.from({ length: 14 }, (_, i) => i + 2), usualSeconds: 5, qualities: ['720p', '1080p'], usualQuality: '720p' };
+  const veo: ClipChoices = { seconds: [4, 6, 8], usualSeconds: 4, qualities: ['720p', '1080p', '4k'], usualQuality: '1080p' };
+  const noQuality: ClipChoices = { seconds: [3, 4, 5], usualSeconds: 5, qualities: [], usualQuality: null };
+
+  it('starts on the model\'s usual, and her pick stands where the model has it', () => {
+    assert.deepEqual(settleClip(wan, NO_CLIP_PICK), { seconds: 5, quality: '720p' });
+    assert.deepEqual(settleClip(wan, { seconds: 11, quality: '1080p' }), { seconds: 11, quality: '1080p' });
+  });
+  it('on a model without that pick: the nearest length, and its usual quality', () => {
+    assert.deepEqual(settleClip(veo, { seconds: 11, quality: '480p' }), { seconds: 8, quality: '1080p' });
+    assert.deepEqual(settleClip(noQuality, { seconds: 11, quality: '1080p' }), { seconds: 5, quality: null });
+    assert.equal(settleClip({ ...wan, qualities: ['480P', '768P'], usualQuality: '480P' }, { seconds: null, quality: '768p' }).quality, '768P');
+  });
+  it('the list price only stands for the usual clip', () => {
+    assert.equal(isUsualClip(wan, { seconds: 5, quality: '720p' }), true);
+    assert.equal(isUsualClip(wan, { seconds: 11, quality: '720p' }), false);
+    assert.equal(isUsualClip(wan, { seconds: 5, quality: '1080p' }), false);
+  });
+  it('asks for the price at exactly these settings', () => {
+    assert.equal(clipPriceQuery('wan2-7', 'image2video', { seconds: 11, quality: '1080p' }), 'model=wan2-7&mode=image2video&seconds=11&quality=1080p');
+    assert.equal(clipPriceQuery('m', 'image2video', { seconds: 5, quality: null }), 'model=m&mode=image2video&seconds=5');
+  });
+  it('says which pick the model can\'t make', () => {
+    assert.equal(refusedClip('Veo 3.1', { seconds: 8, quality: '4k' }), "Veo 3.1 can't make 8 seconds at 4K here. Pick another quality.");
+    assert.equal(refusedClip('Gemini', { seconds: 1, quality: null }), "Gemini can't make 1 second here. Pick another length.");
+  });
+  it('says a quality in words she can read', () => {
+    assert.deepEqual(['std', 'pro', '4k', 'fhd', '768P', '1080p'].map(qualityName), ['Standard', 'Pro', '4K', 'Full HD', '768p', '1080p']);
   });
 });
