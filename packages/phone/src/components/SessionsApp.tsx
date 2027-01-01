@@ -89,8 +89,9 @@ export function SessionsApp({ onClose, themeConfig, themeMode, embedded }: Sessi
             <div key={s.key} className={card}>
               <div className="flex items-center justify-between gap-2">
                 <span className={cn('text-sm font-medium truncate', colors.textMain)}>{s.title}</span>
-                <span className={cn('text-[11px] shrink-0', colors.textMuted)}>{formatDate(s.startedMs)}</span>
+                {!s.rooms && <span className={cn('text-[11px] shrink-0', colors.textMuted)}>{formatDate(s.startedMs)}</span>}
               </div>
+              {s.rooms && <div className={cn('text-[11px] mt-0.5', colors.textMuted)}>{s.rooms}</div>}
               <div className={cn('flex items-center justify-between text-[10px] mt-1', colors.textMuted)}>
                 <span>
                   {s.outputTokens != null && <><span className={cn('font-semibold', colors.textMain)}>{fmtTokens(s.outputTokens)}</span>{' written · '}</>}
@@ -107,7 +108,7 @@ export function SessionsApp({ onClose, themeConfig, themeMode, embedded }: Sessi
               <div className={cn('flex items-center gap-3 mt-1.5 text-[10px] font-mono', colors.textMuted)}>
                 <span>{s.open ? 'open' : `ended${s.endReason ? `: ${s.endReason}` : ''}`}</span>
                 {s.shortId && <span>{s.shortId}</span>}
-                {s.platform && <span className="truncate">{s.platform}</span>}
+                {s.platform && !s.rooms && <span className="truncate">{s.platform}</span>}
               </div>
             </div>
           ))}

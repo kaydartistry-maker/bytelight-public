@@ -12,7 +12,7 @@ const row: SessionHistoryRow = {
   started_at: '2026-11-07 15:00:00',
   ended_at: null,
   end_reason: null,
-  thread_name: 'The boys',
+  thread_name: 'Living Room',
   platform: 'web',
   usage_turns: 3,
   usage_input_tokens: 1000,
@@ -28,7 +28,7 @@ test('maps a real session_history row without throwing', () => {
   const c = toSessionCard(row);
   assert.equal(c.key, 'row-1');
   assert.equal(c.shortId, 'abcdef12');
-  assert.equal(c.title, 'The boys');
+  assert.equal(c.title, 'Living Room');
   assert.equal(c.open, true);
   assert.equal(c.outputTokens, 2500);
   assert.equal(c.contextPercent, 5);
@@ -47,4 +47,16 @@ test('ended sessions report how they ended', () => {
   const c = toSessionCard({ ...row, ended_at: '2026-11-07 16:00:00', end_reason: 'compaction' });
   assert.equal(c.open, false);
   assert.equal(c.endReason, 'compaction');
+});
+
+test('a session that serves every room is named by its dates and lists its rooms', () => {
+  const at = (day: number, hour: number, min = 0) => new Date(2026, 11, day, hour, min).toISOString();
+  const warm = { ...row, thread_name: 'Claude', rooms: [{ name: 'Living Room', turns: 824 }, { name: null, turns: 2 }] };
+  const open = toSessionCard({ ...warm, started_at: at(21, 20) });
+  assert.equal(open.title, 'Claude · Dec 21 to now');
+  assert.equal(open.rooms, 'Living Room (824), A deleted room (2)');
+  assert.equal(toSessionCard({ ...warm, started_at: at(12, 2), ended_at: at(21, 19) }).title, 'Claude · Dec 12 to Dec 21');
+  const sameDay = toSessionCard({ ...warm, started_at: at(21, 19, 23), ended_at: at(21, 20, 9) }).title;
+  assert.match(sameDay, /^Claude · Dec 21, 7:23\sPM to 8:09\sPM$/);
+  assert.equal(toSessionCard(row).rooms, null);
 });

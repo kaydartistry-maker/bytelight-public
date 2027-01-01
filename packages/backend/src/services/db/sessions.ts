@@ -67,6 +67,9 @@ export interface SessionUsageTotals {
   last_context_window: number | null;
 }
 
+/** A room's share of one warm session. */
+export interface SessionRoom { name: string | null; turns: number }
+
 // Session lifecycle log: real session_history rows joined to their thread name
 // and the thread's channel (latest message platform). Newest-first.
 // Per-turn cost/token rows live in usage_events (Usage tab); each session row
@@ -76,12 +79,13 @@ export interface SessionUsageTotals {
 // session that started on it.
 //
 // A warm session (`lane` set) serves every room, so its totals are the warm
-// Claude turns in its window whatever the thread, and it is named for the lane.
+// Claude turns in its window whatever the thread, `rooms` says where they were
+// (busiest first), and it is named for the lane.
 // A thread's own session leaves those turns out: without that, a session left
 // open when the thread moved to Claude went on collecting Claude's numbers.
 export function listSessionHistory(
   limit = 50,
-): (SessionRecord & { thread_name: string | null; platform: string | null } & SessionUsageTotals)[] {
+): (SessionRecord & { thread_name: string | null; platform: string | null; rooms?: SessionRoom[] } & SessionUsageTotals)[] {
   const stmt = getDb().prepare(`
     SELECT
       sh.*,
@@ -128,6 +132,16 @@ export function listSessionHistory(
   const inLane = "? IS NOT NULL AND provider = 'claude-cli'";
   const thread = { totals: totals(inThread), endpoint: endpoint(inThread) };
   const warm = { totals: totals(inLane), endpoint: endpoint(inLane) };
+  const roomsOf = getDb().prepare(`
+    SELECT t.name AS name, COUNT(*) AS turns
+    FROM usage_events u
+    LEFT JOIN threads t ON t.id = u.thread_id
+    WHERE u.provider = 'claude-cli'
+      AND u.created_at >= ?
+      AND (? IS NULL OR u.created_at < ?)
+    GROUP BY t.name
+    ORDER BY turns DESC, name
+  `);
 
   return rows.map((row) => {
     const read = row.lane ? warm : thread;
@@ -135,7 +149,8 @@ export function listSessionHistory(
     const sums = read.totals.get(...window) as Omit<SessionUsageTotals, 'last_context_tokens' | 'last_context_window'>;
     const last = (read.endpoint.get(...window) ?? { last_context_tokens: null, last_context_window: null }) as
       Pick<SessionUsageTotals, 'last_context_tokens' | 'last_context_window'>;
-    const name = !row.lane ? row.thread_name : row.lane === 'primary' ? 'Claude, every room' : `Claude, ${row.lane}`;
-    return { ...row, thread_name: name, ...sums, ...last };
+    if (!row.lane) return { ...row, ...sums, ...last };
+    const rooms = roomsOf.all(row.started_at, row.ended_at, row.ended_at) as SessionRoom[];
+    return { ...row, thread_name: row.lane === 'primary' ? 'Claude' : `Claude, ${row.lane}`, rooms, ...sums, ...last };
   });
 }

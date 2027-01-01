@@ -112,7 +112,9 @@ test("a warm Claude session has its own card, counts every room, and never lands
   warmTurn('w-b', 't2', '2026-09-02T01:01:00.000Z', 20, 200);
 
   let w1 = card('w1');
-  assert.equal(w1.thread_name, 'Claude, every room');
+  assert.equal(w1.thread_name, 'Claude');
+  assert.deepEqual(w1.rooms!.map((r) => r.turns), [1, 1], 'one turn in each of the two rooms');
+  assert.equal(card('s2').rooms, undefined, "a thread's own session has no room list");
   assert.equal(w1.started_at, '2026-09-02T00:00:00.000Z', 'a later turn does not move the start');
   assert.deepEqual([w1.usage_turns, w1.usage_output_tokens, w1.last_context_tokens, w1.ended_at], [2, 30, 200, null]);
   assert.equal(card('s2').usage_turns, before, "s2 is still open on t1 and must not collect Claude's turns");
