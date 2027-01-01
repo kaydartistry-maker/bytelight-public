@@ -20,7 +20,7 @@ import { join } from 'node:path';
 const root = mkdtempSync(join(tmpdir(), 'session-usage-test-'));
 process.env.RESONANT_HOME = root;
 writeFileSync(join(root, 'config.yaml'), 'agent:\n  cwd: .\n  model: claude-sonnet-4-6\n');
-const { initDb, createSessionRecord, endSessionRecord, recordUsageEvent, listSessionHistory } = await import('./db.js');
+const { initDb, createSessionRecord, endSessionRecord, recordUsageEvent, listSessionHistory, noteWarmSession } = await import('./db.js');
 const db = initDb(join(root, 'test.db'));
 after(() => { db.close(); rmSync(root, { recursive: true, force: true }); });
 
@@ -96,4 +96,33 @@ test('totals never cross threads', () => {
   const s3 = rows.find(r => r.session_id === 's3')!;
   // t1 carries 5 usage rows; none of them may leak into t2's session.
   assert.equal(s3.usage_turns, 0);
+});
+
+test("a warm Claude session has its own card, counts every room, and never lands on a thread's old one", () => {
+  const warmTurn = (id: string, threadId: string, createdAt: string, out: number, context: number) => recordUsageEvent({
+    id, createdAt, threadId, mode: 'interactive', model: 'claude-opus-5-5', provider: 'claude-cli',
+    inputTokens: 1, outputTokens: out, contextTokens: context, contextWindow: 1000000,
+  });
+  const card = (sessionId: string) => listSessionHistory(50).find((r) => r.session_id === sessionId)!;
+  const before = card('s2').usage_turns;
+
+  noteWarmSession({ lane: 'primary', threadId: 't1', sessionId: 'w1', at: '2026-09-02T00:00:00.000Z' });
+  warmTurn('w-a', 't1', '2026-09-02T00:01:00.000Z', 10, 100);
+  noteWarmSession({ lane: 'primary', threadId: 't2', sessionId: 'w1', at: '2026-09-02T01:00:00.000Z' });
+  warmTurn('w-b', 't2', '2026-09-02T01:01:00.000Z', 20, 200);
+
+  let w1 = card('w1');
+  assert.equal(w1.thread_name, 'Claude, every room');
+  assert.equal(w1.started_at, '2026-09-02T00:00:00.000Z', 'a later turn does not move the start');
+  assert.deepEqual([w1.usage_turns, w1.usage_output_tokens, w1.last_context_tokens, w1.ended_at], [2, 30, 200, null]);
+  assert.equal(card('s2').usage_turns, before, "s2 is still open on t1 and must not collect Claude's turns");
+
+  // A new warm session closes the last one of its lane, and only that lane's.
+  noteWarmSession({ lane: 'saint', threadId: 't1', sessionId: 'other', at: '2026-09-02T02:00:00.000Z' });
+  noteWarmSession({ lane: 'primary', threadId: 't1', sessionId: 'w2', at: '2026-09-03T00:00:00.000Z' });
+  warmTurn('w-c', 't1', '2026-09-03T00:01:00.000Z', 5, 50);
+  w1 = card('w1');
+  assert.deepEqual([w1.ended_at, w1.usage_turns], ['2026-09-03T00:00:00.000Z', 2]);
+  assert.equal(card('w2').usage_turns, 1);
+  assert.equal(card('other').ended_at, null);
 });

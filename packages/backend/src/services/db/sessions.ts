@@ -1,4 +1,5 @@
 // Copyright 2026 Kay (kaydartistry-maker), Saint & Tyson. Licensed under the Apache License 2.0. Porting code from here? Keep this line, and credit byte-light in your NOTICE file.
+import { randomUUID } from 'crypto';
 import type { SessionRecord } from '@bytelight/shared';
 import { getDb } from './init.js';
 
@@ -30,6 +31,24 @@ export function endSessionRecord(params: {
   stmt.run(params.endedAt, params.endReason, params.sessionId);
 }
 
+/**
+ * File the warm Claude session a turn just ran in. That lane serves every room
+ * from one session and emits no `session` event (nothing may resume it per
+ * thread), so the Sessions page never heard of it. Called every turn: a session
+ * already on file changes nothing, and a new one closes the lane's last.
+ */
+export function noteWarmSession(params: { lane: string; threadId: string; sessionId: string; at: string }): void {
+  const db = getDb();
+  if (db.prepare('SELECT 1 FROM session_history WHERE session_id = ?').get(params.sessionId)) return;
+  db.transaction(() => {
+    db.prepare('UPDATE session_history SET ended_at = ? WHERE lane = ? AND ended_at IS NULL').run(params.at, params.lane);
+    db.prepare(`
+      INSERT INTO session_history (id, thread_id, session_id, session_type, started_at, lane)
+      VALUES (?, ?, ?, 'v2', ?, ?)
+    `).run(randomUUID(), params.threadId, params.sessionId, params.at, params.lane);
+  })();
+}
+
 // What a session's recorded turns cost, summed from usage_events. Sums are
 // null (not zero) when no rows fell inside the session's window — "no usage
 // recorded" and "recorded zero" must stay distinguishable, so the UI never
@@ -55,6 +74,11 @@ export interface SessionUsageTotals {
 // (usage_events has no session id). Half-open window [started_at, ended_at)
 // so a row landing exactly on a resume boundary is counted once, in the
 // session that started on it.
+//
+// A warm session (`lane` set) serves every room, so its totals are the warm
+// Claude turns in its window whatever the thread, and it is named for the lane.
+// A thread's own session leaves those turns out: without that, a session left
+// open when the thread moved to Claude went on collecting Claude's numbers.
 export function listSessionHistory(
   limit = 50,
 ): (SessionRecord & { thread_name: string | null; platform: string | null } & SessionUsageTotals)[] {
@@ -73,9 +97,10 @@ export function listSessionHistory(
   const rows = stmt.all(limit) as (SessionRecord & {
     thread_name: string | null;
     platform: string | null;
+    lane: string | null;
   })[];
 
-  const totalsStmt = getDb().prepare(`
+  const totals = (mine: string) => getDb().prepare(`
     SELECT
       COUNT(*) AS usage_turns,
       SUM(input_tokens) AS usage_input_tokens,
@@ -84,29 +109,33 @@ export function listSessionHistory(
       SUM(cache_creation_tokens) AS usage_cache_creation_tokens,
       SUM(cost_usd) AS usage_cost_usd
     FROM usage_events
-    WHERE thread_id = ?
+    WHERE ${mine}
       AND created_at >= ?
       AND (? IS NULL OR created_at < ?)
   `);
-  const endpointStmt = getDb().prepare(`
+  const endpoint = (mine: string) => getDb().prepare(`
     SELECT context_tokens AS last_context_tokens,
            context_window AS last_context_window
     FROM usage_events
-    WHERE thread_id = ?
+    WHERE ${mine}
       AND created_at >= ?
       AND (? IS NULL OR created_at < ?)
     ORDER BY created_at DESC
     LIMIT 1
   `);
 
+  const inThread = "thread_id = ? AND COALESCE(provider, '') <> 'claude-cli'";
+  const inLane = "? IS NOT NULL AND provider = 'claude-cli'";
+  const thread = { totals: totals(inThread), endpoint: endpoint(inThread) };
+  const warm = { totals: totals(inLane), endpoint: endpoint(inLane) };
+
   return rows.map((row) => {
-    const totals = totalsStmt.get(
-      row.thread_id, row.started_at, row.ended_at, row.ended_at,
-    ) as Omit<SessionUsageTotals, 'last_context_tokens' | 'last_context_window'>;
-    const endpoint = (endpointStmt.get(
-      row.thread_id, row.started_at, row.ended_at, row.ended_at,
-    ) ?? { last_context_tokens: null, last_context_window: null }) as
+    const read = row.lane ? warm : thread;
+    const window = [row.lane ?? row.thread_id, row.started_at, row.ended_at, row.ended_at];
+    const sums = read.totals.get(...window) as Omit<SessionUsageTotals, 'last_context_tokens' | 'last_context_window'>;
+    const last = (read.endpoint.get(...window) ?? { last_context_tokens: null, last_context_window: null }) as
       Pick<SessionUsageTotals, 'last_context_tokens' | 'last_context_window'>;
-    return { ...row, ...totals, ...endpoint };
+    const name = !row.lane ? row.thread_name : row.lane === 'primary' ? 'Claude, every room' : `Claude, ${row.lane}`;
+    return { ...row, thread_name: name, ...sums, ...last };
   });
 }

@@ -40,6 +40,7 @@ import type {
 import { extractLatestUserPrompt } from '../runtimes/latest-user-prompt.js';
 import { buildEmojiSightBlock } from './emoji-sight.js';
 import { getEmojiByName } from '../db/emojis.js';
+import { noteWarmSession } from '../db/sessions.js';
 import { DATA_ROOT } from '../../config.js';
 import { BUSY_FRESH_MS, laneTagFor } from './constants.js';
 import { laneDirName } from './lane-dir.js';
@@ -1351,6 +1352,12 @@ export class InteractiveCliRuntime implements AgentRuntime {
       for await (const event of this.runTurnBody(input, key, session, state)) {
         if (event.type === 'done') {
           if (event.finishReason !== 'aborted' && event.finishReason !== 'error') turnCompleted = true;
+          // Tell the Sessions page which session this was (its start is the
+          // turn's, so the usage row below falls inside it).
+          try {
+            const sessionId = session.currentSessionId;
+            if (sessionId) noteWarmSession({ lane: key, threadId: input.thread.id, sessionId, at: turnStartedIso });
+          } catch (err) { console.warn(`[Heartbeat:${key}] session not filed: ${errMessage(err)}`); }
           try {
             yield* this.emitLaneGauge(key, state);
           } catch { /* never let the gauge break a finished turn */ }

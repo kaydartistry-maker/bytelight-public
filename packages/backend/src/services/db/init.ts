@@ -741,6 +741,10 @@ export function initDb(dbPath: string): Database.Database {
     }
   }
   db.exec('CREATE INDEX IF NOT EXISTS idx_session_history_thread_id ON session_history(thread_id)');
+  // The warm lane a session belongs to ('primary', or a companion's own), so
+  // the Sessions page can show Claude's warm sessions. NULL: one thread owns it.
+  const sessionCols = db.prepare('PRAGMA table_info(session_history)').all() as Array<{ name: string }>;
+  if (!sessionCols.some((c) => c.name === 'lane')) db.exec('ALTER TABLE session_history ADD COLUMN lane TEXT');
 
   clearStalePendingTurns(db);
 
