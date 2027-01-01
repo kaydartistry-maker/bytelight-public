@@ -90,6 +90,7 @@ export const TOUR_STOPS: readonly TourStop[] = [
   { id: 'weather', title: 'Weather', what: 'The weather where you are.', key: 'No, but it asks for your location', skip: 'your phone already has one' },
   { id: 'packs', title: 'Packs', what: 'Add your own stickers and emojis for the chat.', key: NO_KEY, skip: "you don't use stickers" },
   { id: 'xray', title: 'X-Ray', what: 'See what they are really told: their instructions, their memory and their wake messages.', key: NO_KEY, skip: "you'd rather not look under the hood" },
+  { id: 'toys', title: 'Toys', what: 'Your own Lovense toys, connected to the Android app, several at once if you like. Give one companion the remote until you take it back, or draw with your own finger. Your limits and STOP are on the phone.', key: 'One, from Lovense, and a build of your own', skip: "you don't have one" },
 ];
 
 /** True for a card with Keep it and Not for me. */

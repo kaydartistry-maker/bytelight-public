@@ -16,6 +16,7 @@ The APK is built by GitHub, not on the VM (Actions → **Phone APK**).
    you open the app at, the bare address (e.g. `https://example.com/`). An
    older value ending in `/phone/` still works: it redirects to `/`. It must be
    https: Android's WebView refuses the mic and location on plain http.
+   Or skip this and type the address in the box each time you start a run.
 
 2. **Try it first (optional).** You can build without a signing key: the
    run produces a debug APK. It installs and works, but each new debug build
@@ -65,6 +66,14 @@ is set up, to the app too.
 4. In the app's Settings, switch notifications off and on again so the phone
    registers with the house.
 
+## Two houses on one phone
+
+Android keeps one app per id. To have this house's app beside another's, give it
+its own id and name in the boxes when you run **Phone APK**, and use the same
+ones every time. Sign both with a kept key too (step 3 above): without it the next
+build won't install over this one. Push needs that id in your Firebase file; without it the app is
+built without message notifications and says so in Settings.
+
 ## When it crashes
 
 The shell posts its crash on the way out; it lands in `app/crashes.log` beside
@@ -76,5 +85,8 @@ what you were doing.
 - **Update card**: the house answers `/api/app/version`, but only offers an
   update once an APK and its `version.json` are staged in `app/` beside the
   house database; GitHub builds don't stage themselves there yet.
-- **Toys (Lovense)** and arrival alerts at your places come with their own
-  slices.
+- Arrival alerts at your places come with their own slice.
+
+## Toys
+
+Only in builds that bring Lovense's file. See [TOYS.md](TOYS.md).

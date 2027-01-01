@@ -54,6 +54,7 @@ import { isResident, residentIds } from './residents.js';
 import { appOfTool } from '@bytelight/shared';
 import { listJournalEntries } from './db/journal.js';
 import { appsOff, isAppOn, offNotice } from './house-apps.js';
+import { TOY_TOOLS, toySchema } from './toy-tools.js';
 
 // ─── Turn-scoped context ─────────────────────────────────────────────
 
@@ -1384,6 +1385,13 @@ export const CHAT_TOOL_BELT: BeltTool[] = [
       }
     },
   },
+
+  // The toy. In this process, not at an internal address: the rules need to know
+  // which chat is asking, and only the turn itself can say (toys.ts).
+  ...TOY_TOOLS.map((t): BeltTool => ({
+    schema: { name: t.name, description: t.about, input_schema: toySchema(t) },
+    handler: (args) => t.use(getBeltContext()?.threadId, args),
+  })),
 
   // 16. places_list → GET /internal/places
   {

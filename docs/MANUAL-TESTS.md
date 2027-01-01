@@ -50,6 +50,32 @@ Do these after every UI-touching batch.
 ### 1e. A brain saved in the app
 - [ ] Save the brain's address and key in Settings, then ask a companion to look something up in it, on each engine you use → they can, with no restart
 
+### 1f. Toys (the Android app, a real toy, nobody wearing it)
+- [ ] First time: Toys → Set up → Connect → Android asks whether your companion may have control; nothing runs
+- [ ] Switch the toy off and on with the app open → it connects by itself, stays still, and nobody has control until you tap yes
+- [ ] Close the app, switch the toy on, open the app → the same
+- [ ] Give control, ask your companion for 3 of 20 for 5 seconds → it runs, ends by itself, and they say confirmed
+- [ ] Ask again and press STOP while they are still writing → it doesn't start, and they say you stopped it
+- [ ] With control on, let a wake, a group chat and Discord try → refused
+- [ ] Phone in flight mode with Bluetooth back on, control given before → they say it isn't confirmed
+- [ ] Restart the house with control on → control is gone on the phone too
+- [ ] STOP on a computer → the toy stops, and the computer says so only then
+- [ ] Ask for something slow that builds, then put the phone down → it moves, goes on after the message, and ends at your limit
+- [ ] While it plays, write something → it goes on past where it would have ended
+- [ ] Ask for a change mid-play → it glides over, with no drop in between
+- [ ] Type red while it plays → off at once, control gone, and your companion knows
+- [ ] Drag STOP's pill to a corner, turn the phone, open the keyboard, restart the app → always on screen, back in its corner
+- [ ] Press STOP on the pill and slide your finger away → it stopped, and the pill didn't move
+- [ ] Just me: draw with your finger, let go, switch on Stay where I let go, draw again → off the first time, stays the second
+- [ ] Keep what you drew, then tap its sketch → it plays what you drew
+- [ ] App 1.29 with the new page → it says to update, and one level for a while still works
+- [ ] After updating → your limits are what they were
+- [ ] Just me, in Settings: 3 of 20 for 10 seconds → it stops by itself
+- [ ] STOP on the pill, in the notice and floating over another app → each one stops it
+- [ ] With the house unreachable (Wi-Fi and mobile data off), STOP still works
+- [ ] Swipe the app closed while it runs → it stops
+- [ ] Carry the phone out of range while it runs → write down what the toy does
+
 ### 2. WebSocket reconnect
 - [ ] Inspect the backend log after connecting → it reports only whether a cookie exists; the cookie value/session token is absent
 - [ ] With chat open, stop the backend (`Ctrl+C` in terminal)

@@ -148,6 +148,8 @@ export const HOUSE_APPS: readonly HouseAppPage[] = [
   { id: 'weather', name: 'Weather' },
   { id: 'packs', name: 'Packs' },
   { id: 'xray', name: 'X-Ray' },
+  // No page for the companions: the tools say what they do, and whoever has control is told so.
+  { id: 'toys', name: 'Toys', tools: ['toy_'] },
 ];
 
 export const canTurnOff = (id: string): boolean => HOUSE_APPS.some((a) => a.id === id);

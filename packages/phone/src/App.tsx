@@ -137,6 +137,7 @@ import { refreshPhonePush } from './bytelight/phone-push';
 import { NookPlayerProvider } from './lib/nook-player';
 import { nookReturnTo } from './lib/library-audiobook';
 import { NookNowPlaying } from './components/NookNowPlaying';
+import { ToyStop } from './components/toys/ToyStop';
 import { installClickSounds } from './lib/house-sounds';
 import { ringColor, ringStyle } from './lib/statuses';
 import { useStatuses } from './components/useStatuses';
@@ -156,6 +157,7 @@ const WeatherApp = lazyScreen(() => import('./components/WeatherApp').then((m) =
 const JournalApp = lazyScreen(() => import('./components/JournalApp').then((m) => m.JournalApp));
 const LibraryApp = lazyScreen(() => import('./components/LibraryApp').then((m) => m.LibraryApp));
 const LettersApp = lazyScreen(() => import('./components/LettersApp').then((m) => m.LettersApp));
+const ToysApp = lazyScreen(() => import('./components/toys/ToysApp').then((m) => m.ToysApp));
 const PortalsApp = lazyScreen(() => import('./components/portals/PortalsApp').then((m) => m.PortalsApp));
 const GamesApp = lazyScreen(() => import('./components/GamesApp').then((m) => m.GamesApp));
 const TreehouseApp = lazyScreen(() => import('./components/TreehouseApp').then((m) => m.TreehouseApp));
@@ -379,6 +381,7 @@ export type OsScreen =
   | 'journal'
   | 'letters'
   | 'portals'
+  | 'toys'
   | 'fieldnotes'
   | 'spotify'
   | 'treehouse'
@@ -2211,6 +2214,9 @@ export default function App() {
       {/* Bytelight auth gate — overlays everything when a passcode is required */}
       <BytelightLoginGate />
 
+      {/* STOP for the toy: nothing in the app may cover it. */}
+      <ToyStop mode={theme.mode} themeKey={`${theme.id} ${colors.accent} ${colors.pageBg} ${theme.textOverride ?? ''}`} />
+
       {/* Mounted above every screen, so it only ever gets to draw a status dot
           out here. The failure text is hers to read inside the Studio — her
           call, Sep 1 2026, after an uncapped one covered the app drawer AND a
@@ -2410,6 +2416,14 @@ export default function App() {
         {osState === 'portals' && (
           <PortalsApp
             key="portals"
+            onClose={closeApp}
+            themeConfig={activeTheme}
+            themeMode={theme.mode}
+          />
+        )}
+        {osState === 'toys' && (
+          <ToysApp
+            key="toys"
             onClose={closeApp}
             themeConfig={activeTheme}
             themeMode={theme.mode}

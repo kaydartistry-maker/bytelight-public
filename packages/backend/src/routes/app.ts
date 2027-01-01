@@ -13,9 +13,19 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { getBytelightConfig } from '../config.js';
 import { authMiddleware } from '../middleware/auth.js';
+import { toyPeople } from '../services/toys.js';
 
 function appDir(): string {
   return join(dirname(getBytelightConfig().server.db_path), 'app');
+}
+
+/**
+ * The name the phone saves it under. With one companion in the house it carries
+ * his name, so an owner with two of these apps sees which one she is installing.
+ */
+export function downloadName(people: ReadonlyArray<{ name: string }> = toyPeople()): string {
+  const name = people.length === 1 ? people[0].name.normalize('NFKD').replace(/[^A-Za-z0-9 _-]/g, '').trim().replace(/\s+/g, '-').slice(0, 40) : '';
+  return `${name || 'bytelight'}.apk`;
 }
 
 const router = Router();
@@ -42,7 +52,7 @@ router.get('/download', (_req, res) => {
     return res.status(404).json({ error: 'No APK staged' });
   }
   res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-  res.setHeader('Content-Disposition', 'attachment; filename="bytelight.apk"');
+  res.setHeader('Content-Disposition', `attachment; filename="${downloadName()}"`);
   res.sendFile(apkPath);
 });
 

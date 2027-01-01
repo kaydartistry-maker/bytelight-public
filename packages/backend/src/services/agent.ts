@@ -113,6 +113,8 @@ import { recordActivity } from './activity-ring.js';
 // replay stream state to sockets that (re)connect mid-turn.
 import { registerActiveStream, unregisterActiveStream } from './active-streams.js';
 import { getMemoryMcpServer } from './memory-mcp.js';
+import { toys } from './toys.js';
+import { toyToolsFor } from './toy-tools.js';
 import { errMessage } from '../util/errors.js';
 import { extractThinkingSummary } from './thinking-summary.js';
 
@@ -1022,8 +1024,11 @@ export class AgentService {
       presenceStatus = 'waking';
       registry.broadcast({ type: 'presence', status: 'waking' });
       const room = this.roomLanesFor(threadId);
-      if (room) return this._runRoom(threadId, content, room, threadMeta, opts);
-      return this._sharedLaneTurn(threadId, content, threadMeta, opts);
+      const turn = () => room
+        ? this._runRoom(threadId, content, room, threadMeta, opts)
+        : this._sharedLaneTurn(threadId, content, threadMeta, opts);
+      // One of the companion's own turns in the app, so it may reach the toys (services/toys.ts).
+      return platform === 'web' && opts?.audience?.kind !== 'guest' ? toys.ownTurn(threadId, turn) : turn();
     }, queueTimeoutFor(priority));
   }
 
@@ -1132,7 +1137,9 @@ export class AgentService {
     }
     return queryQueue.enqueue(PRIORITIES.autonomous, async () => {
       const lane = ownerId ? this.wakeLaneFor(ownerId) : null;
-      return this._processQuery(threadId, prompt, true, undefined, lane ? { lane: { companionId: lane } } : undefined);
+      // Read when the wake runs and not when it was queued: control may have been taken back since.
+      const note = toys.noteForWake(threadId, getBytelightConfig().identity.user_name);
+      return toys.ownTurn(threadId, () => this._processQuery(threadId, note + prompt, true, undefined, lane ? { lane: { companionId: lane } } : undefined), 'by himself');
     }, AUTONOMOUS_QUEUE_TIMEOUT_MS);
   }
 
@@ -1363,6 +1370,8 @@ export class AgentService {
         } as McpServerConfig;
       }
     }
+
+    if (!guestTurn && toys.mayRun(threadId)) allMcpServers.toy = toyToolsFor(threadId);
 
     const options: Options = {
       model,

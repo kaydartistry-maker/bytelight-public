@@ -38,7 +38,7 @@ const BELT_NAMES = [
   'set_intention', 'cancel_intention', 'list_intentions', 'defer_intention', 'resolve_intention', 'set_status',
   'journal_write', 'journal_read',
   'letter_write', 'letter_read', 'letter_open', 'field_note_write', 'field_note_read',
-  'battleship_fire', 'places_list',
+  'battleship_fire', 'toy_play', 'toy_run', 'toy_stop', 'toy_status', 'toy_pattern_save', 'toy_pattern_drop', 'places_list',
   'canvas_create', 'canvas_update', 'canvas_read', 'canvas_list', 'react_to_message',
   'schedule_wakes', 'timer', 'star_message', 'impulse', 'watcher', 'telegram_send', 'search_backfill',
   'self_knowledge',

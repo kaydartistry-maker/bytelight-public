@@ -186,6 +186,13 @@ export const SECRETS: SecretDef[] = [
     hint: 'mage.space, API → API Keys (starts mage_sk_, shown once). Every Mage render in the Studio is paid in your Gems.',
   },
   {
+    name: 'lovense_developer_token',
+    label: 'Lovense developer token (Toys)',
+    category: 'other',
+    envVar: 'LOVENSE_DEVELOPER_TOKEN',
+    hint: 'From your own Lovense developer dashboard. The Android app hands it to the toy SDK on your phone.',
+  },
+  {
     name: 'vapid_public_key',
     label: 'VAPID public key (web push)',
     category: 'other',

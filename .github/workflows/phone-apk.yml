@@ -6,6 +6,7 @@
 #
 # Settings it reads (repo Settings → Secrets and variables → Actions):
 #   PHONE_SERVER_URL      variable  the https address the shell opens, e.g. https://example.com/
+#                         (or type it in the box when you start a run; it is used for that run only)
 #   ANDROID_KEYSTORE_B64  secret    base64 of the house's release keystore (.jks)
 #   ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD   secrets
 #   GOOGLE_SERVICES_JSON  secret    the whole google-services.json from Firebase (push to the app)
@@ -16,6 +17,27 @@ name: Phone APK
 
 on:
   workflow_dispatch:
+    inputs:
+      server_url:
+        description: 'The https address the app opens, for this run only (empty: the PHONE_SERVER_URL variable)'
+        type: string
+        default: ''
+      app_id:
+        description: "Android's id for the app, when it has to sit beside another house's (empty: com.bytelight.phone)"
+        type: string
+        default: ''
+      app_name:
+        description: 'The name under the icon (empty: Bytelight)'
+        type: string
+        default: ''
+      toy_sdk:
+        description: "Add Lovense's toy SDK. Tick it if you have accepted their terms (docs/TOYS.md)"
+        type: boolean
+        default: false
+      check_only:
+        description: 'Only see whether it builds: needs no address and keeps no APK'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -25,8 +47,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      PHONE_SERVER_URL: ${{ vars.PHONE_SERVER_URL }}
       HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_B64 != '' }}
+      APP_ID: ${{ inputs.app_id }}
+      APP_NAME: ${{ inputs.app_name }}
+      CHECK_ONLY: ${{ inputs.check_only }}
     steps:
       - uses: actions/checkout@v4
 
@@ -41,12 +65,21 @@ jobs:
           java-version: 21
 
       - name: The shell needs an https address
+        env:
+          PHONE_SERVER_URL: ${{ inputs.server_url || vars.PHONE_SERVER_URL }}
         run: |
-          case "$PHONE_SERVER_URL" in
-            https://*) ;;
-            *) echo "::error::Set the PHONE_SERVER_URL variable to the https address of the phone app (the mic and location refuse plain http)."; exit 1 ;;
-          esac
+          if [ "$CHECK_ONLY" = "true" ]; then PHONE_SERVER_URL="https://check-only.invalid/"; fi
+          if ! [[ "$PHONE_SERVER_URL" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~/-]*)?$ ]]; then
+            echo "::error::Give the https address of the phone app, like https://example.com/: in the box when you start this run, or in the PHONE_SERVER_URL variable (the mic and location refuse plain http)."
+            exit 1
+          fi
           printf '%s\n' "$PHONE_SERVER_URL" > packages/phone/server-url.local
+
+      - name: The app's id and name
+        run: |
+          if ! [[ "$APP_ID" =~ ^([a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+)?$ ]]; then echo "::error::An app id looks like com.example.house: small letters, digits and dots."; exit 1; fi
+          if ! [[ "$APP_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9\ ]{0,29}$|^$ ]]; then echo "::error::Use letters, digits and spaces for the name, 30 at most."; exit 1; fi
+          if [[ "${APP_NAME,,}" == *lovense* ]]; then echo "::error::Lovense's name may not be in the app's name."; exit 1; fi
 
       - name: Install and build the phone
         run: |
@@ -72,6 +105,21 @@ jobs:
             echo "GOOGLE_SERVICES_JSON not set: building without push to the app."
           fi
 
+      # Lovense's file is theirs: it is downloaded for this one build and never
+      # committed. Their developer agreement (2.2) lets an app that has it inside
+      # be given out, free or paid. The fingerprint is of their 1.7.0 zip.
+      - name: Toy SDK (when ticked)
+        if: inputs.toy_sdk
+        env:
+          SDK_URL: https://developer.lovense.com/lovense-android-sdk-1.7.0.zip
+          SDK_SHA256: 3c44efd22a3e2b6af14744919f4d920c5d313a4db6c236e017822b13283953fa
+        run: |
+          dir="$(mktemp -d)"
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o "$dir/sdk.zip" "$SDK_URL"
+          echo "$SDK_SHA256  $dir/sdk.zip" | sha256sum -c - >/dev/null || { echo "::error::Lovense's file isn't the 1.7.0 this app was written for."; exit 1; }
+          mkdir -p packages/phone/android/app/libs
+          unzip -p "$dir/sdk.zip" lovense-android-sdk-1.7.0/lovense-1.7.0.aar > packages/phone/android/app/libs/lovense.aar
+
       - name: Release keystore (outside the repo tree)
         if: env.HAS_KEYSTORE == 'true'
         env:
@@ -94,9 +142,15 @@ jobs:
         working-directory: packages/phone/android
         run: |
           chmod +x gradlew
-          if [ "$HAS_KEYSTORE" = "true" ]; then ./gradlew --no-daemon assembleRelease; else ./gradlew --no-daemon assembleDebug; fi
+          if [ "$HAS_KEYSTORE" = "true" ]; then kind=Release; else kind=Debug; fi
+          mine=()
+          if [ -n "$APP_ID" ]; then mine+=("-PappId=$APP_ID"); fi
+          if [ -n "$APP_NAME" ]; then mine+=("-PappName=$APP_NAME"); fi
+          if [ -f app/libs/lovense.aar ]; then ./gradlew --no-daemon "${mine[@]}" ":app:test${kind}UnitTest" --tests 'com.bytelight.phone.toys.*'; fi
+          ./gradlew --no-daemon "${mine[@]}" "assemble$kind"
 
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.check_only }}
         with:
           name: bytelight-phone-apk
           path: packages/phone/android/app/build/outputs/apk/**/*.apk

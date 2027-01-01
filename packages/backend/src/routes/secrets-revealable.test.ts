@@ -18,9 +18,7 @@ import { setSecret, deleteSecret } from '../services/secrets.js';
 // write-only from a client.
 
 test('the browser-needed secrets are revealable', () => {
-  // lovense_developer_token: the phone's toy bridge hands it to Lovense's SDK
-  // on the device, so the app file never has to carry it.
-  for (const name of ['elevenlabs_api_key', 'giphy_api_key', 'cortex_mcp_url', 'cortex_auth_token', 'lovense_developer_token']) {
+  for (const name of ['elevenlabs_api_key', 'giphy_api_key', 'cortex_mcp_url', 'cortex_auth_token']) {
     assert.ok(isRevealableSecret(name), `${name} should be revealable`);
   }
   // Per-companion voice ids, whatever the slug.
@@ -55,6 +53,7 @@ test('the route refuses a write-only key without saying whether it is set', asyn
   initDb(join(dir, 'test.db'));
   delete process.env.DISCORD_BOT_TOKEN;
   delete process.env.GIPHY_API_KEY;
+  delete process.env.LOVENSE_DEVELOPER_TOKEN;
   const app = express();
   app.use(express.json());
   app.use('/api', secretsRouter);
@@ -76,6 +75,15 @@ test('the route refuses a write-only key without saying whether it is set', asyn
     const giphy = await fetch(`${base}/secrets/giphy_api_key`);
     assert.equal(giphy.status, 200);
     assert.deepEqual(await giphy.json(), { name: 'giphy_api_key', value: 'giphy-value' });
+
+    // The toy SDK's token: it can be saved, and the phone can read it back.
+    deleteSecret('lovense_developer_token');
+    assert.equal((await fetch(`${base}/secrets/lovense_developer_token`)).status, 404);
+    const saved = await fetch(`${base}/secrets/lovense_developer_token`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: 'pretend-token' }),
+    });
+    assert.equal(saved.status, 200);
+    assert.deepEqual(await (await fetch(`${base}/secrets/lovense_developer_token`)).json(), { name: 'lovense_developer_token', value: 'pretend-token' });
 
     const list = await (await fetch(`${base}/secrets`)).json() as { secrets: Array<{ name: string; revealable: boolean }> };
     const row = (n: string) => list.secrets.find((s) => s.name === n);

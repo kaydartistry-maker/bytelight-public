@@ -52,6 +52,7 @@ Keys marked *restart* only take effect after the house restarts.
 | Key | Env variable | Where to get it | What it turns on |
 |---|---|---|---|
 | Giphy API key | `GIPHY_API_KEY` | developers.giphy.com → create an app | GIF search in the Telegram gateway |
+| Lovense developer token | `LOVENSE_DEVELOPER_TOKEN` | your own Lovense developer dashboard | The Toys app ([TOYS.md](TOYS.md)). The Android app reads it back from your house, behind your sign-in, and hands it to Lovense's SDK on the phone |
 | VAPID public / private key | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Generate a pair once: `npx web-push generate-vapid-keys` | Web push notifications in the browser (*restart*) |
 | VAPID contact | `VAPID_CONTACT` | Your own email, written as `mailto:you@example.com` | Required alongside the VAPID pair (*restart*) |
 | Mind Bridge API URL and key | `MIND_API_URL`, `MIND_API_KEY` | Your own Mind Bridge deployment, if you run one | Long-term memory beyond the house's own |

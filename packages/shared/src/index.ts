@@ -12,4 +12,6 @@ export * from './story-shelf.js';
 export * from './cold-open.js';
 export * from './house-words.js';
 export * from './house-apps.js';
+export * from './toy-play.js';
+export * from './toys.js';
 export * from './house-tour.js';

@@ -4,13 +4,15 @@
 // Reactive state lives in store.ts; connection internals are module-local here.
 
 import type { ClientMessage, ServerMessage, Message, ThreadSummary } from './protocol';
-import { messagePreviewText } from '@bytelight/shared';
+import { isRed, messagePreviewText } from '@bytelight/shared';
 import { getState, setState } from './store';
 import { buildStreamingSegments } from './hooks';
 import { apiFetch } from './api';
 import { applyStarFrame } from './stars';
 import { emitCanvasFrame } from './canvas-frames';
 import { loadHouseRoster } from '../lib/residents';
+import { Toys, toysMissing } from './toys';
+import { createToyBridge, type ToyBridge } from './toy-bridge';
 import { acknowledgePending, readOutbox, stamp, upsertPending, wireFrame, writeOutbox, type PendingMessage } from './outbox';
 
 // --- Connection internals (non-reactive) ---
@@ -186,6 +188,13 @@ function showLocalNotification(title: string, body: string): void {
   if (!document.hidden) return;
   if (Notification.permission !== 'granted') return;
   new Notification(title, { body, tag: 'bytelight-local' });
+}
+
+let bridge: ToyBridge | null = null;
+/** Only in the Android app: the one place that can hold a toy. */
+export function toyBridge(): ToyBridge | null {
+  if (!bridge && !toysMissing()) bridge = createToyBridge({ toys: Toys, send, onScreen: () => !document.hidden });
+  return bridge;
 }
 
 function handleMessage(event: MessageEvent): void {
@@ -652,6 +661,21 @@ function handleMessage(event: MessageEvent): void {
       }));
       break;
 
+    // For the phone with the toy. Every other screen lets these go by.
+    case 'toy_house':
+    case 'toy_run':
+    case 'toy_play':
+    case 'toy_renew':
+    case 'toy_quiet':
+    case 'toy_stop':
+      void toyBridge()?.fromHouse(msg);
+      break;
+
+    // Toys moved: control, a command, or STOP, for the screens that don't hold it.
+    case 'toys':
+      window.dispatchEvent(new CustomEvent('bytelight:toys', { detail: msg.view }));
+      break;
+
     case 'rate_limit': {
       setState({ rateLimitInfo: { status: msg.status, resetsAt: msg.resetsAt, rateLimitType: msg.rateLimitType } });
       if (rateLimitTimeout) clearTimeout(rateLimitTimeout);
@@ -905,6 +929,7 @@ export function proveAliveOrReconnect(): void {
 
 export function send(msg: ClientMessage): void {
   if (msg.type === 'message') {
+    if (isRed(msg.content ?? '')) toyBridge()?.red();
     // Into the outbox (and onto the phone's storage) before anything else, so
     // a send that dies in a stale socket or a closed app is not lost.
     const pending = stamp(msg, newClientId);

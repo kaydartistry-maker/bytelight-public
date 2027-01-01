@@ -47,7 +47,9 @@ export type ClientMessage =
   | { type: 'mcp_reconnect'; serverName: string }
   | { type: 'mcp_toggle'; serverName: string; enabled: boolean }
   | { type: 'rewind_files'; userMessageId: string; dryRun?: boolean }
-  | { type: 'command'; name: string; args?: string; threadId?: string };
+  | { type: 'command'; name: string; args?: string; threadId?: string }
+  /** From the Android app that holds the toy (toys.ts). */
+  | import('./toys.js').ToyFromPhone;
 
 // --- Server -> Client ---
 
@@ -101,6 +103,11 @@ export type ServerMessage =
   | { type: 'limit_warning'; lane: string; label: string; percent: number; resetsAt: string | null }
   | { type: 'tool_progress'; toolId: string; toolName: string; elapsed: number; companionId?: string; turnId?: string }
   | { type: 'mcp_status_updated'; servers: import('./types.js').McpServerInfo[] }
+  /** Control of the toy changed hands, a command ran, or STOP moved. */
+  | { type: 'toys'; view: import('./toys.js').ToyView }
+  /** To the one phone with the toy, never broadcast. */
+  | import('./toys.js').ToyHello
+  | import('./toys.js').ToyOrder
   | { type: 'rewind_result'; canRewind: boolean; filesChanged?: string[]; insertions?: number; deletions?: number; error?: string }
   | { type: 'command_result'; name: string; success: boolean; data?: Record<string, unknown>; error?: string; display?: 'toast' | 'panel' | 'silent' }
   | { type: 'memory_block_updated'; scope: string; label: string }
@@ -131,6 +138,7 @@ export function isClientMessage(data: unknown): data is ClientMessage {
     'canvas_create', 'canvas_update', 'canvas_update_title', 'canvas_update_tags', 'canvas_delete', 'canvas_list',
     'add_reaction', 'remove_reaction', 'pin_thread', 'unpin_thread', 'visibility',
     'stop_generation', 'mcp_reconnect', 'mcp_toggle', 'rewind_files', 'command',
+    'toy_report', 'toy_answer',
   ];
 
   if (!validTypes.includes(msg.type)) return false;

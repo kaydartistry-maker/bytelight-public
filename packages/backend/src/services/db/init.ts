@@ -568,6 +568,8 @@ export function initDb(dbPath: string): Database.Database {
   runMigration(db, 'migrations/082_artifact_data.sql', { required: true });
   // 084: the journal of a house with no brain connected.
   runMigration(db, 'migrations/084_house_journal.sql', { required: true });
+  // 085: the owner's and the companions' toy patterns.
+  runMigration(db, 'migrations/085_toy_patterns.sql', { required: true });
   // Nullable columns, added once; nothing existing changes.
   for (const [table, col, type] of [
     // Letters that open at a saved place (Portals), on a given visit.
@@ -575,6 +577,8 @@ export function initDb(dbPath: string): Database.Database {
     ['letters', 'unlock_visit', 'INTEGER CHECK (unlock_visit IS NULL OR unlock_visit >= 1)'],
     // Portals: "Tell me when I get here", per place. On unless turned off.
     ['saved_places', 'notify', 'INTEGER NOT NULL DEFAULT 1 CHECK (notify IN (0, 1))'],
+    // The part of a toy a saved play was made for. NULL is whatever a toy does first.
+    ['toy_patterns', 'part', 'TEXT'],
   ] as const) {
     const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
     if (!cols.some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`);

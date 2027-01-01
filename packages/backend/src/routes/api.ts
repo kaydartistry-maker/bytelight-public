@@ -40,6 +40,7 @@ import artifactDataRouter from './artifact-data.js';
 import familiarsRouter from './familiars.js';
 import familiarEggsRouter from './familiar-eggs.js';
 import fieldNotesRouter from './field-notes.js';
+import toysRouter from './toys.js';
 import statusesRouter from './statuses.js';
 import spotifyRouter from './spotify.js';
 import needleRouter from './needle.js';
@@ -206,6 +207,9 @@ router.use('/familiar-eggs', familiarEggsRouter);
 // Field Notes — read-only page of the companions' daily notes.
 // Companions write via /api/internal/field-notes. After authMiddleware.
 router.use('/field-notes', fieldNotesRouter);
+
+// The owner's toy, for the screens that don't hold it. After authMiddleware.
+router.use('/toys', toysRouter);
 // Statuses — the phone's Status widget and lock-screen card read here, her
 // status sheet writes /api/status/me. Companions set theirs via
 // /api/internal/status. After authMiddleware.

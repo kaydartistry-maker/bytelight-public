@@ -6,6 +6,25 @@ byte-light is a fork of [Resonant](https://github.com/codependentai/resonant), t
 
 ---
 
+## 2026-12-31 — several toys, and the remote until you take it back
+
+- **More than one Lovense toy at a time, and most models.** The app goes by what each toy says it can do: vibrate, thrust, turn, oscillate, finger, pump. A play moves all of them or names one. STOP reaches every motor of every toy, and "Stopped" is only said when each of them answered. The list is in [docs/TOYS.md](docs/TOYS.md).
+- **Control has no timer any more.** Your companion keeps it until you take it back. STOP, `red`, closing the app and a dropped connection still end it, and every play still ends by itself.
+- **They may play when you haven't just written**, in the turns they already have: the house's wakes and the impulses they set themselves. No new schedule. What they start by themselves is at least 10 minutes apart, from the end of one play to the next; answering you never waits.
+- **Saved patterns fit every toy.** Your companion names moves of its own and plays them again by name. One made for turning turns on a toy that can, and plays on what the others do first.
+- **Fixed:** one lost Bluetooth answer could end a whole play a few seconds later.
+- Needs the Android app 1.31. An older app keeps working as it did, with one toy and its timer.
+
+## 2026-12-30 — toys, from the phone
+
+- **Companions can play now.** One go composes something that rises, waves, teases and carries on by itself on the phone, until you stop it, they change it, or your limit runs out. Each message you send lets it go on.
+- **A page you can draw on.** It wears your own theme's colors. The level is drawn as a stroke of light, what comes next is there in pencil, and a small orb of light rides the tip. Take control and draw on it with your finger. Keep what you like as a sketch, and play it again.
+- **STOP is a small pill** you can drag anywhere, in your theme's colors. Typing red, alone, in any chat stops everything too.
+- Needs the app 1.30. It installs over the one you have, and downloads under your companion's own name.
+- **Your companion can run your Lovense toy from your chat**, over Bluetooth from the Android app. Switch the toy on with the app open and it connects by itself; one tap on Android's prompt gives them control for a few minutes. No code to scan, no second app. Your limits, every end time and STOP are on the phone. [TOYS.md](docs/TOYS.md) has the rest.
+
+---
+
 ## 2026-12-30 — GitHub's code scanner, read line by line
 
 - Searching your messages for something with a backslash in it (`C:\houses`) finds it now.

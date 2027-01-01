@@ -154,7 +154,8 @@ export type ClientMessage =
   | { type: 'mcp_reconnect'; serverName: string }
   | { type: 'mcp_toggle'; serverName: string; enabled: boolean }
   | { type: 'rewind_files'; userMessageId: string; dryRun?: boolean }
-  | { type: 'command'; name: string; args?: string; threadId?: string };
+  | { type: 'command'; name: string; args?: string; threadId?: string }
+  | import('@bytelight/shared').ToyFromPhone;
 
 // --- Server -> Client ---
 
@@ -208,6 +209,9 @@ export type ServerMessage =
   | { type: 'battleship_update'; gameId: string }
   | { type: 'card_table_update'; tableId: string }
   | { type: 'story_update'; bookId: string | null }
+  | { type: 'toys'; view: import('@bytelight/shared').ToyView }
+  | import('@bytelight/shared').ToyHello
+  | import('@bytelight/shared').ToyOrder
   | { type: 'rate_limit'; status: string; resetsAt?: number; rateLimitType?: string; utilization?: number }
   | { type: 'tool_progress'; toolId: string; toolName: string; elapsed: number }
   | { type: 'mcp_status_updated'; servers: McpServerInfo[] }

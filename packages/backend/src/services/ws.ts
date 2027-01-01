@@ -44,6 +44,7 @@ import {
 } from './db.js';
 import { AgentService, QUEUE_TIMEOUT_MESSAGE } from './agent.js';
 import { getThreadRoster, type Companion } from './db/rooms.js';
+import { toys, type ToyLine } from './toys.js';
 import { dispatchRemoteTurn, remoteDisplayName } from './living-room-relay.js';
 import { Orchestrator } from './orchestrator.js';
 import { getFile } from './files.js';
@@ -393,6 +394,17 @@ export function createWebSocketServer(server: HTTPServer, agentService?: AgentSe
       console.warn('[WS] Active-stream replay failed:', (replayErr as Error).message);
     }
 
+    // The Android app answers this with what its toy is doing (services/toys.ts).
+    // Every other screen lets it go by.
+    const toyLine: ToyLine = {
+      send: (message) => {
+        if (extWs.readyState !== WebSocket.OPEN) return false;
+        extWs.send(JSON.stringify(message));
+        return true;
+      },
+    };
+    toyLine.send(toys.hello());
+
     // Heartbeat
     extWs.on('pong', () => {
       extWs.isAlive = true;
@@ -415,7 +427,8 @@ export function createWebSocketServer(server: HTTPServer, agentService?: AgentSe
         }
 
         // Rate limit (120 msgs/min, exempt system messages)
-        if (msgType !== 'pong' && msgType !== 'visibility') {
+        // The toy's phone is never held back: a lost report would leave a wrong picture.
+        if (msgType !== 'pong' && msgType !== 'visibility' && msgType !== 'toy_report' && msgType !== 'toy_answer') {
           const now = Date.now();
           if (now - extWs.messageWindowStart > 60000) {
             extWs.messageCount = 0;
@@ -536,6 +549,12 @@ export function createWebSocketServer(server: HTTPServer, agentService?: AgentSe
             registry.touchUserWebActivity();
             handleUnpinThread(clientMsg);
             break;
+          case 'toy_report':
+            toys.phoneSaid(toyLine, clientMsg.report);
+            break;
+          case 'toy_answer':
+            toys.phoneAnswered(toyLine, clientMsg.id, clientMsg.answer);
+            break;
           case 'visibility':
             extWs.tabVisible = clientMsg.visible;
             break;
@@ -612,6 +631,7 @@ export function createWebSocketServer(server: HTTPServer, agentService?: AgentSe
         extWs.transcriptionAbort = null;
       }
       registry.remove(extWs.userId, extWs);
+      toys.phoneGone(toyLine);
     });
 
     extWs.on('error', (error) => {
@@ -752,6 +772,10 @@ async function handleMessageSend(
       threadId: thread.id, status: 'accepted',
     } satisfies ServerMessage));
   }
+
+  // Before anything that takes time: "red" stops the toy, anything else lets a
+  // play in this chat go on (services/toys.ts).
+  toys.ownerSaid(thread.id, msg.content ?? '');
 
   updateThreadActivity(thread.id, now, false);
 
@@ -930,7 +954,7 @@ async function handleMessageSend(
       if (isLocalBrain(brain)) {
         agentResponse = await agentService.processMessage(
           thread.id,
-          agentPrompt,
+          toys.noteFor(thread.id, config.identity.user_name, msg.content ?? '') + agentPrompt,
           { name: thread.name, type: thread.type },
           {
             ...(agentImages?.length ? { images: agentImages } : {}),

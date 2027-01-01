@@ -47,7 +47,7 @@ const REVEALABLE_SECRETS = new Set([
   'giphy_api_key',
   'cortex_mcp_url',
   'cortex_auth_token',
-  // The phone's toy bridge hands this to Lovense's SDK on the device.
+  // The Android app hands this to Lovense's SDK on the device (toys/ToyToken.java).
   'lovense_developer_token',
 ]);
 export function isRevealableSecret(name: string): boolean {

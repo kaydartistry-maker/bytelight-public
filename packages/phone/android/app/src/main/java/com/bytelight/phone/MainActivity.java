@@ -15,11 +15,16 @@ import android.widget.Toast;
 
 import androidx.annotation.Nullable;
 
+import com.bytelight.phone.toys.ToyHub;
+import com.bytelight.phone.toys.ToyPill;
+import com.bytelight.phone.toys.ToyService;
+import com.bytelight.phone.toys.ToysPlugin;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
 
 public class MainActivity extends BridgeActivity {
     private static volatile boolean pocketVoiceActive = false;
+    private ToyPill toyPill;
 
     @Override
     public void onCreate(@Nullable android.os.Bundle savedInstanceState) {
@@ -27,9 +32,13 @@ public class MainActivity extends BridgeActivity {
         // super.onCreate(). Register the app-local bridge first or Android
         // will compile it but the WebView will never be able to call it.
         registerPlugin(PocketVoicePlugin.class);
+        registerPlugin(ToysPlugin.class);
+        registerPlugin(ShellPlugin.class);
         BytelightCrashReporter.install(this);
         super.onCreate(savedInstanceState);
         guardRenderProcess();
+        toyPill = new ToyPill(this);
+        toyPill.attach();
     }
 
     /**
@@ -47,7 +56,14 @@ public class MainActivity extends BridgeActivity {
     private void guardRenderProcess() {
         this.bridge.addWebViewListener(new WebViewListener() {
             @Override
+            public void onPageStarted(android.webkit.WebView webView) {
+                // The page that was steering is gone. A toy never outlives it.
+                ToyHub.get(MainActivity.this).stopIfActive("page");
+            }
+
+            @Override
             public boolean onRenderProcessGone(android.webkit.WebView webView, RenderProcessGoneDetail detail) {
+                ToyHub.get(MainActivity.this).stopIfActive("page");
                 // didCrash() false means the renderer did not fault — the system
                 // reclaimed it, which is the memory-pressure shape rather than a bug
                 // in the page. That distinction is the whole diagnostic.
@@ -83,6 +99,7 @@ public class MainActivity extends BridgeActivity {
         // screen. With the app in front, the in-app dock is the real one and a
         // second copy over the top is just clutter.
         PocketVoiceService.setAppVisible(true);
+        ToyHub.get(this).setAppOnScreen(true);
 
         // WebViews drop download links on the floor unless told otherwise
         // (Sidney's warning — voice/downloads need explicit wiring). Route
@@ -130,6 +147,8 @@ public class MainActivity extends BridgeActivity {
             if (manager == null) return;
             for (StatusBarNotification posted : manager.getActiveNotifications()) {
                 if (posted.getId() == PocketVoiceService.NOTIFICATION_ID) continue;
+                // STOP's own notice, for the same reason.
+                if (posted.getId() == ToyService.NOTIFICATION_ID) continue;
                 manager.cancel(posted.getTag(), posted.getId());
             }
         } catch (RuntimeException refused) {  // SecurityException is one of these
@@ -143,6 +162,7 @@ public class MainActivity extends BridgeActivity {
     public void onStop() {
         BytelightCrashReporter.breadcrumb("app.hidden");
         PocketVoiceService.setAppVisible(false);
+        ToyHub.get(this).setAppOnScreen(false);
         super.onStop();
     }
 
@@ -156,6 +176,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        if (toyPill != null) toyPill.detach();
+        if (isFinishing() && !isChangingConfigurations()) ToyHub.get(this).appClosed();
         // Closing Bytelight itself ends the visible user-started call. A normal
         // hop Home leaves this Activity alive and the Bubble/notification is
         // the durable outside-Bytelight surface.
